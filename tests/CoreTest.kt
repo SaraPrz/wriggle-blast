@@ -1,0 +1,37 @@
+package com.wriggleblast.game
+import java.io.*
+import java.net.ServerSocket
+import kotlin.math.abs
+
+fun main() {
+    var passed=0
+    fun test(name:String, run:()->Unit){run();println("PASS: $name");passed++}
+    test("matching group destroyed, disconnected cells fall"){
+        val e=Engine(1);val s=e.state;s.cells.clear();val a=Cell(0,0,1,1);val b=Cell(0,1,1,1);val c=Cell(0,2,1,2);val d=Cell(0,0,8,2);s.cells.addAll(listOf(a,b,c,d));e.impact(Shot(0,a.x,a.y,0f,0f,1),a);check(s.cells==listOf(d));check(s.debris.any{!it.crate&&it.color==2})
+    }
+    test("wrong color repaints, enemy wrong color grays"){
+        val e=Engine(1);val s=e.state;s.cells.clear();val a=Cell(0,0,0,0);val b=Cell(1,0,0,0);s.cells.addAll(listOf(a,b));e.impact(Shot(0,a.x,a.y,0f,0f,3),a);check(a.color==3);e.impact(Shot(0,b.x,b.y,0f,0f,3),b);check(b.color==GRAY)
+    }
+    test("movement, charge, release, ammo, projectile and water"){
+        val e=Engine(3);val b=e.state.boats[0];val next=b.next;repeat(20){e.step(1f/60,listOf(Input(move=1,charging=true),Input()))};check(b.x>300&&b.charge>.2);e.step(1f/60,listOf(Input(fire=1,power=.8f),Input()));check(e.state.shots.size==1&&b.ammo==next&&b.charge==0f);repeat(30){e.step(1f/60,listOf(Input(fire=1),Input()))};check(b.water<440)
+    }
+    test("closed gate reflects, open gate permits crossing"){
+        val e=Engine(5);e.state.shots+=Shot(0,498f,280f,300f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().vx<0);e.state.shots.clear();e.state.time=6f;e.state.shots+=Shot(0,498f,280f,300f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().x>500)
+    }
+    test("falling crate collected and bomb spends inventory"){
+        val e=Engine(5);val b=e.state.boats[0];e.state.debris+=Debris(0,b.x,b.water-20,0f,1,true);e.step(.016f,listOf(Input(),Input()));check(b.charges==1);e.step(.016f,listOf(Input(special=1),Input()));check(b.charges==0&&e.state.shots.single().bomb)
+    }
+    test("direct damage and winner"){
+        val e=Engine(7);val b=e.state.boats[1];b.hp=20;b.lives=1;e.state.shots+=Shot(0,b.x,b.water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()));check(b.lives==0&&e.state.winner==0)
+    }
+    test("snapshot binary round trip"){
+        val e=Engine(2);e.step(.016f,listOf(Input(fire=1),Input()));val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,e.state)};val decoded=Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())));check(decoded==e.state)
+    }
+    test("two independent TCP peers exchange input and authoritative state"){
+        val port=ServerSocket(0).use{it.localPort};val h=Lan(true,port=port);val e=Engine(8);h.publish(e.state);h.start();val c=Lan(false,"127.0.0.1",port);try{val end=System.currentTimeMillis()+3000;while(!h.status.startsWith("Waiting")&&System.currentTimeMillis()<end)Thread.sleep(10);c.local=Input(move=-1,aim=123f,fire=1);c.start();while((c.latest==null||h.remote.fire!=1)&&System.currentTimeMillis()<end)Thread.sleep(10);check(c.latest==e.state);check(h.remote==c.local);e.step(.016f,listOf(Input(),h.remote));h.publish(e.state);val until=System.currentTimeMillis()+2000;while(c.latest?.boats?.get(1)?.x==750f&&System.currentTimeMillis()<until)Thread.sleep(10);check(c.latest!!.boats[1].x<750f)}finally{c.close();h.close()}
+    }
+    test("CPU simulation completes full match without exception"){
+        val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*600){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
+    }
+    println("$passed tests passed")
+}

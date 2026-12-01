@@ -14,6 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Require complete game source
+        run: |
+          for f in Engine Lan MainActivity; do
+            test -s "app/src/main/java/com/wriggleblast/game/$f.kt"
+          done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -34,5 +39,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.1.0-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast.apk --target "$GITHUB_SHA" --title "Wriggle Blast preview $GITHUB_RUN_NUMBER" --notes "Experimental debug APK; device and LAN testing pending." --prerelease
+          tag="v0.1.0-playable-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.1 preview $GITHUB_RUN_NUMBER" --notes "Complete prototype source; experimental debug APK. Device and LAN testing pending." --prerelease
