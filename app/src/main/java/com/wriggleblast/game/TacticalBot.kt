@@ -89,9 +89,9 @@ internal class TacticalBot(private val rng:Random) {
         }
         return checkNotNull(best)
     }
-    private fun interceptTime(y:Float,vy:Float,water:Float):Float{
+    private fun interceptTime(y:Float,vy:Float,water:Float,gravity:Float=155f):Float{
         val d=(water-17f-y).coerceAtLeast(0f)
-        return ((-vy+sqrt(vy*vy+2*G*d))/G).coerceAtLeast(0f)
+        return ((-vy+sqrt(vy*vy+2*gravity*d))/gravity).coerceAtLeast(0f)
     }
     internal fun safeMove(state:State,side:Int=1,previous:Int=0):Int {
         val b=state.boats[side];val lo=side*500f+35f;val hi=side*500f+465f
@@ -101,8 +101,8 @@ internal class TacticalBot(private val rng:Random) {
             val x=(b.x+dir*94f).coerceIn(lo,hi);var value=if(dir==0)3f else -2f
             if(dir==previous&&dir!=0)value+=2f
             if(dir!=0&&previous!=0&&dir!=previous)value-=4f
-            for(d in state.debris){if(d.side!=side)continue
-                val t=interceptTime(d.y,d.vy,b.water);if(t>1.3f)continue
+            for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=3f))continue
+                val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,if(d.crate)72f else 155f);if(t>1.6f)continue
                 val at=(b.x+dir*220f*t).coerceIn(lo,hi);val distance=abs(at-d.x)
                 if(d.crate&&b.charges<5){
                     val toward=(d.x-b.x)*dir>0f
@@ -130,7 +130,7 @@ internal class TacticalBot(private val rng:Random) {
         if(moveClock<=0f){
             moveClock=if(level==BotDifficulty.HARD).16f else .24f
             val wanted=safeMove(state,previous=move)
-            val urgent=state.debris.any{!it.crate&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
+            val urgent=state.debris.any{!it.crate&&it.waterAge<0f&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
             if(urgent||committedMove<=0f||wanted==move){
                 if(wanted!=move)committedMove=if(urgent).12f else .23f+rng.nextFloat()*.14f
                 move=wanted

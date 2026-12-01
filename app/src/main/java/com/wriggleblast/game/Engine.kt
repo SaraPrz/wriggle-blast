@@ -22,7 +22,7 @@ data class Cell(val side: Int, val row: Int, val col: Int, var color: Int) {
     val y: Float get() = 65 + row * 32f
 }
 data class Shot(val owner: Int, var x: Float, var y: Float, var vx: Float, var vy: Float, val color: Int, val bomb: Boolean = false, var age: Float = 0f)
-data class Debris(val side: Int, var x: Float, var y: Float, var vy: Float, val color: Int, val crate: Boolean = false)
+data class Debris(val side: Int, var x: Float, var y: Float, var vy: Float, val color: Int, val crate: Boolean = false, var waterAge:Float = -1f)
 data class Burst(val x: Float, val y: Float, val color: Int, var ttl: Float = .38f)
 data class State(val boats: MutableList<Boat>, val cells: MutableList<Cell>, val shots: MutableList<Shot> = mutableListOf(), val debris: MutableList<Debris> = mutableListOf(), val bursts: MutableList<Burst> = mutableListOf(), var time: Float = 0f, var winner: Int = -1, var round: Int = 1, var p1Wins: Int = 0, var p2Wins: Int = 0, var countdown: Float = 0f, var roundWinner: Int = -1) {
     val gateOpen get() = time % 10f >= 5f
@@ -109,10 +109,32 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1) {
         }
         val di=state.debris.iterator()
         while(di.hasNext()) {
-            val d=di.next(); d.vy+=G*t; d.y+=d.vy*t
-            val b=state.boats[d.side]
-            if(abs(d.x-b.x)<34 && abs(d.y-(b.water-15))<23) { if(d.crate) b.charges=(b.charges+1).coerceAtMost(5) else damage(d.side,16); di.remove() }
-            else if(d.y>b.water+12) { if(!d.crate) b.water=(b.water-1.8f).coerceAtLeast(112f); di.remove() }
+            val d=di.next();val b=state.boats[d.side]
+            if(d.waterAge<0f){
+                // Falling objects have their own slower gravity; projectiles are unchanged.
+                d.vy=(d.vy+(if(d.crate)72f else 155f)*t).coerceAtMost(if(d.crate)105f else 190f)
+                d.y+=d.vy*t
+                if(abs(d.x-b.x)<34&&abs(d.y-(b.water-15))<23&&b.lives>0){
+                    if(d.crate)b.charges=(b.charges+1).coerceAtMost(5)else damage(d.side,16)
+                    di.remove();continue
+                }
+                if(d.y>=b.water){
+                    d.waterAge=0f;d.y=b.water;d.vy=0f
+                    if(!d.crate)b.water=(b.water-1.8f).coerceAtLeast(112f)
+                    burst(d.x,b.water,4)
+                }
+            }else{
+                d.waterAge+=t
+                // Wooden supply crates float for a few seconds, then gradually sink.
+                if(d.crate&&d.waterAge<3f){
+                    d.y=b.water-3f+sin(d.waterAge*5f)*2f
+                    if(abs(d.x-b.x)<40&&b.lives>0){b.charges=(b.charges+1).coerceAtMost(5);di.remove()}
+                }else{
+                    val age=d.waterAge-(if(d.crate)3f else 0f)
+                    d.y=b.water+age*(if(d.crate)30f else 48f)
+                    if(age>=1.15f||d.y>HEIGHT+20f)di.remove()
+                }
+            }
         }
         state.bursts.forEach { it.ttl-=t }; state.bursts.removeAll { it.ttl<=0 }
         val result=if(state.boats.all { it.lives<=0 })2 else if(state.boats[0].lives<=0)1 else if(state.boats[1].lives<=0)0 else -1
@@ -167,7 +189,7 @@ object Wire {
         s.boats.forEach { b-> o.writeFloat(b.x);o.writeFloat(b.water);o.writeInt(b.hp);o.writeInt(b.ammo);o.writeInt(b.next);o.writeFloat(b.aim);o.writeInt(b.charges);o.writeFloat(b.charge);o.writeInt(b.lives);o.writeFloat(b.invuln) }
         o.writeInt(s.cells.size);s.cells.forEach { o.writeInt(it.side);o.writeInt(it.row);o.writeInt(it.col);o.writeInt(it.color) }
         o.writeInt(s.shots.size);s.shots.forEach { o.writeInt(it.owner);o.writeFloat(it.x);o.writeFloat(it.y);o.writeFloat(it.vx);o.writeFloat(it.vy);o.writeInt(it.color);o.writeBoolean(it.bomb);o.writeFloat(it.age) }
-        o.writeInt(s.debris.size);s.debris.forEach { o.writeInt(it.side);o.writeFloat(it.x);o.writeFloat(it.y);o.writeFloat(it.vy);o.writeInt(it.color);o.writeBoolean(it.crate) }
+        o.writeInt(s.debris.size);s.debris.forEach { o.writeInt(it.side);o.writeFloat(it.x);o.writeFloat(it.y);o.writeFloat(it.vy);o.writeInt(it.color);o.writeBoolean(it.crate);o.writeFloat(it.waterAge) }
         o.writeInt(s.bursts.size);s.bursts.forEach { o.writeFloat(it.x);o.writeFloat(it.y);o.writeInt(it.color);o.writeFloat(it.ttl) }
     }
     private fun count(i:DataInputStream):Int = i.readInt().also { require(it in 0..4096) }
@@ -176,7 +198,7 @@ object Wire {
         val b=MutableList(2){Boat(i.readFloat(),i.readFloat(),i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readInt(),i.readFloat(),i.readInt(),i.readFloat())}
         val cells=MutableList(count(i)){Cell(i.readInt(),i.readInt(),i.readInt(),i.readInt())}
         val shots=MutableList(count(i)){Shot(i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readInt(),i.readBoolean(),i.readFloat())}
-        val debris=MutableList(count(i)){Debris(i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readInt(),i.readBoolean())}
+        val debris=MutableList(count(i)){Debris(i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readInt(),i.readBoolean(),i.readFloat())}
         val bursts=MutableList(count(i)){Burst(i.readFloat(),i.readFloat(),i.readInt(),i.readFloat())}
         return State(b,cells,shots,debris,bursts,time,winner,round,p1,p2,countdown,roundWinner)
     }

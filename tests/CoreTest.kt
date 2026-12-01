@@ -30,6 +30,31 @@ fun main() {
         repeat(30){e.step(.016f,listOf(Input(special=1),Input()))}
         e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==70&&b.charges==0)
     }
+    test("supply crates float, remain collectible, then sink and disappear"){
+        val e=Engine(91);val s=e.state;val b=s.boats[0];b.x=120f
+        val crate=Debris(0,320f,b.water-1f,60f,1,true);s.debris+=crate
+        repeat(30){e.step(1f/60,listOf(Input(),Input()))}
+        check(crate in s.debris&&crate.waterAge>=0f&&abs(crate.y-b.water)<6f)
+        b.x=crate.x;e.step(1f/60,listOf(Input(),Input()))
+        check(crate !in s.debris&&b.charges==1)
+        val missed=Debris(0,120f,b.water-1f,60f,1,true);s.debris+=missed
+        repeat(200){e.step(1f/60,listOf(Input(),Input()))}
+        check(missed in s.debris&&missed.waterAge>=3f&&missed.y>b.water)
+        repeat(100){e.step(1f/60,listOf(Input(),Input()))};check(missed !in s.debris)
+    }
+    test("missed gems sink and increase water only once"){
+        val e=Engine(17);val s=e.state;val b=s.boats[0];b.x=100f
+        val gem=Debris(0,400f,b.water-1f,90f,2);s.debris+=gem
+        e.step(1f/60,listOf(Input(),Input()))
+        check(gem.waterAge>=0f&&gem in s.debris)
+        val water=b.water
+        repeat(20){e.step(1f/60,listOf(Input(),Input()))}
+        check(gem.y>b.water&&water-b.water<1f)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
+        repeat(100){e.step(1f/60,listOf(Input(),Input()))}
+        check(gem !in s.debris)
+    }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
     }

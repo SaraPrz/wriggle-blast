@@ -180,7 +180,10 @@ internal class HarborArt(private val context:android.content.Context) {
         c.restore()
         c.save();c.translate(0f,-24f);c.rotate(-aim)
         image(c,cannon,-8f-recoil*6,-11f,35f-recoil*6,11f)
-        dot(c,30f,0f,3.8f,gems[ammo.coerceIn(0,5)])
+        val ammoColor=gems[ammo.coerceIn(0,5)]
+        line(c,7f,-3.3f,26f,-3.3f,navy,8f);line(c,7f,-3.3f,26f,-3.3f,ammoColor,5.6f)
+        glowSpot(c,29f,0f,10f,alpha(ammoColor,.7f))
+        dot(c,30f,0f,6f,navy);dot(c,30f,0f,4.8f,ammoColor);dot(c,28.5f,-1.7f,1.3f,Color.WHITE)
         if(charge>0f){glowSpot(c,34f,0f,7f+charge*9f,alpha(gems[ammo.coerceIn(0,5)],.65f));dot(c,34f,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
@@ -196,6 +199,30 @@ internal class HarborArt(private val context:android.content.Context) {
             val age=1f-pickup;val cy=y-63f-age*26f
             glowSpot(c,x,cy,20f+age*8f,alpha(0xffffde7c.toInt(),pickup*.55f))
             label(c,"+1 CRATE",x,cy,17f,alpha(0xffffe8a4.toInt(),pickup),true,true)
+        }
+    }
+    fun ammoBadge(c:Canvas,x:Float,y:Float,ammo:Int,next:Int){
+        panel(c,x-49f,y-13f,98f,27f,8f)
+        gem(c,x-34f,y,ammo,10.4f);label(c,"NOW",x-10f,y+4f,10f,Color.WHITE,true,true)
+        gem(c,x+23f,y,next,7.8f);label(c,"NEXT",x+37f,y+4f,7f,0xffd0e3e7.toInt(),true)
+    }
+    fun floatingItem(c:Canvas,d:Debris,water:Float,time:Float){
+        val sinking=d.waterAge>=0f&&(!d.crate||d.waterAge>=3f)
+        val age=(d.waterAge-(if(d.crate)3f else 0f)).coerceAtLeast(0f)
+        val fade=if(sinking)(1f-age/1.15f).coerceIn(0f,1f)else 1f
+        c.save()
+        if(sinking)c.saveLayerAlpha(RectF(d.x-27f,d.y-28f,d.x+27f,d.y+28f),(fade*205f).toInt())
+        c.rotate(sin(time*4f+d.x*.04f)*(if(d.crate)9f else 28f),d.x,d.y)
+        if(d.crate){glowSpot(c,d.x,d.y,19f,alpha(gold,.46f*fade));crate(c,d.x,d.y)}else gem(c,d.x,d.y,d.color,13f)
+        if(sinking)c.restore()
+        c.restore()
+        if(d.waterAge>=0f){
+            if(d.crate&&!sinking){val remain=(1f-d.waterAge/3f).coerceIn(0f,1f)
+                rect(c,d.x-14f,d.y-24f,28f,4f,navy,2f);rect(c,d.x-13f,d.y-23f,26f*remain,2f,gold,1f)}
+            val f=if(sinking)fade else .9f
+            line(c,d.x-18f,water+2f,d.x-7f,water+2f,alpha(0xffddfff7.toInt(),f*.8f),1.5f)
+            line(c,d.x+7f,water+2f,d.x+18f,water+2f,alpha(0xffddfff7.toInt(),f*.8f),1.5f)
+            if(sinking)for(i in 0..2){val by=water+5f+age*18f-i*6f;if(by>water){dot(c,d.x+(i-1)*6f,by,1.8f,alpha(0xffcbfff8.toInt(),fade*.6f))}}
         }
     }
     fun badgePortrait(c:Canvas,side:Int,x:Float,y:Float,r:Float){

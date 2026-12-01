@@ -17,7 +17,7 @@ class MainActivity:Activity() {
     private fun menu(){
         game?.shutdown();game=null;audio?.setMatch(false)
         setContentView(HarborMenu(this,audio,{mode->if(mode=="guest")join()else if(mode=="cpu")chooseDifficulty()else start(mode)},{
-            AlertDialog.Builder(this).setTitle("How to play").setMessage("Drag in the arena or slide sideways on FIRE to aim. Hold FIRE to charge, slide up/down to adjust power, and release. You can steer and aim/fire using two thumbs. Move to catch crates. Matching colors destroy connected gems; other shots repaint them. The gate opens every five seconds. Use BOMB, TIDE or REPAIR with collected crates. Win two rounds to take the match. Each round gives you two lives. LAN: both phones must run this release on the same local Wi-Fi or hotspot. Join LAN discovers waiting hosts; manual IP also works. Both captains tap READY before the duel. Tap the pause button at the top to resume, restart a local match, or leave. Either LAN captain can pause both phones.").setPositiveButton("Got it",null).show()
+            showGameGuide(this)
         }));immersive()
     }
     private fun join(){
@@ -61,7 +61,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.panel(c,97f,433f,186f,42f);art.label(c,"COCO",190f,460f,23f,0xffffdf9b.toInt(),true,true);art.panel(c,373f,433f,186f,42f);art.label(c,"FINLEY",466f,460f,23f,0xffffdf9b.toInt(),true,true)
         art.panel(c,648f,78f,319f,402f,22f);art.label(c,"CHOOSE A DUEL",807f,113f,24f,0xffffe8bb.toInt(),true,true)
         for(i in buttons.indices)art.button(c,672f,132f+i*77,270f,60f,buttons[i].first,colors[i])
-        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.label(c,"HARBOR SHOWDOWN  •  0.6",808f,532f,18f,0xffe6f5eb.toInt(),true,true)
+        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.label(c,"HARBOR SHOWDOWN  •  0.7",808f,532f,18f,0xffe6f5eb.toInt(),true,true)
         c.restore();postInvalidateOnAnimation()
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
@@ -273,7 +273,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             }
         }
         state.shots.forEach{art.projectile(c,it)}
-        state.debris.forEach{c.save();c.rotate(sin(visualTime*5f+it.x*.04f)*(if(it.crate)13f else 32f),it.x,it.y);if(it.crate)art.crate(c,it.x,it.y)else art.gem(c,it.x,it.y,it.color,13f);c.restore()}
+        state.debris.forEach{art.floatingItem(c,it,state.boats[it.side].water,visualTime)}
         state.bursts.forEach{b->val side=if(b.x<500f)0 else 1;val water=state.boats[side].water;if(abs(b.y-water)<9f)art.waterImpact(c,b.x,water,(1f-b.ttl/.38f).coerceIn(0f,1f))else art.explosion(c,b)}
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
         c.restore()
@@ -306,21 +306,36 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.target(c,forecast.x,forecast.y,color)
         }
     }
-    private val boundaries=floatArrayOf(0f,.15f,.30f,.43f,.56f,.69f,1f)
+    private val boundaries=floatArrayOf(0f,.17f,.34f,.46f,.58f,.70f,1f)
     private val actions=arrayOf("left","right","bomb","tide","repair","fire")
+    private val deckTop=474f
     private fun drawControls(c:Canvas,s:Int,x:Float,w:Float){
-        art.controlDeck(c,x,w)
+        art.panel(c,x+3,deckTop,w-6,83f,12f)
         val b=state.boats[s];val i=controls[s]
-        val titles=arrayOf("◀","▶","BOMB","TIDE","REPAIR","FIRE!")
-        val cols=intArrayOf(0xff477d9f.toInt(),0xff477d9f.toInt(),0xffd68c42.toInt(),0xff239ec4.toInt(),0xff529e66.toInt(),0xffe54d39.toInt())
         for(k in actions.indices){
-            val bx=x+w*boundaries[k]+5;val bw=w*(boundaries[k+1]-boundaries[k])-10
+            val bx=x+w*boundaries[k]+4;val bw=w*(boundaries[k+1]-boundaries[k])-8
             val down=k==0&&i.move<0||k==1&&i.move>0||k==5&&i.charging
-            val label=if(k in 2..4&&b.charges==0)titles[k]+" ·" else titles[k]
-            art.button(c,bx,497f,bw,43f,if(k in 2..4&&w>=900f)"" else label,if(k in 2..4&&b.charges==0)0xff64747c.toInt()else cols[k],down)
-            if(k in 2..4&&w>=900f){art.ability(c,bx+19,518f,k-2,b.charges>0);art.label(c,label,bx+bw*.63f,525f,16f,Color.WHITE,true,true)}
+            when(k){
+                0,1->{
+                    art.button(c,bx,479f,bw,65f,if(k==0)"◀"else "▶",0xff477d9f.toInt(),down)
+                }
+                2,3,4->{
+                    val enabled=b.charges>0
+                    val col=if(!enabled)0xff64747c.toInt()else when(k){2->0xffbd7e46.toInt();3->0xff278dab.toInt();else->0xff55996a.toInt()}
+                    art.button(c,bx,479f,bw,51f,"",col)
+                    art.ability(c,bx+bw*.5f,495f,k-2,enabled)
+                    art.label(c,when(k){2->"BOMB";3->"TIDE";else->"HEAL"},bx+bw*.5f,522f,if(w<600f)10.5f else 13f,Color.WHITE,true,true)
+                }
+                else->{
+                    val color=art.gems[b.ammo.coerceIn(0,5)]
+                    art.button(c,bx,479f,bw,65f,"",color,down)
+                    art.gem(c,bx+bw*.22f,510f, b.ammo,if(w<600f)12f else 16f)
+                    art.label(c,if(i.charging)"RELEASE"else "FIRE",bx+bw*.65f,515f,if(w<600f)15f else 22f,Color.WHITE,true,true)
+                }
+            }
         }
-        art.meter(c,x+w*.69f+10,546f,w*.31f-20,if(i.charging)holds[s] else .68f)
+        art.label(c,"CRATES ×${b.charges} / 5",x+w*.52f,543f,if(w<600f)11f else 14f,0xffffe2a2.toInt(),true,true)
+        art.meter(c,x+w*.70f+7,548f,w*.30f-14,if(i.charging)holds[s] else .68f)
     }
     private fun modal(c:Canvas,title:String,sub:String){
         art.rect(c,0f,0f,WIDTH,HEIGHT,0xbc172839.toInt())
@@ -354,6 +369,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         art.button(c,352f,330f,296f,48f,"EXIT TO MENU",0xffbf5b49.toInt())
         art.button(c,266f,393f,224f,35f,if(prefs.getBoolean("sound",true))"SFX ON"else "SFX OFF",0xff527b97.toInt())
         art.button(c,510f,393f,224f,35f,if(prefs.getBoolean("music",true))"MUSIC ON"else "MUSIC OFF",0xff527b97.toInt())
+        art.button(c,735f,123f,52f,38f,"?",0xff527b97.toInt())
     }
     private fun confirmPanel(c:Canvas){
         val re=confirmAction=="restart"
@@ -377,6 +393,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             "connect"->if(x in 365f..635f&&y in 372f..421f)exit()
             "lobby"->if(y in 372f..421f){if(x in 252f..482f)askExit()else if(x in 518f..748f)lan?.localReady=true}
             "pause"->when{
+                x in 735f..787f&&y in 123f..161f->showGameGuide(context)
                 x in 352f..648f&&y in 210f..258f&&menuPaused->continueMatch()
                 x in 352f..648f&&y in 270f..318f&&lan==null->confirmAction="restart"
                 x in 352f..648f&&y in 330f..378f->askExit()
@@ -414,7 +431,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 val s=side(x);if(!owns(s))return true
                 val fraction=if(mode=="split")(x-s*500f)/500f else x/1000f
                 val zone=actions.indices.firstOrNull{fraction>=boundaries[it]&&fraction<boundaries[it+1]}?:5
-                val action=if(y>=492f)actions[zone]else "aim"
+                val action=if(y>=deckTop)actions[zone]else "aim"
                 if(action=="fire"&&pointers.values.any{it.first==s&&it.second=="fire"})return true
                 pointers[id]=s to action;val i=controls[s]
                 when(action){
@@ -425,7 +442,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                     else->aim(s,x,y)
                 }
             }
-            MotionEvent.ACTION_MOVE->{for(k in 0 until e.pointerCount){val p=pointers[e.getPointerId(k)]?:continue;if(p.second=="aim")aim(p.first,(e.getX(k)-ox)/scale,(e.getY(k)-oy)/scale)else if(p.second=="fire"){val origin=fireOrigins[e.getPointerId(k)];if(origin!=null){val xx=(e.getX(k)-ox)/scale;val yy=(e.getY(k)-oy)/scale;controls[p.first]=controls[p.first].copy(aim=(origin.aim-(xx-origin.x)*.42f).coerceIn(12f,168f));if(abs(yy-origin.y)>14f){powerOverride[p.first]=true;holds[p.first]=(.68f+(origin.y-yy)*.004f).coerceIn(.18f,1f)}}}}}
+            MotionEvent.ACTION_MOVE->{for(k in 0 until e.pointerCount){val p=pointers[e.getPointerId(k)]?:continue;if(p.second=="left"||p.second=="right"){val xx=(e.getX(k)-ox)/scale;val frac=if(mode=="split")(xx-p.first*500f)/500f else xx/1000f;if(frac in 0f..boundaries[2]){val dir=if(frac<boundaries[1])-1 else 1;controls[p.first]=controls[p.first].copy(move=dir);pointers[e.getPointerId(k)]=p.first to if(dir<0)"left"else "right"}}else if(p.second=="aim")aim(p.first,(e.getX(k)-ox)/scale,(e.getY(k)-oy)/scale)else if(p.second=="fire"){val origin=fireOrigins[e.getPointerId(k)];if(origin!=null){val xx=(e.getX(k)-ox)/scale;val yy=(e.getY(k)-oy)/scale;controls[p.first]=controls[p.first].copy(aim=(origin.aim-(xx-origin.x)*.42f).coerceIn(12f,168f));if(abs(yy-origin.y)>14f){powerOverride[p.first]=true;holds[p.first]=(.68f+(origin.y-yy)*.004f).coerceIn(.18f,1f)}}}}}
             MotionEvent.ACTION_UP,MotionEvent.ACTION_POINTER_UP->{fireOrigins.remove(id);val p=pointers.remove(id);if(p!=null){val(s,a)=p;val i=controls[s];when(a){"left","right"->{val other=pointers.values.lastOrNull{it.first==s&&(it.second=="left"||it.second=="right")};controls[s]=i.copy(move=if(other==null)0 else if(other.second=="left")-1 else 1)};"fire"->{if(i.charging){controls[s]=i.copy(charging=false,fire=i.fire+1,power=holds[s]);holds[s]=0f}}}};performClick()}
             MotionEvent.ACTION_CANCEL->{pointers.clear();fireOrigins.clear();for(s in 0..1){controls[s]=controls[s].copy(move=0,charging=false);holds[s]=0f}}
         };return true
