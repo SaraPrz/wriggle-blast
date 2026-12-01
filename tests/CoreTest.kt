@@ -25,9 +25,9 @@ fun main() {
         val e=Engine(7);val b=e.state.boats[1];b.hp=20;b.lives=1;e.state.shots+=Shot(0,b.x,b.water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()));check(b.lives==0&&e.state.winner==0)
     }
     test("tide and repair weapons spend charges"){
-        val e=Engine(11);val b=e.state.boats[0];b.charges=2;b.hp=40;val rival=e.state.boats[1];val w=rival.water
+        val e=Engine(11);val b=e.state.boats[0];b.tides=1;b.heals=1;b.hp=40;val rival=e.state.boats[1];val w=rival.water
         e.step(.016f,listOf(Input(special=1,weapon=1),Input()));check(rival.water<w-34f&&b.charges==1)
-        repeat(30){e.step(.016f,listOf(Input(special=1),Input()))}
+        repeat(60){e.step(.016f,listOf(Input(special=1),Input()))}
         e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==70&&b.charges==0)
     }
     test("supply crates float, remain collectible, then sink and disappear"){
@@ -55,6 +55,28 @@ fun main() {
         repeat(100){e.step(1f/60,listOf(Input(),Input()))}
         check(gem !in s.debris)
     }
+    test("each supply has a distinct inventory, cap, and pickup identity"){
+        val e=Engine(30);val b=e.state.boats[0]
+        check(b.collect(1)&&b.tides==1&&b.bombs==0&&b.heals==0&&b.lastPickup==1)
+        check(!b.spend(0));check(b.collect(2)&&b.heals==1&&b.lastPickup==2)
+        repeat(3){check(b.collect(0))};check(!b.collect(1)&&b.charges==5&&b.pickupSerial==5)
+        check(b.spend(1)&&b.tides==0&&b.bombs==3&&b.heals==1)
+        val crate=Debris(0,b.x,b.water-20,0f,1,true,item=2);e.state.debris+=crate
+        e.step(.016f,listOf(Input(),Input()))
+        check(b.heals==2&&b.lastPickup==2&&crate !in e.state.debris)
+    }
+    test("rapid fire cannot launch more than one live projectile or bypass reload"){
+        val e=Engine(30);val b=e.state.boats[0]
+        e.state.cells.clear()
+        e.step(.016f,listOf(Input(aim=90f,fire=1,power=1f),Input()))
+        check(e.state.shots.count{it.owner==0}==1&&!canFire(e.state,0))
+        repeat(10){e.step(.016f,listOf(Input(aim=90f,fire=it+2,power=1f),Input()));check(e.state.shots.count{it.owner==0}<=1)}
+        e.state.shots.clear();check(b.reload>0f&&!canFire(e.state,0))
+        e.step(.016f,listOf(Input(fire=20),Input()));check(e.state.shots.isEmpty())
+        repeat(60){e.step(.016f,listOf(Input(fire=20),Input()))}
+        check(canFire(e.state,0)&&e.state.shots.isEmpty())
+        e.step(.016f,listOf(Input(fire=21),Input()));check(e.state.shots.count{it.owner==0}==1)
+    }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
     }
@@ -65,7 +87,7 @@ fun main() {
         val port=ServerSocket(0).use{it.localPort};val h=Lan(true,port=port);val e=Engine(8);h.publish(e.state);h.start();val c=Lan(false,"127.0.0.1",port);try{val end=System.currentTimeMillis()+3000;while(!h.status.startsWith("Waiting")&&System.currentTimeMillis()<end)Thread.sleep(10);c.local=Input(move=-1,aim=123f,fire=1);c.start();while((c.latest==null||h.remote.fire!=1)&&System.currentTimeMillis()<end)Thread.sleep(10);check(c.latest==e.state);check(h.remote==c.local);e.step(.016f,listOf(Input(),h.remote));h.publish(e.state);val until=System.currentTimeMillis()+2000;while(c.latest?.boats?.get(1)?.x==750f&&System.currentTimeMillis()<until)Thread.sleep(10);check(c.latest!!.boats[1].x<750f)}finally{c.close();h.close()}
     }
     test("paused engine discards queued fire and special edges without advancing time"){
-        val e=Engine(30);val b=e.state.boats[0];b.charges=2;val oldTime=e.state.time;val water=b.water
+        val e=Engine(30);val b=e.state.boats[0];b.heals=2;val oldTime=e.state.time;val water=b.water
         val input=Input(fire=1,special=1,weapon=2)
         e.discardInputs(listOf(input,Input()))
         check(e.state.time==oldTime&&b.water==water&&b.charges==2&&e.state.shots.isEmpty())
@@ -112,8 +134,8 @@ fun main() {
         check(bot.safeMove(s)==1)
     }
     test("bot visibly charges before firing and uses repair when hurt"){
-        val e=Engine(42);val b=e.state.boats[1];b.hp=40;b.charges=1;var charged=false;var fired=false
-        repeat(300){val i=e.cpu(1f/60);charged=charged||i.charging;fired=fired||i.fire>0;e.step(1f/60,listOf(Input(),i))}
+        val e=Engine(42);val b=e.state.boats[1];b.hp=40;b.heals=1;var charged=false;var fired=false
+        repeat(600){val i=e.cpu(1f/60);charged=charged||i.charging;fired=fired||i.fire>0;e.step(1f/60,listOf(Input(),i))}
         check(charged&&fired);check(b.charges==0||b.hp>40)
     }
     test("local discovery advertises and finds a waiting host"){

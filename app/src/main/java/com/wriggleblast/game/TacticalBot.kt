@@ -49,6 +49,28 @@ internal class TacticalBot(private val rng:Random) {
     private var lastLife=2
     private var committedMove=0f
     private var plannedX=750f
+    private var searchIndex=0
+    private var searchBest:ShotPlan?=null
+    private var searchGroups:Map<Cell,Int> = emptyMap()
+    private var searchAmmo=-1
+    private var searchX=0f
+    private val searchPowers=floatArrayOf(.42f,.58f,.72f,.87f,1f)
+    private fun resetSearch(){searchIndex=0;searchBest=null;searchGroups=emptyMap();searchAmmo=-1}
+    // Spread the 65 forecasts over simulation ticks instead of blocking the UI for all of them.
+    private fun incrementalChoice(state:State,level:BotDifficulty):ShotPlan?{
+        val b=state.boats[1]
+        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>40f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchGroups=state.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,state.cells)}}
+        repeat(4){
+            if(searchIndex<65){
+                val a=(18+12*(searchIndex/5)).toFloat();val power=searchPowers[searchIndex%5];searchIndex++
+                val f=Ballistics.trace(state,1,a,power,delay=.36f+abs(a-aim)/level.aimRate)
+                val s=score(state,1,f,searchGroups,false)-abs(a-aim)*.023f+rng.nextFloat()*(if(level==BotDifficulty.EASY)8f else 2.4f)
+                if(searchBest==null||s>searchBest!!.score)searchBest=ShotPlan(a,power,s,f)
+            }
+        }
+        if(searchIndex<65)return null
+        val result=searchBest;resetSearch();return result
+    }
     private fun group(c:Cell,cells:List<Cell>):Int{
         val queue=ArrayDeque<Cell>();val seen=HashSet<Cell>();queue.add(c);seen.add(c)
         while(queue.isNotEmpty()){val a=queue.removeFirst();for(b in cells)if(b.side==a.side&&b.color==a.color&&b !in seen){
@@ -104,7 +126,7 @@ internal class TacticalBot(private val rng:Random) {
             for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=3f))continue
                 val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,if(d.crate)72f else 155f);if(t>1.6f)continue
                 val at=(b.x+dir*220f*t).coerceIn(lo,hi);val distance=abs(at-d.x)
-                if(d.crate&&b.charges<5){
+                if(d.crate&&b.charges<ITEM_CAP){
                     val toward=(d.x-b.x)*dir>0f
                     val reachable=if(toward)(abs(d.x-b.x)-220f*t).coerceAtLeast(0f)else distance
                     value+=(38f-reachable*.24f).coerceAtLeast(0f)/(1f+t)
@@ -122,10 +144,10 @@ internal class TacticalBot(private val rng:Random) {
         }
         return best
     }
-    fun idle():Input {plan=null;charge=0f;pause=.45f;move=0;committedMove=0f;return Input(0,aim,false,fire,.5f,special,weapon)}
+    fun idle():Input {resetSearch();plan=null;charge=0f;pause=.45f;move=0;committedMove=0f;return Input(0,aim,false,fire,.5f,special,weapon)}
     fun update(state:State,dt:Float,level:BotDifficulty):Input{
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
-        if(b.lives!=lastLife){lastLife=b.lives;plan=null;charge=0f;pause=.55f}
+        if(b.lives!=lastLife){resetSearch();lastLife=b.lives;plan=null;charge=0f;pause=.55f}
         pause-=dt;moveClock-=dt;committedMove=(committedMove-dt).coerceAtLeast(0f)
         if(moveClock<=0f){
             moveClock=if(level==BotDifficulty.HARD).16f else .24f
@@ -139,10 +161,11 @@ internal class TacticalBot(private val rng:Random) {
         // Don't release a plan calculated from a position the boat has already left.
         if(plan!=null&&abs(b.x-plannedX)>52f&&charge<.14f){plan=null;charge=0f;pause=max(pause,.12f)}
         if(plan==null&&pause<=0f){
+            if(!canFire(state,1))return Input(move,aim,false,fire,.5f,special,weapon)
             // Powers have exactly the same inventory and cooldown constraints as a human.
-            if(b.charges>0&&(b.hp<=60||b.water<230f)){special++;weapon=2;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
-            if(b.charges>0&&enemy.water<310f&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
-            val candidate=choose(state,1,level)
+            if(b.heals>0&&(b.hp<=60||b.water<230f)){special++;weapon=2;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            if(b.tides>0&&enemy.water<310f&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            val candidate=incrementalChoice(state,level)?:return Input(move,aim,false,fire,.5f,special,weapon)
             if(candidate.score<8f&&move==0){
                 val target=state.cells.filter{it.side==1&&it.color==b.ammo&&abs(it.x-b.x)>48f}.minByOrNull{abs(it.x-b.x)}
                 if(target!=null){move=if(target.x>b.x)1 else -1;moveClock=.34f;pause=.34f;return Input(move,aim,false,fire,.5f,special,weapon)}
@@ -155,11 +178,11 @@ internal class TacticalBot(private val rng:Random) {
         val delta=p.aim-aim;val turn=min(level.aimRate,max(18f,abs(delta)*7f))*dt;aim+=delta.coerceIn(-turn,turn)
         aimWait-=dt
         if(abs(delta)<2.5f&&aimWait<=0f)charge+=dt
-        if(charge>=(p.power-.42f).coerceAtLeast(.10f)/.90f+.10f){
+        if(charge>=(p.power-.42f).coerceAtLeast(.10f)/.90f+.10f&&canFire(state,1)){
             val error=(rng.nextFloat()*2f-1f)*level.error
             val shotAim=(aim+error).coerceIn(12f,168f)
             val power=(p.power+(rng.nextFloat()*2f-1f)*level.error*.007f).coerceIn(.25f,1f)
-            val bomb=if(b.charges>0&&p.hit.kind==HitKind.CELL&&p.hit.side==1&&p.hit.cell?.color!=b.ammo){
+            val bomb=if(b.bombs>0&&p.hit.kind==HitKind.CELL&&p.hit.side==1&&p.hit.cell?.color!=b.ammo){
                 val hit=Ballistics.trace(state,1,shotAim,.75f)
                 hit.kind==HitKind.CELL&&hit.side==1&&score(state,1,hit,emptyMap(),true)>p.score+5f
             }else false

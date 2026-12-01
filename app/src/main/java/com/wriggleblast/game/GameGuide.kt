@@ -48,12 +48,12 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 for(i in 0..5)art.dot(c,207f+i*16f,304f-i*17f+i*i*.9f,3.2f,white)
                 art.target(c,287f,244f,gold)
                 text(c,"Aim",434f,268f,24f,gold)
-                text(c,"Touch or drag in the arena.",434f,297f)
-                text(c,"Or slide sideways on FIRE.",434f,324f)
+                text(c,"Tap a direction, then drag sideways.",434f,297f)
+                text(c,"FIRE: sideways = aim; up/down = power.",434f,324f,18f)
                 art.button(c,100f,375f,290f,65f,"FIRE",0xffc54543.toInt())
                 text(c,"Shoot",434f,374f,24f,gold)
                 text(c,"Tap FIRE for a quick shot.",434f,402f)
-                text(c,"Hold for more power; release to shoot.",434f,430f,20f)
+                text(c,"Release to shoot. Wait until FIRE reloads.",434f,430f,18f)
             }
             1->{
                 art.gem(c,151f,204f,0,25f);art.gem(c,197f,204f,0,25f);art.gem(c,243f,204f,0,25f);art.gem(c,289f,204f,1,25f)
@@ -69,8 +69,8 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"the following shot.",385f,415f)
             }
             2->{
-                art.crate(c,117f,157f);text(c,"Catch crates as they fall or float.",153f,163f,22f,gold)
-                text(c,"You can store 5 crates. Each power costs 1.",100f,199f,21f)
+                art.supply(c,117f,157f,0);text(c,"Catch labeled supplies as they fall or float.",153f,163f,21f,gold)
+                text(c,"Store 5 items total. Each power has its own count.",100f,199f,21f)
                 val names=arrayOf("BOMB","TIDE","HEAL")
                 val descriptions=arrayOf("Blast a larger group of gems.","Raise your rival's water level.","Restore 30 HP and lower your own water.")
                 for(i in 0..2){
@@ -79,7 +79,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                     art.ability(c,153f,y+4f,i,true)
                     text(c,names[i],234f,y,22f,gold);text(c,descriptions[i],362f,y,20f)
                 }
-                text(c,"Crates float for 3 seconds, then sink.",100f,438f,19f)
+                text(c,"Items float for 3 seconds, then sink.",100f,438f,19f)
             }
             else->{
                 art.badgePortrait(c,0,180f,242f,61f);art.badgePortrait(c,1,334f,242f,61f)

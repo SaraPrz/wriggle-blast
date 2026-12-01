@@ -90,5 +90,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.7.0-signed-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.7.0 — clearer controls" --notes "Larger touch controls, color-coded cannon and FIRE button, shared crate count, slow falling items, collectible floating crates, underwater sinking, illustrated four-page How to Play. Manual aiming formula and shot physics preserved. Same signing certificate. Both LAN phones require this version." --prerelease
+          tag="v0.8.0-signed-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.8.0 — precision & performance" --notes "Distinct Bomb, Tide and Heal supplies with labeled pickups and separate counters. One projectile at a time and 0.85s minimum reload. Manual directional aim and axis-locked drag with Classic option in Pause. Lighter water rendering, bounded particles and incremental bot planning. Updated LAN protocol requires both phones on v0.8. Device frame rate and touch feel remain to be tested." --prerelease
