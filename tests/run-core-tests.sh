@@ -3,5 +3,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 JAR=$(mktemp --suffix=.jar)
 trap 'rm -f "$JAR"' EXIT
-kotlinc app/src/main/java/com/wriggleblast/game/{Engine,Lan}.kt tests/CoreTest.kt -include-runtime -d "$JAR"
+kotlinc app/src/main/java/com/wriggleblast/game/{Engine,Lan,TacticalBot}.kt tests/CoreTest.kt -include-runtime -d "$JAR"
 java -jar "$JAR"

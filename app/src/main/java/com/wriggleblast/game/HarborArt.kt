@@ -40,6 +40,8 @@ internal class HarborArt {
             gradient(320f,560f,0xff62c2cb.toInt(),0xffb4e5e2.toInt());c.drawRect(0f,322f,1000f,560f,p);p.shader=null
             for(i in 0..27){val x=rng.nextInt(0,1000).toFloat();val y=rng.nextInt(331,490).toFloat();line(c,x,y,x+12+rng.nextInt(40),y,0x55ffffff,1.5f)}
             ship(c,330f,343f,.72f)
+            ship(c,650f,332f,.38f)
+            dock(c,58f,323f,.95f);dock(c,905f,325f,.78f)
             palm(c,12f,315f,1.05f,-1);palm(c,983f,320f,1.17f,1)
         }
     }
@@ -69,12 +71,22 @@ internal class HarborArt {
         path(c,Path().apply{moveTo(-2f,-49f);quadTo(34f,-24f,18f,-6f);lineTo(-18f,-6f);quadTo(-2f,-27f,-2f,-49f);close()},0xffedf5d9.toInt())
         path(c,poly(0f,-52f,21f,-47f,0f,-42f),0xffd98f79.toInt());c.restore()
     }
+    private fun dock(c:Canvas,x:Float,y:Float,s:Float){
+        c.save();c.translate(x,y);c.scale(s,s)
+        for(i in 0..2){line(c,i*34f,-2f,i*34f,24f,0xff54727c.toInt(),6f)}
+        rect(c,-12f,-9f,95f,10f,0xff778d86.toInt(),2f)
+        rect(c,2f,-49f,46f,39f,0xffa6ad91.toInt(),1f)
+        path(c,poly(-5f,-47f,24f,-72f,55f,-47f),0xffbd9c7d.toInt())
+        rect(c,10f,-30f,12f,19f,0xff718c8a.toInt(),1f);rect(c,30f,-39f,10f,11f,0xff718c8a.toInt(),1f)
+        line(c,63f,-9f,63f,-51f,0xff778d86.toInt(),3f);path(c,poly(63f,-51f,83f,-45f,63f,-39f),0xffd69a88.toInt());c.restore()
+    }
     fun water(c:Canvas,x:Float,w:Float,y:Float,t:Float){
         val q=Path().apply{moveTo(x,y);for(i in 0..100){val xx=x+i*w/100;lineTo(xx,y+sin(i*.33f+t*3.1f)*3.2f+sin(i*.15f-t*1.6f)*1.5f)};lineTo(x+w,560f);lineTo(x,560f);close()}
         gradient(y,560f,0xff19bcca.toInt(),0xff17688f.toInt());c.drawPath(q,p);p.shader=null
         c.save();c.clipPath(q)
         for(i in 0..27){val xx=x+((i*93f+t*(8+i%4*3))% (w+80))-40;val yy=y+9+(i*17%111);val len=23f+i%5*11
             bez(c,if(i%3==0)0x8feaffff.toInt()else 0x408ae8ef,2f+i%3){moveTo(xx,yy);quadTo(xx+len*.5f,yy-5,xx+len,yy)}}
+        for(i in 0..13){val xx=x+((i*57f+t*16f)%(w+20f));val yy=y+20f+(i*29%95);val a=.4f+.3f*sin(t*3+i);line(c,xx,yy,xx+7f,yy,((a*95).toInt() shl 24) or 0xffffff,1.3f)}
         c.restore()
         bez(c,0xe6e1ffff.toInt(),2.5f){moveTo(x,y);for(i in 0..100){val xx=x+i*w/100;lineTo(xx,y+sin(i*.33f+t*3.1f)*3.2f+sin(i*.15f-t*1.6f)*1.5f)}}
     }
@@ -138,6 +150,10 @@ internal class HarborArt {
         rect(c,-7f,-9f,38f,18f,ink,5f);rect(c,-5f,-6f,34f,12f,team,4f);rect(c,17f,-7f,8f,14f,0xffd5a85a.toInt(),2f);rect(c,28f,-10f,7f,20f,ink,3f);rect(c,29f,-8f,5f,16f,0xffe5b965.toInt(),2f);dot(c,34f,0f,4f,gems[ammo.coerceIn(0,5)])
         if(charge>0f)dot(c,36f,0f,4f+charge*4,0x99ffffff.toInt());c.restore();c.restore()
     }
+    fun target(c:Canvas,x:Float,y:Float,col:Int){
+        solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawCircle(x,y,10f,p);p.style=Paint.Style.FILL
+        for(i in 0..3){val a=i*PI/2;val dx=cos(a).toFloat();val dy=sin(a).toFloat();line(c,x+dx*13,y+dy*13,x+dx*17,y+dy*17,col,1.8f)}
+    }
     fun projectile(c:Canvas,s:Shot){
         val color=if(s.bomb)0xffeec060.toInt()else gems[s.color.coerceIn(0,5)]
         for(i in 5 downTo 1){val a=(6-i)*27;dot(c,s.x-s.vx*.008f*i,s.y-s.vy*.008f*i,2f+(6-i)*.8f,(color and 0xffffff) or (a shl 24))}
@@ -150,6 +166,7 @@ internal class HarborArt {
         for(i in 0..9){val ang=i*PI/5+b.x*.021;val dx=cos(ang).toFloat();val dy=sin(ang).toFloat();val d=5+t*(27+i%3*8);val x=b.x+dx*d;val y=b.y+dy*d
             line(c,x,y,x+dx*(4+9*a),y+dy*(4+9*a),(col and 0xffffff) or (alpha shl 24),1.8f+2*a);if(i%2==0)dot(c,x,y,2.4f*a,0xffffff or (alpha shl 24))}
         if(a>.72f)dot(c,b.x,b.y,10*a,0xccffffff.toInt())
+        if(t>.12f){solid((col and 0xffffff) or ((alpha/2) shl 24));p.style=Paint.Style.STROKE;p.strokeWidth=2f*a;c.drawCircle(b.x,b.y,9f+t*38f,p);p.style=Paint.Style.FILL}
     }
     fun button(c:Canvas,x:Float,y:Float,w:Float,h:Float,t:String,color:Int,down:Boolean=false){
         val yy=y+if(down)3f else 0f

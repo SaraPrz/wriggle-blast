@@ -1,0 +1,157 @@
+package com.wriggleblast.game
+
+import kotlin.math.*
+import kotlin.random.Random
+
+enum class BotDifficulty(val pause:Float,val aimRate:Float,val error:Float,val greed:Float) {
+    EASY(.85f,78f,9f,.65f), NORMAL(.48f,120f,4f,1f), HARD(.28f,160f,1.8f,1.25f)
+}
+internal enum class HitKind { CELL, BOAT, WATER, LOST }
+internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null)
+internal data class FlightPoint(val x:Float,val y:Float)
+internal data class ShotPlan(val aim:Float,val power:Float,val score:Float,val hit:Forecast)
+
+/** Forecast uses the same discrete gravity, wall and gate rules as the authoritative engine. */
+internal object Ballistics {
+    fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null):Forecast {
+        val b=state.boats[owner];val angle=aim*PI.toFloat()/180f;val v=190f+430f*power.coerceIn(0f,1f)
+        var x=origin+cos(angle)*32f;var y=b.water-24f-sin(angle)*32f
+        var vx=cos(angle)*v;var vy=-sin(angle)*v
+        val dt=1f/60f;val cells=state.cells.toTypedArray()
+        for(i in 1..360){
+            val age=i*dt;val old=x;vy+=G*dt;x+=vx*dt;y+=vy*dt
+            if(x<5f||x>995f){x=x.coerceIn(5f,995f);vx*= -.75f}
+            val gate=(state.time+delay+age)%10f>=5f
+            if(((old<500f&&x>=500f)||(old>500f&&x<=500f))&&y>40f&&!(gate&&y in 190f..365f)){x=if(old<500f)497f else 503f;vx*= -.8f}
+            val side=if(x<500f)0 else 1;val target=state.boats[side]
+            if(i%5==0)points?.add(FlightPoint(x,y))
+            for(c in cells){val dx=c.x-x;val dy=c.y-y;if(dx*dx+dy*dy<(R+6f)*(R+6f))return Forecast(HitKind.CELL,c.side,x,y,age,c)}
+            val bx=if(side==owner)origin else target.x
+            if(age>.18f&&abs(x-bx)<28f&&abs(y-(target.water-17f))<23f)return Forecast(HitKind.BOAT,side,x,y,age)
+            if(y>=target.water)return Forecast(HitKind.WATER,side,x,y,age)
+            if(y< -700f)break
+        }
+        return Forecast(HitKind.LOST,owner,x,y,6f)
+    }
+}
+internal class TacticalBot(private val rng:Random) {
+    private var aim=90f
+    private var fire=0
+    private var special=0
+    private var weapon=0
+    private var plan:ShotPlan?=null
+    private var charge=0f
+    private var pause=.65f
+    private var aimWait=0f
+    private var move=0
+    private var moveClock=0f
+    private var difficulty=BotDifficulty.NORMAL
+    private var lastLife=2
+    private fun group(c:Cell,cells:List<Cell>):Int{
+        val queue=ArrayDeque<Cell>();val seen=HashSet<Cell>();queue.add(c);seen.add(c)
+        while(queue.isNotEmpty()){val a=queue.removeFirst();for(b in cells)if(b.side==a.side&&b.color==a.color&&b !in seen){
+            val dx=a.x-b.x;val dy=a.y-b.y;if(dx*dx+dy*dy<1600f){seen.add(b);queue.add(b)}
+        }}
+        return seen.size
+    }
+    private fun score(state:State,side:Int,f:Forecast,groups:Map<Cell,Int>,bomb:Boolean):Float{
+        val b=state.boats[side];val rival=state.boats[1-side]
+        return when(f.kind){
+            HitKind.BOAT -> if(f.side==side)-48f else if(rival.invuln>f.seconds)2f else 38f*difficulty.greed+(100-rival.hp)*.12f
+            HitKind.WATER -> if(f.side==side)-16f else 2f
+            HitKind.LOST -> -20f
+            HitKind.CELL -> {
+                val c=f.cell!!;val n=groups[c]?:1
+                val nearby=state.cells.count{it.side==c.side&&abs(it.x-c.x)<55f&&abs(it.y-c.y)<55f}
+                val pressure=((c.y+65f-b.water)*.15f).coerceIn(0f,16f)
+                when{
+                    c.side==side && bomb -> 8f+nearby*2.6f+pressure
+                    c.side==side && c.color==b.ammo -> 11f+n*3.1f+pressure+if(c.row<=1)4f else 0f
+                    c.side==side -> 1.5f+nearby*.8f+if(c.color==GRAY)2f else 0f
+                    bomb || c.color==b.ammo -> -4f // usually helps the rival clear their ceiling
+                    else -> (7f+nearby*1.1f)*difficulty.greed
+                }
+            }
+        }-f.seconds*.9f
+    }
+    internal fun choose(state:State,side:Int=1,level:BotDifficulty=BotDifficulty.NORMAL):ShotPlan{
+        difficulty=level
+        val b=state.boats[side];val groups=state.cells.filter{it.side==side&&it.color==b.ammo}.associateWith{group(it,state.cells)}
+        val powers=floatArrayOf(.42f,.58f,.72f,.87f,1f)
+        var best:ShotPlan?=null
+        for(a in 18..162 step 12)for(p in powers){
+            val af=a.toFloat()
+            val f=Ballistics.trace(state,side,af,p,delay=.36f+abs(af-aim)/level.aimRate)
+            val s=score(state,side,f,groups,false)-abs(af-aim)*.023f+rng.nextFloat()*(if(level==BotDifficulty.EASY)8f else 2.4f)
+            if(best==null||s>best.score)best=ShotPlan(af,p,s,f)
+        }
+        return checkNotNull(best)
+    }
+    private fun interceptTime(y:Float,vy:Float,water:Float):Float{
+        val d=(water-17f-y).coerceAtLeast(0f)
+        return ((-vy+sqrt(vy*vy+2*G*d))/G).coerceAtLeast(0f)
+    }
+    internal fun safeMove(state:State,side:Int=1):Int {
+        val b=state.boats[side];val lo=side*500f+35f;val hi=side*500f+465f
+        // Evaluate positions reachable in about half a second, not teleports.
+        var best=0;var bestValue=Float.NEGATIVE_INFINITY
+        for(dir in -1..1){
+            val x=(b.x+dir*94f).coerceIn(lo,hi);var value=if(dir==0)2f else -2f
+            for(d in state.debris){if(d.side!=side)continue
+                val t=interceptTime(d.y,d.vy,b.water);if(t>1.3f)continue
+                val at=(b.x+dir*220f*t).coerceIn(lo,hi);val distance=abs(at-d.x)
+                if(d.crate&&b.charges<5){
+                    val toward=(d.x-b.x)*dir>0f
+                    val reachable=if(toward)(abs(d.x-b.x)-220f*t).coerceAtLeast(0f)else distance
+                    value+=(38f-reachable*.24f).coerceAtLeast(0f)/(1f+t)
+                }
+                else if(!d.crate&&distance<46f){value-=55f/(.25f+t)}
+            }
+            for(s in state.shots){if(s.owner==side)continue
+                for(k in 1..8){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*G*t*t;val at=(b.x+dir*220f*t).coerceIn(lo,hi)
+                    if(abs(xx-at)<38f&&abs(yy-(b.water-17f))<35f){value-=40f;break}
+                }
+            }
+            for(c in state.cells)if(c.side==side&&c.y+65f>b.water&&abs(c.x-x)<48f)value-=12f
+            value-=abs(x-(side*500f+250f))*.012f
+            if(value>bestValue){bestValue=value;best=dir}
+        }
+        return best
+    }
+    fun update(state:State,dt:Float,level:BotDifficulty):Input{
+        difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
+        if(b.lives!=lastLife){lastLife=b.lives;plan=null;charge=0f;pause=.55f}
+        pause-=dt;moveClock-=dt
+        if(moveClock<=0f){moveClock=if(level==BotDifficulty.HARD).12f else .20f;move=safeMove(state)}
+        if(plan==null&&pause<=0f){
+            // Powers have exactly the same inventory and cooldown constraints as a human.
+            if(b.charges>0&&(b.hp<=60||b.water<230f)){special++;weapon=2;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            if(b.charges>0&&enemy.water<310f&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            val candidate=choose(state,1,level)
+            if(candidate.score<8f&&move==0){
+                val target=state.cells.filter{it.side==1&&it.color==b.ammo&&abs(it.x-b.x)>48f}.minByOrNull{abs(it.x-b.x)}
+                if(target!=null){move=if(target.x>b.x)1 else -1;moveClock=.34f;pause=.34f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            }
+            plan=candidate;charge=0f;aimWait=.10f+rng.nextFloat()*.13f
+        }
+        val p=plan
+        if(p==null)return Input(move,aim,false,fire,.5f,special,weapon)
+        // The cannon visibly turns, then charges, then fires. It never snaps to a perfect angle.
+        val delta=p.aim-aim;aim+=(delta.coerceIn(-level.aimRate*dt,level.aimRate*dt))
+        aimWait-=dt
+        if(abs(delta)<2.5f&&aimWait<=0f)charge+=dt
+        if(charge>=(p.power-.42f).coerceAtLeast(.10f)/.90f+.10f){
+            val error=(rng.nextFloat()*2f-1f)*level.error
+            val shotAim=(aim+error).coerceIn(12f,168f)
+            val power=(p.power+(rng.nextFloat()*2f-1f)*level.error*.007f).coerceIn(.25f,1f)
+            val bomb=if(b.charges>0&&p.hit.kind==HitKind.CELL&&p.hit.side==1&&p.hit.cell?.color!=b.ammo){
+                val hit=Ballistics.trace(state,1,shotAim,.75f)
+                hit.kind==HitKind.CELL&&hit.side==1&&score(state,1,hit,emptyMap(),true)>p.score+5f
+            }else false
+            if(bomb){special++;weapon=0}else fire++
+            plan=null;charge=0f;pause=level.pause+rng.nextFloat()*.28f
+            return Input(move,shotAim,false,fire,power,special,weapon)
+        }
+        return Input(move,aim,abs(delta)<4f&&aimWait<=0f,fire,p.power,special,weapon)
+    }
+}

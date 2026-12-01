@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Require complete game source
         run: |
-          for f in Engine Lan MainActivity HarborArt; do
+          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio; do
             test -s "app/src/main/java/com/wriggleblast/game/$f.kt"
           done
       - uses: actions/setup-java@v4
@@ -49,5 +49,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.2.0-alpha-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.2 alpha $GITHUB_RUN_NUMBER" --notes "V2 first playable redesign: new vector art, controls and mechanics. Separate install from v0.1. Device and LAN testing pending." --prerelease
+          tag="v0.2.1-tactical-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.2.1 tactical preview $GITHUB_RUN_NUMBER" --notes "Tactical AI with three difficulty levels, improved two-thumb controls, projectile previews and synthesized sound effects. Device and LAN testing pending." --prerelease

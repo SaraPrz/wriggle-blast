@@ -39,6 +39,33 @@ fun main() {
     test("two independent TCP peers exchange input and authoritative state"){
         val port=ServerSocket(0).use{it.localPort};val h=Lan(true,port=port);val e=Engine(8);h.publish(e.state);h.start();val c=Lan(false,"127.0.0.1",port);try{val end=System.currentTimeMillis()+3000;while(!h.status.startsWith("Waiting")&&System.currentTimeMillis()<end)Thread.sleep(10);c.local=Input(move=-1,aim=123f,fire=1);c.start();while((c.latest==null||h.remote.fire!=1)&&System.currentTimeMillis()<end)Thread.sleep(10);check(c.latest==e.state);check(h.remote==c.local);e.step(.016f,listOf(Input(),h.remote));h.publish(e.state);val until=System.currentTimeMillis()+2000;while(c.latest?.boats?.get(1)?.x==750f&&System.currentTimeMillis()<until)Thread.sleep(10);check(c.latest!!.boats[1].x<750f)}finally{c.close();h.close()}
     }
+    test("forecast identifies a reachable matching block and agrees with real projectile"){
+        val e=Engine(31);val st=e.state;st.cells.clear();val b=st.boats[1];b.ammo=1
+        val c=Cell(1,0,5,1);b.x=c.x;st.cells.add(c)
+        val f=Ballistics.trace(st,1,90f,1f);check(f.kind==HitKind.CELL&&f.cell==c)
+        e.step(1f/60,listOf(Input(),Input(aim=90f,fire=1,power=1f)))
+        repeat(75){e.step(1f/60,listOf(Input(),Input(aim=90f,fire=1,power=1f)))}
+        check(st.cells.none{it==c})
+    }
+    test("tactical bot prioritizes hittable matching groups"){
+        val e=Engine(25);val s=e.state;s.cells.clear();val b=s.boats[1];b.ammo=2
+        for(col in 3..7)s.cells+=Cell(1,0,col,2)
+        b.x=Cell(1,0,5,2).x
+        val p=TacticalBot(kotlin.random.Random(1)).choose(s,1,BotDifficulty.HARD)
+        check(p.hit.kind==HitKind.CELL&&p.hit.side==1&&p.hit.cell?.color==2)
+    }
+    test("bot dodges falling debris and seeks crates"){
+        val e=Engine(8);val s=e.state;val b=s.boats[1]
+        s.debris+=Debris(1,b.x,b.water-100f,0f,0)
+        val bot=TacticalBot(kotlin.random.Random(1));check(bot.safeMove(s)!=0)
+        s.debris.clear();s.debris+=Debris(1,b.x+90f,b.water-100f,0f,1,true)
+        check(bot.safeMove(s)==1)
+    }
+    test("bot visibly charges before firing and uses repair when hurt"){
+        val e=Engine(42);val b=e.state.boats[1];b.hp=40;b.charges=1;var charged=false;var fired=false
+        repeat(300){val i=e.cpu(1f/60);charged=charged||i.charging;fired=fired||i.fire>0;e.step(1f/60,listOf(Input(),i))}
+        check(charged&&fired);check(b.charges==0||b.hp>40)
+    }
     test("CPU simulation completes full match without exception"){
         val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*600){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
     }

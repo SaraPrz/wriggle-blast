@@ -35,9 +35,7 @@ class Engine(seed: Int = Random.nextInt()) {
     private val cooldown = FloatArray(2)
     private val velocity = FloatArray(2)
     private var nextPressure = 19f
-    private var aiTimer = 0f
-    private var aiInput = Input()
-    private var aiSeq = 0
+    private val bot = TacticalBot(Random(seed xor 0x4C414E))
     init { for (s in 0..1) { populate(s); state.boats[s].ammo = rng.nextInt(COLORS); state.boats[s].next = rng.nextInt(COLORS) } }
     private fun populate(side: Int) {
         for (r in 0..3) for(c in 0 until COLS) if (!(r == 3 && rng.nextFloat() < .18f)) {
@@ -130,24 +128,7 @@ class Engine(seed: Int = Random.nextInt()) {
             loose.forEach { state.debris+=Debris(it.side,it.x,it.y,0f,it.color) }; state.cells.removeAll(loose.toSet())
         } else area.forEach { it.color=if(hit.side!=p.owner) GRAY else p.color }
     }
-    fun cpu(dt:Float):Input {
-        aiTimer-=dt; val b=state.boats[1]
-        if(aiTimer>0) return aiInput
-        aiTimer=.65f+rng.nextFloat()*.4f
-        val own=state.cells.filter{it.side==1}
-        val target=(own.filter{it.color==b.ammo}.ifEmpty{own}).minByOrNull { abs(it.x-b.x)+abs(it.y-b.water)*.15f }
-        val crate=state.debris.filter { it.side==1&&it.crate }.minByOrNull { abs(it.x-b.x) }
-        val tx=crate?.x ?: target?.x ?: 750f
-        val move=if(abs(tx-b.x)<18) 0 else if(tx>b.x) 1 else -1
-        var angle=90f; var power=.75f
-        if(target!=null) {
-            val dx=target.x-b.x; val dy=target.y-(b.water-24); val v=520f
-            val duration=abs(dy)/390f+.12f
-            val vx=dx/duration; val vy=(dy-.5f*G*duration*duration)/duration
-            angle=(atan2(-vy,vx)*180/PI).toFloat().coerceIn(15f,165f); power=((sqrt(vx*vx+vy*vy).coerceAtMost(v)-190)/430).coerceIn(.25f,.9f)
-        }
-        aiSeq++; aiInput=Input(move,angle,false,aiSeq,power,if(b.charges>0 && rng.nextFloat()<.25) aiSeq else aiInput.special); return aiInput
-    }
+    fun cpu(dt:Float, difficulty:BotDifficulty=BotDifficulty.NORMAL):Input = bot.update(state,dt,difficulty)
 }
 
 object Wire {
