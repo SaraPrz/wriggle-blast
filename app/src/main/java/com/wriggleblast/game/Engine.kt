@@ -44,6 +44,10 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1) {
             state.cells += Cell(side,r,c, (c / 2 + r / 2 + side + rng.nextInt(2)) % COLORS)
         }
     }
+    // Consume pending edge-triggered actions without advancing a paused simulation.
+    internal fun discardInputs(inputs:List<Input>){
+        for(s in 0..1){lastFire[s]=inputs[s].fire;lastSpecial[s]=inputs[s].special}
+    }
     fun step(dt: Float, inputs: List<Input>) {
         if (state.winner != -1) return
         val t = dt.coerceIn(0f,.05f)

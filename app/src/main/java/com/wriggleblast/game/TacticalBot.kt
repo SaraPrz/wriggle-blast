@@ -47,6 +47,8 @@ internal class TacticalBot(private val rng:Random) {
     private var moveClock=0f
     private var difficulty=BotDifficulty.NORMAL
     private var lastLife=2
+    private var committedMove=0f
+    private var plannedX=750f
     private fun group(c:Cell,cells:List<Cell>):Int{
         val queue=ArrayDeque<Cell>();val seen=HashSet<Cell>();queue.add(c);seen.add(c)
         while(queue.isNotEmpty()){val a=queue.removeFirst();for(b in cells)if(b.side==a.side&&b.color==a.color&&b !in seen){
@@ -91,12 +93,14 @@ internal class TacticalBot(private val rng:Random) {
         val d=(water-17f-y).coerceAtLeast(0f)
         return ((-vy+sqrt(vy*vy+2*G*d))/G).coerceAtLeast(0f)
     }
-    internal fun safeMove(state:State,side:Int=1):Int {
+    internal fun safeMove(state:State,side:Int=1,previous:Int=0):Int {
         val b=state.boats[side];val lo=side*500f+35f;val hi=side*500f+465f
         // Evaluate positions reachable in about half a second, not teleports.
         var best=0;var bestValue=Float.NEGATIVE_INFINITY
         for(dir in -1..1){
-            val x=(b.x+dir*94f).coerceIn(lo,hi);var value=if(dir==0)2f else -2f
+            val x=(b.x+dir*94f).coerceIn(lo,hi);var value=if(dir==0)3f else -2f
+            if(dir==previous&&dir!=0)value+=2f
+            if(dir!=0&&previous!=0&&dir!=previous)value-=4f
             for(d in state.debris){if(d.side!=side)continue
                 val t=interceptTime(d.y,d.vy,b.water);if(t>1.3f)continue
                 val at=(b.x+dir*220f*t).coerceIn(lo,hi);val distance=abs(at-d.x)
@@ -118,12 +122,22 @@ internal class TacticalBot(private val rng:Random) {
         }
         return best
     }
-    fun idle():Input {plan=null;charge=0f;pause=.45f;move=0;return Input(0,aim,false,fire,.5f,special,weapon)}
+    fun idle():Input {plan=null;charge=0f;pause=.45f;move=0;committedMove=0f;return Input(0,aim,false,fire,.5f,special,weapon)}
     fun update(state:State,dt:Float,level:BotDifficulty):Input{
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
         if(b.lives!=lastLife){lastLife=b.lives;plan=null;charge=0f;pause=.55f}
-        pause-=dt;moveClock-=dt
-        if(moveClock<=0f){moveClock=if(level==BotDifficulty.HARD).12f else .20f;move=safeMove(state)}
+        pause-=dt;moveClock-=dt;committedMove=(committedMove-dt).coerceAtLeast(0f)
+        if(moveClock<=0f){
+            moveClock=if(level==BotDifficulty.HARD).16f else .24f
+            val wanted=safeMove(state,previous=move)
+            val urgent=state.debris.any{!it.crate&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
+            if(urgent||committedMove<=0f||wanted==move){
+                if(wanted!=move)committedMove=if(urgent).12f else .23f+rng.nextFloat()*.14f
+                move=wanted
+            }
+        }
+        // Don't release a plan calculated from a position the boat has already left.
+        if(plan!=null&&abs(b.x-plannedX)>52f&&charge<.14f){plan=null;charge=0f;pause=max(pause,.12f)}
         if(plan==null&&pause<=0f){
             // Powers have exactly the same inventory and cooldown constraints as a human.
             if(b.charges>0&&(b.hp<=60||b.water<230f)){special++;weapon=2;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
@@ -133,12 +147,12 @@ internal class TacticalBot(private val rng:Random) {
                 val target=state.cells.filter{it.side==1&&it.color==b.ammo&&abs(it.x-b.x)>48f}.minByOrNull{abs(it.x-b.x)}
                 if(target!=null){move=if(target.x>b.x)1 else -1;moveClock=.34f;pause=.34f;return Input(move,aim,false,fire,.5f,special,weapon)}
             }
-            plan=candidate;charge=0f;aimWait=.10f+rng.nextFloat()*.13f
+            plan=candidate;plannedX=b.x;charge=0f;aimWait=.13f+rng.nextFloat()*.18f
         }
         val p=plan
         if(p==null)return Input(move,aim,false,fire,.5f,special,weapon)
         // The cannon visibly turns, then charges, then fires. It never snaps to a perfect angle.
-        val delta=p.aim-aim;aim+=(delta.coerceIn(-level.aimRate*dt,level.aimRate*dt))
+        val delta=p.aim-aim;val turn=min(level.aimRate,max(18f,abs(delta)*7f))*dt;aim+=delta.coerceIn(-turn,turn)
         aimWait-=dt
         if(abs(delta)<2.5f&&aimWait<=0f)charge+=dt
         if(charge>=(p.power-.42f).coerceAtLeast(.10f)/.90f+.10f){

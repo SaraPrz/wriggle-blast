@@ -39,6 +39,31 @@ fun main() {
     test("two independent TCP peers exchange input and authoritative state"){
         val port=ServerSocket(0).use{it.localPort};val h=Lan(true,port=port);val e=Engine(8);h.publish(e.state);h.start();val c=Lan(false,"127.0.0.1",port);try{val end=System.currentTimeMillis()+3000;while(!h.status.startsWith("Waiting")&&System.currentTimeMillis()<end)Thread.sleep(10);c.local=Input(move=-1,aim=123f,fire=1);c.start();while((c.latest==null||h.remote.fire!=1)&&System.currentTimeMillis()<end)Thread.sleep(10);check(c.latest==e.state);check(h.remote==c.local);e.step(.016f,listOf(Input(),h.remote));h.publish(e.state);val until=System.currentTimeMillis()+2000;while(c.latest?.boats?.get(1)?.x==750f&&System.currentTimeMillis()<until)Thread.sleep(10);check(c.latest!!.boats[1].x<750f)}finally{c.close();h.close()}
     }
+    test("paused engine discards queued fire and special edges without advancing time"){
+        val e=Engine(30);val b=e.state.boats[0];b.charges=2;val oldTime=e.state.time;val water=b.water
+        val input=Input(fire=1,special=1,weapon=2)
+        e.discardInputs(listOf(input,Input()))
+        check(e.state.time==oldTime&&b.water==water&&b.charges==2&&e.state.shots.isEmpty())
+        e.step(1f/60,listOf(input,Input()))
+        check(e.state.shots.isEmpty()&&b.charges==2)
+        e.step(1f/60,listOf(input.copy(fire=2),Input()))
+        check(e.state.shots.size==1)
+    }
+    test("LAN peers exchange ready and independent pause requests"){
+        val port=ServerSocket(0).use{it.localPort};val h=Lan(true,port=port);val c=Lan(false,"127.0.0.1",port)
+        fun until(condition:()->Boolean){val end=System.nanoTime()+3_000_000_000L;while(!condition()&&System.nanoTime()<end)Thread.sleep(10);check(condition())}
+        h.publish(Engine(8).state);h.start()
+        try{
+            until{h.status.startsWith("Waiting")};c.start();until{h.connected&&c.connected}
+            check(!h.bothReady&&!c.bothReady)
+            h.localReady=true;until{c.remoteReady};check(!h.bothReady&&!c.bothReady)
+            c.localReady=true;until{h.bothReady&&c.bothReady}
+            c.localPaused=true;until{h.remotePaused};check(h.matchPaused&&c.matchPaused)
+            h.localPaused=true;until{c.remotePaused}
+            c.localPaused=false;until{!h.remotePaused};check(h.matchPaused&&c.matchPaused)
+            h.localPaused=false;until{!h.matchPaused&&!c.matchPaused}
+        }finally{c.close();h.close()}
+    }
     test("forecast identifies a reachable matching block and agrees with real projectile"){
         val e=Engine(31);val st=e.state;st.cells.clear();val b=st.boats[1];b.ammo=1
         val c=Cell(1,0,5,1);b.x=c.x;st.cells.add(c)

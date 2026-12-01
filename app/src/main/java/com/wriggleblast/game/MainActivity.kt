@@ -17,7 +17,7 @@ class MainActivity:Activity() {
     private fun menu(){
         game?.shutdown();game=null;audio?.setMatch(false)
         setContentView(HarborMenu(this,audio,{mode->if(mode=="guest")join()else if(mode=="cpu")chooseDifficulty()else start(mode)},{
-            AlertDialog.Builder(this).setTitle("How to play").setMessage("Drag in the arena or slide sideways on FIRE to aim. Hold FIRE to charge, slide up/down to adjust power, and release. You can steer and aim/fire using two thumbs. Move to catch crates. Matching colors destroy connected gems; other shots repaint them. The gate opens every five seconds. Use BOMB, TIDE or REPAIR with collected crates. Win two rounds to take the match. Each round gives you two lives. LAN: both phones must run this release on the same local Wi-Fi or hotspot. Join LAN discovers waiting hosts; manual IP also works.").setPositiveButton("Got it",null).show()
+            AlertDialog.Builder(this).setTitle("How to play").setMessage("Drag in the arena or slide sideways on FIRE to aim. Hold FIRE to charge, slide up/down to adjust power, and release. You can steer and aim/fire using two thumbs. Move to catch crates. Matching colors destroy connected gems; other shots repaint them. The gate opens every five seconds. Use BOMB, TIDE or REPAIR with collected crates. Win two rounds to take the match. Each round gives you two lives. LAN: both phones must run this release on the same local Wi-Fi or hotspot. Join LAN discovers waiting hosts; manual IP also works. Both captains tap READY before the duel. Tap the pause button at the top to resume, restart a local match, or leave. Either LAN captain can pause both phones.").setPositiveButton("Got it",null).show()
         }));immersive()
     }
     private fun join(){
@@ -42,7 +42,7 @@ class MainActivity:Activity() {
     override fun onPause(){super.onPause();audio?.pause();game?.pause()}
     override fun onResume(){super.onResume();audio?.resume();game?.resume();immersive()}
     override fun onDestroy(){game?.shutdown();audio?.release();audio=null;super.onDestroy()}
-    @Deprecated("Deprecated in Android") override fun onBackPressed(){if(game!=null)menu()else super.onBackPressed()}
+    @Deprecated("Deprecated in Android") override fun onBackPressed(){if(game!=null)game?.back()else super.onBackPressed()}
 }
 
 
@@ -61,7 +61,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.panel(c,97f,433f,186f,42f);art.label(c,"COCO",190f,460f,23f,0xffffdf9b.toInt(),true,true);art.panel(c,373f,433f,186f,42f);art.label(c,"FINLEY",466f,460f,23f,0xffffdf9b.toInt(),true,true)
         art.panel(c,648f,78f,319f,402f,22f);art.label(c,"CHOOSE A DUEL",807f,113f,24f,0xffffe8bb.toInt(),true,true)
         for(i in buttons.indices)art.button(c,672f,132f+i*77,270f,60f,buttons[i].first,colors[i])
-        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.label(c,"HARBOR SHOWDOWN  •  0.5.2",808f,532f,18f,0xffe6f5eb.toInt(),true,true)
+        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.label(c,"HARBOR SHOWDOWN  •  0.6",808f,532f,18f,0xffe6f5eb.toInt(),true,true)
         c.restore();postInvalidateOnAnimation()
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
@@ -81,6 +81,49 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
 internal class GameView(context:Context,private val mode:String,address:String,private val exit:()->Unit,private val restart:()->Unit,private val difficulty:BotDifficulty=BotDifficulty.NORMAL,private val sound:DuelAudio?=null):View(context) {
     private val engine=Engine(bestOf=3); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
     private var state=engine.state; private var active=true;private var paused=false;private var prev=0L;private var accumulator=0f;private var sendClock=0f
+    private var menuPaused=false
+    private var confirmAction=""
+    private var menuTouch=""
+    private var wasFrozen=false
+    private var lastBotInput=Input()
+    private val prefs=context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
+    private fun lobby()=lan!=null&&lan.connected&&!lan.bothReady
+    private fun frozen()=menuPaused||(lan!=null&&(!lan.bothReady||lan.matchPaused))
+    private fun screen():String=when{
+        confirmAction.isNotEmpty()->"confirm"
+        lan!=null&&!lan.connected->"connect"
+        lobby()->"lobby"
+        state.winner!=-1->"result"
+        frozen()->"pause"
+        else->"play"
+    }
+    private fun clearControls(){
+        pointers.clear();fireOrigins.clear()
+        for(i in 0..1){controls[i]=controls[i].copy(move=0,charging=false);holds[i]=0f}
+        if(mode=="guest")lan?.local=controls[1]
+    }
+    private fun requestPause(){
+        if(screen()!="play")return
+        menuPaused=true;lan?.localPaused=true;clearControls()
+        sound?.play(DuelAudio.TAP);invalidate()
+    }
+    private fun askExit(){
+        if(lobby())lan?.localReady=false
+        else if(screen()=="pause"){menuPaused=true;lan?.localPaused=true}
+        confirmAction="exit";clearControls();invalidate()
+    }
+    private fun continueMatch(){
+        menuPaused=false;lan?.localPaused=false;clearControls();prev=0;accumulator=0f
+        sound?.play(DuelAudio.TAP);invalidate()
+    }
+    fun back(){
+        when(screen()){
+            "play"->requestPause()
+            "confirm"->{confirmAction="";invalidate()}
+            "pause"->if(menuPaused)continueMatch()else askExit()
+            else->askExit()
+        }
+    }
     private val controls=Array(2){Input()};private val holds=FloatArray(2);private val pointers=mutableMapOf<Int,Pair<Int,String>>()
     private val art=HarborArt(context)
     private data class FireOrigin(val x:Float,val y:Float,val aim:Float)
@@ -96,8 +139,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private data class VisualSpark(var x:Float,var y:Float,var vx:Float,var vy:Float,var life:Float,val total:Float,val color:Int,val size:Float,val water:Boolean)
     private fun updateVisuals(){
         val now=System.nanoTime()
-        visualDt=if(visualPrev==0L||paused)0f else ((now-visualPrev)/1e9).toFloat().coerceIn(0f,.05f)
+        visualDt=if(visualPrev==0L||paused||frozen())0f else ((now-visualPrev)/1e9).toFloat().coerceIn(0f,.05f)
         visualPrev=now;visualTime+=visualDt
+        for(s in 0..1){hitPulse[s]=(hitPulse[s]-visualDt*1.65f).coerceAtLeast(0f);pickupPulse[s]=(pickupPulse[s]-visualDt*1.25f).coerceAtLeast(0f)}
+        if(frozen())return
         val iter=sparks.iterator()
         while(iter.hasNext()){val p=iter.next();p.life-=visualDt;if(p.life<=0f){iter.remove();continue};p.vy+=visualDt*if(p.water)180f else 105f;p.x+=p.vx*visualDt;p.y+=p.vy*visualDt;p.vx*=exp(-visualDt*.8f)}
         val current=mutableSetOf<String>()
@@ -136,8 +181,11 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val visualVelocity=FloatArray(2)
     private val visualRecoil=FloatArray(2)
     private var visualRound=0
+    private val hitPulse=FloatArray(2)
+    private val pickupPulse=FloatArray(2)
+    private val damageAmount=IntArray(2)
     private fun impactSound(){
-        if(paused||(lan!=null&&!lan.connected))return
+        if(paused||frozen())return
         val now=System.nanoTime()
         if(lastRound!=state.round){
             lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2)
@@ -155,9 +203,9 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(state.shots.any{it.owner==s&&it.age<.075f}&&now-lastShotAt[s]>190_000_000L){
                 sound?.play(DuelAudio.SHOT,.55f,if(s==0)1.03f else .94f,pan);lastShotAt[s]=now
             }
-            if(b.charges>lastCharges[s])sound?.play(DuelAudio.PICKUP,.7f,pan=pan)
+            if(b.charges>lastCharges[s]){sound?.play(DuelAudio.PICKUP,.7f,pan=pan);pickupPulse[s]=1f}
             if(b.charges<lastCharges[s]&&state.roundWinner==-1)sound?.play(DuelAudio.POWER,.48f,pan=pan)
-            if(b.hp<lastHealth[s]||b.lives<lastLives[s]){sound?.play(DuelAudio.HURT,.68f,pan=pan);shake=max(shake,2.4f)}
+            if(b.hp<lastHealth[s]||b.lives<lastLives[s]){sound?.play(DuelAudio.HURT,.68f,pan=pan);shake=max(shake,3.8f);hitPulse[s]=1f;damageAmount[s]=if(b.lives<lastLives[s])lastHealth[s] else lastHealth[s]-b.hp}
             lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
         val removed=lastCellCount-state.cells.size
@@ -181,24 +229,32 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private var scale=1f;private var ox=0f;private var oy=0f;private val hosts=if(mode=="host")Lan.addresses().joinToString(" / ")else "";private var everConnected=false
     init{isFocusable=true;isFocusableInTouchMode=true;lan?.publish(state);lan?.start()}
     fun shutdown(){if(!active)return;active=false;lan?.close()}
-    fun pause(){paused=true;pointers.clear();fireOrigins.clear();for(i in 0..1){controls[i]=controls[i].copy(move=0,charging=false);holds[i]=0f};if(mode=="guest")lan?.local=controls[1]}
+    fun pause(){if(screen()=="play")requestPause();paused=true;clearControls()}
     fun resume(){paused=false;prev=0;visualPrev=0;invalidate()}
     private fun tick(){
         val now=System.nanoTime();val dt=if(prev==0L)0f else ((now-prev)/1e9).toFloat().coerceIn(0f,.08f);prev=now
         if(paused)return
-        for(s in 0..1)if(controls[s].charging&&!powerOverride[s])holds[s]=(holds[s]+dt*.48f).coerceAtMost(1f)
         if(lan?.connected==true)everConnected=true
-        if(mode=="guest"){lan?.local=controls[1];lan?.latest?.let{state=it};return}
-        if(mode=="host"&&lan?.connected!=true)return
+        if(mode=="guest")lan?.latest?.let{state=it}
+        val stop=frozen()
+        if(stop&&!wasFrozen)clearControls()
+        if(stop||wasFrozen){
+            accumulator=0f
+            if(mode!="guest")engine.discardInputs(listOf(controls[0],when(mode){"host"->lan!!.remote;"cpu"->lastBotInput;else->controls[1]}))
+        }
+        wasFrozen=stop
+        if(stop){if(mode=="guest")lan?.local=controls[1];return}
+        for(s in 0..1)if(controls[s].charging&&!powerOverride[s])holds[s]=(holds[s]+dt*.48f).coerceAtMost(1f)
+        if(mode=="guest"){lan?.local=controls[1];return}
         accumulator+=dt
-        while(accumulator>=1f/60){val second=when(mode){"cpu"->engine.cpu(1f/60,difficulty);"host"->lan!!.remote;else->controls[1]};engine.step(1f/60,listOf(controls[0],second));accumulator-=1f/60}
+        while(accumulator>=1f/60){val second=when(mode){"cpu"->engine.cpu(1f/60,difficulty).also{lastBotInput=it};"host"->lan!!.remote;else->controls[1]};engine.step(1f/60,listOf(controls[0],second));accumulator-=1f/60}
         sendClock+=dt;if(sendClock>=.04f){lan?.publish(state);sendClock=0f}
     }
     override fun onDraw(canvas:Canvas){super.onDraw(canvas);if(!active)return;tick();impactSound();updateVisuals();scale=min(width/WIDTH,height/HEIGHT);ox=(width-WIDTH*scale)/2;oy=(height-HEIGHT*scale)/2;canvas.drawColor(0xFF142A36.toInt());canvas.save();canvas.translate(ox,oy);canvas.scale(scale,scale);drawArena(canvas);canvas.restore();if(!paused)postInvalidateOnAnimation()}
     private fun drawArena(c:Canvas){
         art.background(c)
         art.arenaAtmosphere(c,visualTime)
-        if(visualRound!=state.round){visualRound=state.round;sparks.clear();seenBursts.clear();for(s in 0..1){lastBoatX[s]=state.boats[s].x;visualVelocity[s]=0f;visualRecoil[s]=0f}}
+        if(visualRound!=state.round){visualRound=state.round;sparks.clear();seenBursts.clear();for(s in 0..1){lastBoatX[s]=state.boats[s].x;visualVelocity[s]=0f;visualRecoil[s]=0f;hitPulse[s]=0f;pickupPulse[s]=0f}}
         for(s in 0..1)art.water(c,s*500f,500f,state.boats[s].water,visualTime)
         for(s in 0..1)art.wood(c,s*500f+5,43f,480f,7f)
         c.save();if(shake>.1f)c.translate(sin(visualTime*91f)*shake,cos(visualTime*79f)*shake*.55f)
@@ -207,12 +263,13 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(s in 0..1){
             val b=state.boats[s];val a=if(owns(s))controls[s].aim else b.aim
             if(b.lives>0){
-                if(owns(s))trajectory(c,s,a)
+                if(owns(s)&&screen()=="play")trajectory(c,s,a)
                 val v=((b.x-lastBoatX[s])/4f).coerceIn(-1f,1f)
-                visualVelocity[s]=visualVelocity[s]*.76f+v*.24f;lastBoatX[s]=b.x
+                val blend=1f-exp(-visualDt*9f);visualVelocity[s]+=(v-visualVelocity[s])*blend;lastBoatX[s]=b.x
                 val recent=state.shots.filter{it.owner==s&&it.age<.10f}.minByOrNull{it.age};if(recent!=null)visualRecoil[s]=max(visualRecoil[s],1f-recent.age*5f) else visualRecoil[s]*=exp(-visualDt*8.5f)
                 art.wake(c,b.x,b.water,visualTime,visualVelocity[s])
-                art.character(c,s,b.x,b.water,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))holds[s] else b.charge,recoil=visualRecoil[s])
+                art.character(c,s,b.x,b.water,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))holds[s] else b.charge,recoil=visualRecoil[s],lean=visualVelocity[s],hitPulse=hitPulse[s])
+                art.boatFeedback(c,b.x,b.water,hitPulse[s],pickupPulse[s],damageAmount[s])
             }
         }
         state.shots.forEach{art.projectile(c,it)}
@@ -221,14 +278,20 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
         c.restore()
         for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu")
-        art.panel(c,400f,45f,200f,25f,8f)
-        art.label(c,"${state.p1Wins}   ROUND ${state.round}   ${state.p2Wins}",500f,63f,15f,0xffffe2a2.toInt(),true,true)
+        art.panel(c,376f,45f,168f,31f,8f)
+        art.label(c,"${state.p1Wins}   ROUND ${state.round}   ${state.p2Wins}",460f,65f,15f,0xffffe2a2.toInt(),true,true)
+        art.button(c,548f,44f,78f,32f,"Ⅱ",0xff365e83.toInt())
         if(mode=="cpu")art.label(c,difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
         if(mode=="split"){drawControls(c,0,0f,500f);drawControls(c,1,500f,500f)}
         else drawControls(c,if(mode=="guest")1 else 0,0f,1000f)
-        if(lan!=null&&!lan.connected){overlay(c,if(everConnected)"CONNECTION LOST" else if(mode=="host")"HOST GAME" else "JOINING GAME",if(mode=="host"&&!everConnected)"IP: $hosts  •  ${lan.status}" else lan.status,false)}
-        else if(state.winner!=-1)overlay(c,if(state.winner==2)"DRAW" else if(state.winner==0)"COCO WINS!" else "FINLEY WINS!",if(lan!=null)"Return to menu to start another LAN match"else "Play another match?",lan==null)
-        else if(state.roundWinner!=-1||state.countdown>0f){
+        when(screen()){
+            "confirm"->confirmPanel(c)
+            "connect"->connectionPanel(c)
+            "lobby"->lobbyPanel(c)
+            "pause"->pausePanel(c)
+            "result"->resultPanel(c)
+        }
+        if(screen()=="play"&&(state.roundWinner!=-1||state.countdown>0f)){
             val pop=1f+.12f*sin((bannerAge/.28f).coerceIn(0f,1f)*PI).toFloat();c.save();c.scale(pop,pop,500f,264f)
             art.banner(c,if(state.roundWinner==2)"ROUND DRAW" else if(state.roundWinner==0)"COCO TAKES THE ROUND" else if(state.roundWinner==1)"FINLEY TAKES THE ROUND" else "ROUND ${state.round}",if(state.roundWinner!=-1)"${state.p1Wins}  —  ${state.p2Wins}" else if(state.countdown>.6f)ceil(state.countdown).toInt().toString() else "FIRE!");c.restore()
         }
@@ -259,11 +322,69 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
         art.meter(c,x+w*.69f+10,546f,w*.31f-20,if(i.charging)holds[s] else .68f)
     }
-    private fun overlay(c:Canvas,title:String,sub:String,again:Boolean){
-        art.rect(c,0f,0f,WIDTH,HEIGHT,0xb5223441.toInt())
-        art.panel(c,170f,170f,660f,220f,20f);art.label(c,title,500f,224f,35f,0xffffe6a3.toInt(),true,true);art.label(c,sub.take(85),500f,267f,17f,Color.WHITE,true,true)
-        art.button(c,if(again)300f else 400f,310f,190f,44f,"MENU",0xff357b9c.toInt())
-        if(again)art.button(c,510f,310f,190f,44f,"REMATCH",0xff55a64c.toInt())
+    private fun modal(c:Canvas,title:String,sub:String){
+        art.rect(c,0f,0f,WIDTH,HEIGHT,0xbc172839.toInt())
+        art.panel(c,196f,110f,608f,340f,22f)
+        art.label(c,title,500f,159f,34f,0xffffe5a5.toInt(),true,true)
+        art.label(c,sub.take(84),500f,188f,15f,Color.WHITE,true,true)
+    }
+    private fun connectionPanel(c:Canvas){
+        modal(c,if(everConnected)"CONNECTION LOST" else if(mode=="host")"HOST A DUEL" else "JOIN A DUEL",if(mode=="host"&&!everConnected)"Waiting for your friend on the same Wi-Fi" else lan?.status.orEmpty())
+        art.badgePortrait(c,if(mode=="guest")1 else 0,500f,260f,48f)
+        if(mode=="host"&&!everConnected)art.label(c,"IP: "+hosts.take(75),500f,328f,15f,0xffffe1a3.toInt(),true,true)
+        art.button(c,365f,372f,270f,49f,"BACK TO HARBOR",0xff497a9f.toInt())
+    }
+    private fun lobbyPanel(c:Canvas){
+        val l=lan?:return
+        modal(c,"CAPTAINS READY?","Both players must be ready to start.")
+        for(s in 0..1){
+            val x=if(s==0)365f else 635f;val ready=if(owns(s))l.localReady else l.remoteReady
+            art.badgePortrait(c,s,x,258f,46f)
+            art.label(c,if(owns(s))"YOU"else "RIVAL",x,322f,17f,0xffffe3a8.toInt(),true,true)
+            art.label(c,if(ready)"READY"else "NOT READY",x,345f,14f,if(ready)0xffb3f294.toInt()else 0xffe6c6a2.toInt(),true,true)
+        }
+        art.button(c,252f,372f,230f,49f,"LEAVE",0xff61778e.toInt())
+        art.button(c,518f,372f,230f,49f,if(l.localReady)"WAITING…"else "READY!",if(l.localReady)0xff627e80.toInt()else 0xff4a9f68.toInt())
+    }
+    private fun pausePanel(c:Canvas){
+        modal(c,"PAUSED",if(lan?.remotePaused==true&&!menuPaused)"Your rival paused the duel."else if(lan!=null)"Both captains must resume to continue."else "Take your time, captain.")
+        art.button(c,352f,210f,296f,48f,if(!menuPaused&&lan?.remotePaused==true)"WAITING FOR RIVAL"else "RESUME",if(!menuPaused&&lan?.remotePaused==true)0xff607785.toInt()else 0xff479a65.toInt())
+        if(lan==null)art.button(c,352f,270f,296f,48f,"RESTART MATCH",0xff477d9f.toInt())
+        else art.label(c,"LAN match stays connected",500f,299f,16f,0xffd5e5e9.toInt())
+        art.button(c,352f,330f,296f,48f,"EXIT TO MENU",0xffbf5b49.toInt())
+        art.button(c,266f,393f,224f,35f,if(prefs.getBoolean("sound",true))"SFX ON"else "SFX OFF",0xff527b97.toInt())
+        art.button(c,510f,393f,224f,35f,if(prefs.getBoolean("music",true))"MUSIC ON"else "MUSIC OFF",0xff527b97.toInt())
+    }
+    private fun confirmPanel(c:Canvas){
+        val re=confirmAction=="restart"
+        modal(c,if(re)"RESTART DUEL?"else "LEAVE DUEL?",if(re)"The current match will be lost."else "This ends your current match.")
+        art.button(c,250f,318f,238f,53f,"CANCEL",0xff4a7b9b.toInt())
+        art.button(c,512f,318f,238f,53f,if(re)"RESTART"else "EXIT",0xffbd5348.toInt())
+    }
+    private fun resultPanel(c:Canvas){
+        val w=state.winner
+        modal(c,if(w==2)"A DRAW!"else if(mode=="split")if(w==0)"COCO WINS!"else "FINLEY WINS!" else if(owns(w))"VICTORY!"else "DEFEAT",if(lan!=null)"Local duel complete"else "Best of three complete")
+        if(w in 0..1)art.badgePortrait(c,w,500f,261f,51f)
+        else {art.badgePortrait(c,0,430f,260f,40f);art.badgePortrait(c,1,570f,260f,40f)}
+        art.label(c,"${state.p1Wins}   —   ${state.p2Wins}",500f,345f,27f,0xffffe0a0.toInt(),true,true)
+        art.button(c,if(lan==null)250f else 365f,372f,if(lan==null)238f else 270f,49f,"MENU",0xff477d9f.toInt())
+        if(lan==null)art.button(c,512f,372f,238f,49f,"REMATCH",0xff4b9d65.toInt())
+    }
+    private fun handleModal(which:String,x:Float,y:Float){
+        sound?.play(DuelAudio.TAP,.5f)
+        when(which){
+            "confirm"->if(y in 318f..371f){if(x in 250f..488f)confirmAction=""else if(x in 512f..750f){val re=confirmAction=="restart";confirmAction="";if(re)restart()else exit()}}
+            "connect"->if(x in 365f..635f&&y in 372f..421f)exit()
+            "lobby"->if(y in 372f..421f){if(x in 252f..482f)askExit()else if(x in 518f..748f)lan?.localReady=true}
+            "pause"->when{
+                x in 352f..648f&&y in 210f..258f&&menuPaused->continueMatch()
+                x in 352f..648f&&y in 270f..318f&&lan==null->confirmAction="restart"
+                x in 352f..648f&&y in 330f..378f->askExit()
+                y in 393f..428f&&x in 266f..490f->{prefs.edit().putBoolean("sound",!prefs.getBoolean("sound",true)).apply();sound?.refresh()}
+                y in 393f..428f&&x in 510f..734f->{prefs.edit().putBoolean("music",!prefs.getBoolean("music",true)).apply();sound?.refresh()}
+            }
+            "result"->if(y in 372f..421f){if(lan==null&&x in 512f..750f)restart()else if(x in (if(lan==null)250f..488f else 365f..635f))exit()}
+        };invalidate()
     }
     private fun owns(s:Int)=mode=="split"||mode=="guest"&&s==1||mode!="guest"&&s==0
     private fun side(x:Float)=if(mode=="guest")1 else if(mode=="split"&&x>=500)1 else 0
@@ -277,8 +398,15 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         val idx=e.actionIndex;val x=(e.getX(idx)-ox)/scale;val y=(e.getY(idx)-oy)/scale;val id=e.getPointerId(idx)
-        val blocked=lan!=null&&!lan.connected||state.winner!=-1
-        if(blocked){if(e.actionMasked==MotionEvent.ACTION_UP&&y in 305f..365f){sound?.play(DuelAudio.TAP);if(lan==null&&state.winner!=-1&&x in 510f..700f)restart()else if(x in 295f..595f)exit()};return true}
+        val which=screen()
+        if(which!="play"){
+            if(e.actionMasked==MotionEvent.ACTION_DOWN)menuTouch=which
+            if(e.actionMasked==MotionEvent.ACTION_UP){if(menuTouch==which)handleModal(which,x,y);menuTouch="";performClick()}
+            if(e.actionMasked==MotionEvent.ACTION_CANCEL)menuTouch=""
+            return true
+        }
+        if(e.actionMasked==MotionEvent.ACTION_DOWN&&x in 548f..626f&&y in 44f..76f){menuTouch="";requestPause();return true}
+        if(menuTouch.isNotEmpty()){if(e.actionMasked==MotionEvent.ACTION_UP||e.actionMasked==MotionEvent.ACTION_CANCEL)menuTouch="";return true}
         if((state.roundWinner!=-1||state.countdown>0f)&&(e.actionMasked==MotionEvent.ACTION_DOWN||e.actionMasked==MotionEvent.ACTION_POINTER_DOWN))return true
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{

@@ -170,13 +170,13 @@ internal class HarborArt(private val context:android.content.Context) {
         val pulse=.5f+.5f*sin(t*2.1f+cell.col*.91f+cell.row*1.8f)
         if(cell.color==ammo&&pulse>.79f){val x=cell.x-7;val y=cell.y-12;val r=1.4f+pulse*1.4f;line(c,x-r,y,x+r,y,alpha(Color.WHITE,pulse*.8f),1.1f);line(c,x,y-r,x,y+r,alpha(Color.WHITE,pulse*.8f),1.1f)}
     }
-    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f){
+    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f,lean:Float=0f,hitPulse:Float=0f){
         c.save();c.translate(x,y);c.scale(zoom,zoom)
         oval(c,-38f,8f,76f,11f,0x4423425c)
-        c.save();c.translate(0f,sin(time*3f+side)*1.2f);c.rotate(sin(time*3f+side)*2.1f)
+        c.save();val bob=sin(time*3.4f+side)*1.7f;val impact=hitPulse*sin(hitPulse*PI).toFloat();c.translate(0f,bob-5f*impact);c.rotate(sin(time*3.4f+side)*2.5f-lean*6f+impact*8f)
         // Independently cached character-and-hull artwork, with the live cannon pivot kept separate.
         val blinking=(time+side*1.31f)%4.7f in 4.5f..4.69f
-        image(c,if(blinking||hit)blinkCaptains[side] else captains[side],-47f,-72f,47f,15.7f,if(hit&&((time*12).toInt()%2==0))175 else 255)
+        image(c,if(blinking||hit)blinkCaptains[side] else captains[side],-47f,-72f,47f,15.7f,if(hit)220 else 255)
         c.restore()
         c.save();c.translate(0f,-24f);c.rotate(-aim)
         image(c,cannon,-8f-recoil*6,-11f,35f-recoil*6,11f)
@@ -184,6 +184,19 @@ internal class HarborArt(private val context:android.content.Context) {
         if(charge>0f){glowSpot(c,34f,0f,7f+charge*9f,alpha(gems[ammo.coerceIn(0,5)],.65f));dot(c,34f,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
+    }
+    fun boatFeedback(c:Canvas,x:Float,y:Float,hit:Float,pickup:Float,damage:Int){
+        if(hit>0f){
+            val age=1f-hit
+            solid(alpha(0xffff9a79.toInt(),hit*.6f));p.style=Paint.Style.STROKE;p.strokeWidth=2.5f*hit
+            c.drawOval(x-31f-age*23f,y-13f-age*7f,x+31f+age*23f,y+10f+age*7f,p);p.style=Paint.Style.FILL
+            if(damage>0)label(c,"-$damage",x,y-77f-age*30f,18f+4f*hit,alpha(0xffffb1a2.toInt(),hit),true,true)
+        }
+        if(pickup>0f){
+            val age=1f-pickup;val cy=y-63f-age*26f
+            glowSpot(c,x,cy,20f+age*8f,alpha(0xffffde7c.toInt(),pickup*.55f))
+            label(c,"+1 CRATE",x,cy,17f,alpha(0xffffe8a4.toInt(),pickup),true,true)
+        }
     }
     fun badgePortrait(c:Canvas,side:Int,x:Float,y:Float,r:Float){
         dot(c,x,y,r+2,0xff3d3035.toInt());dot(c,x,y,r,0xffdfb76d.toInt())
