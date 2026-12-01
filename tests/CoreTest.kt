@@ -24,6 +24,15 @@ fun main() {
     test("direct damage and winner"){
         val e=Engine(7);val b=e.state.boats[1];b.hp=20;b.lives=1;e.state.shots+=Shot(0,b.x,b.water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()));check(b.lives==0&&e.state.winner==0)
     }
+    test("tide and repair weapons spend charges"){
+        val e=Engine(11);val b=e.state.boats[0];b.charges=2;b.hp=40;val rival=e.state.boats[1];val w=rival.water
+        e.step(.016f,listOf(Input(special=1,weapon=1),Input()));check(rival.water<w-34f&&b.charges==1)
+        repeat(30){e.step(.016f,listOf(Input(special=1),Input()))}
+        e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==70&&b.charges==0)
+    }
+    test("input protocol includes special weapon"){
+        val input=Input(move=-1,aim=125f,special=4,weapon=2);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
+    }
     test("snapshot binary round trip"){
         val e=Engine(2);e.step(.016f,listOf(Input(fire=1),Input()));val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,e.state)};val decoded=Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())));check(decoded==e.state)
     }

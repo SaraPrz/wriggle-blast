@@ -22,7 +22,7 @@ class Lan(private val host:Boolean, private val address:String="", private val p
         } else { val s=Socket();socket=s;s.connect(InetSocketAddress(address,port),5000) }
         val s=socket ?: error("Missing socket"); if(!running.get()) {s.close();return@Thread};s.tcpNoDelay=true;s.soTimeout=5000
         val input=DataInputStream(BufferedInputStream(s.getInputStream()));val out=DataOutputStream(BufferedOutputStream(s.getOutputStream()))
-        out.writeUTF("WRIGGLE/1");out.flush();require(input.readUTF()=="WRIGGLE/1") {"Incompatible game version"}
+        out.writeUTF("WRIGGLE/2");out.flush();require(input.readUTF()=="WRIGGLE/2") {"Incompatible game version"}
         connected=true;status="Connected"
         while(running.get()) {
             if(host) { remote=Wire.input(input); val data=snapshot;out.writeInt(data?.size ?: 0);if(data!=null)out.write(data);out.flush() }
