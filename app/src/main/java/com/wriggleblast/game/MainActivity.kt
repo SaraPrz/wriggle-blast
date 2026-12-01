@@ -55,11 +55,13 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         val t=((System.nanoTime()-started)/1e9).toFloat();scale=min(width/WIDTH,height/HEIGHT);ox=(width-WIDTH*scale)/2;oy=(height-HEIGHT*scale)/2
         c.drawColor(0xff142b3c.toInt());c.save();c.translate(ox,oy);c.scale(scale,scale);art.background(c);art.water(c,0f,1000f,390f,t)
         art.title(c,326f,94f,1.58f)
+        art.label(c,"A DUEL ON THE RISING TIDE",326f,204f,16f,0xffffe8b5.toInt(),true,true)
+        art.wake(c,190f,390f,t,.35f);art.wake(c,466f,390f,t,-.35f)
         art.character(c,0,190f,385f+sin(t*3)*3,48f,0,t,2.1f);art.character(c,1,466f,384f+sin(t*3+1)*3,135f,3,t,2.1f)
-        art.wood(c,97f,433f,186f,42f);art.label(c,"COCO",190f,460f,23f,0xffffdf9b.toInt(),true,true);art.wood(c,373f,433f,186f,42f);art.label(c,"FINLEY",466f,460f,23f,0xffffdf9b.toInt(),true,true)
-        art.wood(c,648f,78f,319f,402f);art.label(c,"CHOOSE A DUEL",807f,113f,24f,0xffffe8bb.toInt(),true,true)
+        art.panel(c,97f,433f,186f,42f);art.label(c,"COCO",190f,460f,23f,0xffffdf9b.toInt(),true,true);art.panel(c,373f,433f,186f,42f);art.label(c,"FINLEY",466f,460f,23f,0xffffdf9b.toInt(),true,true)
+        art.panel(c,648f,78f,319f,402f,22f);art.label(c,"CHOOSE A DUEL",807f,113f,24f,0xffffe8bb.toInt(),true,true)
         for(i in buttons.indices)art.button(c,672f,132f+i*77,270f,60f,buttons[i].first,colors[i])
-        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.label(c,"V2  •  HARBOR SHOWDOWN",808f,532f,18f,0xffe6f5eb.toInt(),true,true)
+        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.label(c,"HARBOR SHOWDOWN  •  0.4",808f,532f,18f,0xffe6f5eb.toInt(),true,true)
         c.restore();postInvalidateOnAnimation()
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
@@ -98,6 +100,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private var lastShots=0
     private var lastBursts=0
     private var shake=0f
+    private val lastBoatX=floatArrayOf(250f,750f)
+    private val visualVelocity=FloatArray(2)
+    private val visualRecoil=FloatArray(2)
+    private var visualRound=0
     private fun impactSound(){
         if(paused||(lan!=null&&!lan.connected))return
         val now=System.nanoTime()
@@ -159,24 +165,29 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     override fun onDraw(canvas:Canvas){super.onDraw(canvas);if(!active)return;tick();impactSound();scale=min(width/WIDTH,height/HEIGHT);ox=(width-WIDTH*scale)/2;oy=(height-HEIGHT*scale)/2;canvas.drawColor(0xFF142A36.toInt());canvas.save();canvas.translate(ox,oy);canvas.scale(scale,scale);drawArena(canvas);canvas.restore();if(!paused)postInvalidateOnAnimation()}
     private fun drawArena(c:Canvas){
         art.background(c)
+        art.arenaAtmosphere(c,state.time)
+        if(visualRound!=state.round){visualRound=state.round;for(s in 0..1){lastBoatX[s]=state.boats[s].x;visualVelocity[s]=0f;visualRecoil[s]=0f}}
         for(s in 0..1)art.water(c,s*500f,500f,state.boats[s].water,state.time)
         for(s in 0..1)art.wood(c,s*500f+5,43f,480f,7f)
         c.save();if(shake>.1f)c.translate(sin(state.time*91f)*shake,cos(state.time*79f)*shake*.55f)
-        state.cells.forEach{art.gem(c,it.x,it.y,it.color)}
+        state.cells.forEach{art.liveGem(c,it,state.time,state.boats[it.side].ammo)}
         art.barrier(c,state.gateOpen,state.time)
         for(s in 0..1){
             val b=state.boats[s];val a=if(owns(s))controls[s].aim else b.aim
             if(b.lives>0){
                 if(owns(s))trajectory(c,s,a)
-                for(i in 0..3){val off=26f+i*9;val yy=b.water+sin(state.time*7+i)*2+4;art.line(c,b.x-off,yy,b.x-off-8,yy+1,0x88eaffff.toInt(),2f);art.line(c,b.x+off,yy,b.x+off+8,yy+1,0x88eaffff.toInt(),2f)}
-                art.character(c,s,b.x,b.water,a,b.ammo,state.time,hit=b.invuln>0,charge=if(owns(s))holds[s] else b.charge)
+                val v=((b.x-lastBoatX[s])/4f).coerceIn(-1f,1f)
+                visualVelocity[s]=visualVelocity[s]*.76f+v*.24f;lastBoatX[s]=b.x
+                if(state.shots.any{it.owner==s&&it.age<.075f})visualRecoil[s]=1f else visualRecoil[s]*=.72f
+                art.wake(c,b.x,b.water,state.time,visualVelocity[s])
+                art.character(c,s,b.x,b.water,a,b.ammo,state.time,hit=b.invuln>0,charge=if(owns(s))holds[s] else b.charge,recoil=visualRecoil[s])
             }
         }
         state.shots.forEach{art.projectile(c,it)}
         state.debris.forEach{if(it.crate)art.crate(c,it.x,it.y)else{art.gem(c,it.x,it.y,it.color,13f);art.line(c,it.x,it.y-17,it.x,it.y-25,0x77ffffff,2f)}}
-        state.bursts.forEach{art.explosion(c,it)};c.restore()
+        state.bursts.forEach{b->val side=if(b.x<500f)0 else 1;val water=state.boats[side].water;if(abs(b.y-water)<9f)art.waterImpact(c,b.x,water,(1f-b.ttl/.38f).coerceIn(0f,1f))else art.explosion(c,b)};c.restore()
         for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu")
-        art.rect(c,400f,45f,200f,25f,0xe02a3b45.toInt(),8f)
+        art.panel(c,400f,45f,200f,25f,8f)
         art.label(c,"${state.p1Wins}   ROUND ${state.round}   ${state.p2Wins}",500f,63f,15f,0xffffe2a2.toInt(),true,true)
         if(mode=="cpu")art.label(c,difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
         if(mode=="split"){drawControls(c,0,0f,500f);drawControls(c,1,500f,500f)}
@@ -184,9 +195,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(lan!=null&&!lan.connected){overlay(c,if(everConnected)"CONNECTION LOST" else if(mode=="host")"HOST GAME" else "JOINING GAME",if(mode=="host"&&!everConnected)"IP: $hosts  •  ${lan.status}" else lan.status,false)}
         else if(state.winner!=-1)overlay(c,if(state.winner==2)"DRAW" else if(state.winner==0)"COCO WINS!" else "FINLEY WINS!",if(lan!=null)"Return to menu to start another LAN match"else "Play another match?",lan==null)
         else if(state.roundWinner!=-1||state.countdown>0f){
-            art.rect(c,300f,216f,400f,99f,0xd0223542.toInt(),15f)
-            art.label(c,if(state.roundWinner==2)"ROUND DRAW" else if(state.roundWinner==0)"COCO TAKES THE ROUND" else if(state.roundWinner==1)"FINLEY TAKES THE ROUND" else "ROUND ${state.round}",500f,248f,25f,0xffffdf93.toInt(),true,true)
-            art.label(c,if(state.roundWinner!=-1)"${state.p1Wins}  —  ${state.p2Wins}" else if(state.countdown>.6f)ceil(state.countdown).toInt().toString() else "FIRE!",500f,297f,37f,Color.WHITE,true,true)
+            art.banner(c,if(state.roundWinner==2)"ROUND DRAW" else if(state.roundWinner==0)"COCO TAKES THE ROUND" else if(state.roundWinner==1)"FINLEY TAKES THE ROUND" else "ROUND ${state.round}",if(state.roundWinner!=-1)"${state.p1Wins}  —  ${state.p2Wins}" else if(state.countdown>.6f)ceil(state.countdown).toInt().toString() else "FIRE!")
         }
     }
     private fun trajectory(c:Canvas,s:Int,aim:Float){
@@ -202,10 +211,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val boundaries=floatArrayOf(0f,.15f,.30f,.43f,.56f,.69f,1f)
     private val actions=arrayOf("left","right","bomb","tide","repair","fire")
     private fun drawControls(c:Canvas,s:Int,x:Float,w:Float){
-        art.wood(c,x+3,492f,w-6,64f)
+        art.controlDeck(c,x,w)
         val b=state.boats[s];val i=controls[s]
         val titles=arrayOf("◀","▶","BOMB","TIDE","REPAIR","FIRE!")
-        val cols=intArrayOf(0xff527e96.toInt(),0xff527e96.toInt(),0xffde9046.toInt(),0xff289abb.toInt(),0xff66a84f.toInt(),0xffe64f42.toInt())
+        val cols=intArrayOf(0xff477d9f.toInt(),0xff477d9f.toInt(),0xffd68c42.toInt(),0xff239ec4.toInt(),0xff529e66.toInt(),0xffe54d39.toInt())
         for(k in actions.indices){
             val bx=x+w*boundaries[k]+5;val bw=w*(boundaries[k+1]-boundaries[k])-10
             val down=k==0&&i.move<0||k==1&&i.move>0||k==5&&i.charging
@@ -217,7 +226,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     }
     private fun overlay(c:Canvas,title:String,sub:String,again:Boolean){
         art.rect(c,0f,0f,WIDTH,HEIGHT,0xb5223441.toInt())
-        art.wood(c,170f,170f,660f,220f);art.label(c,title,500f,224f,35f,0xffffe6a3.toInt(),true,true);art.label(c,sub.take(85),500f,267f,17f,Color.WHITE,true,true)
+        art.panel(c,170f,170f,660f,220f,20f);art.label(c,title,500f,224f,35f,0xffffe6a3.toInt(),true,true);art.label(c,sub.take(85),500f,267f,17f,Color.WHITE,true,true)
         art.button(c,if(again)300f else 400f,310f,190f,44f,"MENU",0xff357b9c.toInt())
         if(again)art.button(c,510f,310f,190f,44f,"REMATCH",0xff55a64c.toInt())
     }

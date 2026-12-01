@@ -9,6 +9,9 @@ internal class HarborArt(private val context:android.content.Context) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val ink=0xff20303b.toInt()
     private val cream=0xffffe8b5.toInt()
+    private val navy=0xff162e48.toInt()
+    private val gold=0xfff4bd64.toInt()
+    private val warmWhite=0xfffff4d9.toInt()
     val gems=intArrayOf(0xffef454f.toInt(),0xff70d246.toInt(),0xffffc32d.toInt(),0xff20bff0.toInt(),0xffbd63ee.toInt(),0xff8394a3.toInt())
     private fun shade(col:Int,f:Float):Int=Color.rgb((Color.red(col)*f).toInt().coerceIn(0,255),(Color.green(col)*f).toInt().coerceIn(0,255),(Color.blue(col)*f).toInt().coerceIn(0,255))
     private fun glow(col:Int,f:Float):Int=Color.rgb((Color.red(col)+(255-Color.red(col))*f).toInt(),(Color.green(col)+(255-Color.green(col))*f).toInt(),(Color.blue(col)+(255-Color.blue(col))*f).toInt())
@@ -31,110 +34,155 @@ internal class HarborArt(private val context:android.content.Context) {
         val d=context.getDrawable(id) ?: error("Missing game artwork")
         d.setBounds(0,0,w,h);d.draw(Canvas(bitmap));return bitmap
     }
-    private val panorama by lazy { sprite(com.wriggleblast.game.R.drawable.harbor_panorama,1500,840) }
-    private val captains by lazy { arrayOf(sprite(com.wriggleblast.game.R.drawable.captain_coco,360,336),sprite(com.wriggleblast.game.R.drawable.captain_finley,360,336)) }
+    private val panorama by lazy { sprite(com.wriggleblast.game.R.drawable.harbor_panorama_deluxe,1600,896) }
+    private val captains by lazy { arrayOf(sprite(com.wriggleblast.game.R.drawable.captain_coco_deluxe,360,336),sprite(com.wriggleblast.game.R.drawable.captain_finley_deluxe,360,336)) }
+    private val blinkCaptains by lazy { arrayOf(sprite(R.drawable.captain_coco_blink,360,336),sprite(R.drawable.captain_finley_blink,360,336)) }
     private val cannon by lazy { sprite(com.wriggleblast.game.R.drawable.captain_cannon,300,144) }
     private fun image(c:Canvas,b:Bitmap,l:Float,t:Float,r:Float,bot:Float,alpha:Int=255){
         solid(Color.WHITE);p.alpha=alpha;c.drawBitmap(b,null,RectF(l,t,r,bot),p);p.alpha=255
     }
-    private val backdrop by lazy {
-        Bitmap.createBitmap(1000,560,Bitmap.Config.ARGB_8888).also{b->
-            val c=Canvas(b)
-            gradient(0f,410f,0xff51abed.toInt(),0xffd0f7ef.toInt());c.drawRect(0f,0f,1000f,560f,p);p.shader=null
-            dot(c,770f,91f,43f,0x55fff4bb);dot(c,770f,91f,31f,0xffffefb2.toInt())
-            val rng=Random(81)
-            repeat(13){val x=rng.nextInt(0,1050).toFloat();val y=rng.nextInt(45,180).toFloat();val k=rng.nextFloat()*.7f+.5f;cloud(c,x,y,k)}
-            island(c,-78f,322f,1.04f,0xff6ba5ae.toInt(),0xff83c4a8.toInt())
-            island(c,330f,337f,.68f,0xff7bb7bc.toInt(),0xff88cdb1.toInt())
-            island(c,700f,315f,1.15f,0xff5e9da8.toInt(),0xff72bd91.toInt())
-            // Distant water is beneath the independent simulated water surfaces.
-            gradient(320f,560f,0xff62c2cb.toInt(),0xffb4e5e2.toInt());c.drawRect(0f,322f,1000f,560f,p);p.shader=null
-            for(i in 0..27){val x=rng.nextInt(0,1000).toFloat();val y=rng.nextInt(331,490).toFloat();line(c,x,y,x+12+rng.nextInt(40),y,0x55ffffff,1.5f)}
-            ship(c,330f,343f,.72f)
-            ship(c,650f,332f,.38f)
-            dock(c,58f,323f,.95f);dock(c,905f,325f,.78f)
-            palm(c,12f,315f,1.05f,-1);palm(c,983f,320f,1.17f,1)
-        }
-    }
     fun background(c:Canvas){image(c,panorama,0f,0f,1000f,560f)}
-    private fun cloud(c:Canvas,x:Float,y:Float,s:Float){c.save();c.translate(x,y);c.scale(s,s);oval(c,-45f,0f,95f,19f,0x80e8faff.toInt());oval(c,-24f,-19f,49f,34f,0xdfffffff.toInt());oval(c,4f,-10f,48f,26f,0xeaffffff.toInt());oval(c,-49f,-7f,44f,24f,0xcfffffff.toInt());c.restore()}
-    private fun island(c:Canvas,x:Float,y:Float,s:Float,rock:Int,green:Int){
-        c.save();c.translate(x,y);c.scale(s,s)
-        path(c,poly(0f,0f,28f,-72f,63f,-98f,120f,-96f,140f,-147f,184f,-154f,225f,-128f,241f,-83f,284f,-53f,310f,0f),rock)
-        path(c,poly(28f,-72f,63f,-98f,120f,-96f,140f,-147f,184f,-154f,225f,-128f,241f,-83f,212f,-96f,182f,-116f,146f,-104f,117f,-74f,71f,-79f),green)
-        path(c,poly(140f,-132f,173f,-142f,166f,-65f,141f,0f,119f,0f,146f,-72f),0xafd9ffff.toInt())
-        path(c,poly(148f,-130f,158f,-138f,153f,-72f,133f,0f,126f,0f,145f,-77f),0xddffffff.toInt())
-        for(i in 0..4){val xx=35f+i*46;path(c,poly(xx,-16f,xx+14,-53f,xx+22,-45f,xx+18,0f),shade(rock,.89f))}
-        for(i in 0..4)oval(c,42f+i*39,-88f-(if(i in 2..3)48f else 0f),33f,15f,green)
-        c.restore()
+    private fun alpha(color:Int,a:Float):Int=(color and 0xffffff) or ((a.coerceIn(0f,1f)*255f).toInt() shl 24)
+    private fun glowSpot(c:Canvas,x:Float,y:Float,r:Float,color:Int){
+        solid(Color.WHITE);p.shader=RadialGradient(x,y,r,intArrayOf(color,color and 0xffffff),null,Shader.TileMode.CLAMP)
+        c.drawCircle(x,y,r,p);p.shader=null
     }
-    private fun palm(c:Canvas,x:Float,y:Float,s:Float,flip:Int){
-        c.save();c.translate(x,y);c.scale(s*flip,s)
-        bez(c,0xff82634a.toInt(),14f){moveTo(0f,0f);quadTo(-26f,-60f,-5f,-132f)}
-        bez(c,0xffbf915e.toInt(),4f){moveTo(-4f,0f);quadTo(-28f,-63f,-7f,-132f)}
-        for(i in 0..4){val a=(-163+i*37)*PI/180;val xx=cos(a).toFloat()*75;val yy=sin(a).toFloat()*53
-            val q=Path().apply{moveTo(-5f,-132f);quadTo(xx*.5f,-152f+yy*.5f,xx,-132f+yy);quadTo(xx*.58f,-114f+yy*.5f,-5f,-132f);close()};path(c,q,if(i%2==0)0xff207f61.toInt()else 0xff41995f.toInt())}
-        dot(c,-7f,-130f,6f,0xff785333.toInt());c.restore()
-    }
-    private fun ship(c:Canvas,x:Float,y:Float,s:Float){
-        c.save();c.translate(x,y);c.scale(s,s)
-        path(c,poly(-38f,0f,42f,0f,25f,13f,-25f,13f),0xff668e9b.toInt());line(c,0f,0f,0f,-52f,0xff668e9b.toInt(),3f)
-        path(c,Path().apply{moveTo(-2f,-49f);quadTo(34f,-24f,18f,-6f);lineTo(-18f,-6f);quadTo(-2f,-27f,-2f,-49f);close()},0xffedf5d9.toInt())
-        path(c,poly(0f,-52f,21f,-47f,0f,-42f),0xffd98f79.toInt());c.restore()
-    }
-    private fun dock(c:Canvas,x:Float,y:Float,s:Float){
-        c.save();c.translate(x,y);c.scale(s,s)
-        for(i in 0..2){line(c,i*34f,-2f,i*34f,24f,0xff54727c.toInt(),6f)}
-        rect(c,-12f,-9f,95f,10f,0xff778d86.toInt(),2f)
-        rect(c,2f,-49f,46f,39f,0xffa6ad91.toInt(),1f)
-        path(c,poly(-5f,-47f,24f,-72f,55f,-47f),0xffbd9c7d.toInt())
-        rect(c,10f,-30f,12f,19f,0xff718c8a.toInt(),1f);rect(c,30f,-39f,10f,11f,0xff718c8a.toInt(),1f)
-        line(c,63f,-9f,63f,-51f,0xff778d86.toInt(),3f);path(c,poly(63f,-51f,83f,-45f,63f,-39f),0xffd69a88.toInt());c.restore()
+    fun arenaAtmosphere(c:Canvas,t:Float){
+        // Muted upper playfield gives the colored blocks strong silhouettes.
+        solid(Color.WHITE);p.shader=LinearGradient(0f,42f,0f,310f,intArrayOf(0x54324864,0x243b6787,0x003b6787),null,Shader.TileMode.CLAMP)
+        c.drawRect(0f,42f,1000f,310f,p);p.shader=null
+        for(i in 0..5){
+            val x=92f+i*174f+sin(t*.19f+i)*22f;val y=292f+(i%3)*15f+sin(t*.6f+i)*6f
+            val wing=4f+sin(t*3.1f+i)*2.5f
+            bez(c,0x9deaf5ed.toInt(),1.7f){moveTo(x-7,y);quadTo(x-3,y-wing,x,y);quadTo(x+3,y-wing,x+7,y)}
+        }
+        // Edge framing leaves the playfield clear and gives the arena depth.
+        solid(Color.WHITE);p.shader=LinearGradient(0f,0f,33f,0f,0x55233c4e,0x00233c4e,Shader.TileMode.CLAMP);c.drawRect(0f,42f,33f,492f,p)
+        p.shader=LinearGradient(967f,0f,1000f,0f,0x00233c4e,0x55233c4e,Shader.TileMode.CLAMP);c.drawRect(967f,42f,1000f,492f,p);p.shader=null
     }
     fun water(c:Canvas,x:Float,w:Float,y:Float,t:Float){
-        val q=Path().apply{moveTo(x,y);for(i in 0..100){val xx=x+i*w/100;lineTo(xx,y+sin(i*.33f+t*3.1f)*3.2f+sin(i*.15f-t*1.6f)*1.5f)};lineTo(x+w,560f);lineTo(x,560f);close()}
-        gradient(y,560f,0xff19bcca.toInt(),0xff17688f.toInt());c.drawPath(q,p);p.shader=null
+        fun surface(i:Int)=y+sin(i*.33f+t*3.1f)*3.2f+sin(i*.15f-t*1.6f)*1.5f
+        val q=Path().apply{moveTo(x,surface(0));for(i in 1..100)lineTo(x+i*w/100,surface(i));lineTo(x+w,560f);lineTo(x,560f);close()}
+        solid(Color.WHITE);p.shader=LinearGradient(0f,y,0f,560f,intArrayOf(0xff47d8d1.toInt(),0xff149eb5.toInt(),0xff185b8a.toInt()),floatArrayOf(0f,.35f,1f),Shader.TileMode.CLAMP)
+        c.drawPath(q,p);p.shader=null
         c.save();c.clipPath(q)
-        for(i in 0..27){val xx=x+((i*93f+t*(8+i%4*3))% (w+80))-40;val yy=y+9+(i*17%111);val len=23f+i%5*11
-            bez(c,if(i%3==0)0x8feaffff.toInt()else 0x408ae8ef,2f+i%3){moveTo(xx,yy);quadTo(xx+len*.5f,yy-5,xx+len,yy)}}
-        for(i in 0..13){val xx=x+((i*57f+t*16f)%(w+20f));val yy=y+20f+(i*29%95);val a=.4f+.3f*sin(t*3+i);line(c,xx,yy,xx+7f,yy,((a*95).toInt() shl 24) or 0xffffff,1.3f)}
+        for(i in 0..min(22,max(0,((560f-y-9f)/8f).toInt()))){
+            val d=i*8f;val yy=y+d+9f
+            val ribbon=Path().apply{moveTo(x,yy);for(k in 0..25){val xx=x+k*w/25;lineTo(xx,yy+sin(k*.63f+t*(.9f+i%3*.25f)+i*.76f)*3f)};lineTo(x+w,yy+6f);for(k in 25 downTo 0){val xx=x+k*w/25;lineTo(xx,yy+5f+sin(k*.63f+t*(.9f+i%3*.25f)+i*.76f)*3f)};close()}
+            path(c,ribbon,if(i%3==0)0x1435e6db else 0x0d124e81)
+        }
+        for(i in 0..31){
+            val xx=x+((i*93f+t*(8+i%4*3))%(w+80))-40;val yy=y+9+(i*17%123);val len=23f+i%5*11
+            bez(c,if(i%3==0)0x9be8fff6.toInt()else 0x5589e9e9,if(i%3==0)2f else 1.4f){moveTo(xx,yy);quadTo(xx+len*.28f,yy-3,xx+len*.5f,yy-2);quadTo(xx+len*.75f,yy-1,xx+len,yy)}
+        }
+        for(i in 0..20){
+            val xx=x+((i*61f+t*(9+i%3))%(w+10));val yy=y+14+i*29%116
+            val a=.2f+.25f*(1+sin(t*2.7f+i));line(c,xx,yy,xx+5+(i%3)*3,yy,alpha(Color.WHITE,a),1.2f)
+        }
         c.restore()
-        bez(c,0xe6e1ffff.toInt(),2.5f){moveTo(x,y);for(i in 0..100){val xx=x+i*w/100;lineTo(xx,y+sin(i*.33f+t*3.1f)*3.2f+sin(i*.15f-t*1.6f)*1.5f)}}
+        bez(c,0xff85e8e4.toInt(),7f){moveTo(x,surface(0)+3);for(i in 1..100)lineTo(x+i*w/100,surface(i)+3)}
+        bez(c,0xffe6fff6.toInt(),2.4f){moveTo(x,surface(0));for(i in 1..100)lineTo(x+i*w/100,surface(i))}
+    }
+    fun wake(c:Canvas,x:Float,y:Float,time:Float,velocity:Float){
+        val speed=abs(velocity).coerceIn(0f,1f);val direction=if(velocity>=0f)-1f else 1f
+        c.save();c.translate(x,y)
+        for(i in 0..4){val phase=(time*(1.1f+speed)+i*.19f)%1f;val spread=24f+phase*(18+speed*33)
+            val a=(1-phase)*(.36f+speed*.32f);val col=alpha(0xffdcfff7.toInt(),a)
+            for(s in listOf(-1f,1f))bez(c,col,2.1f-phase){moveTo(s*spread+direction*speed*phase*18,5f+phase*6f);quadTo(s*(spread+8),2f+phase*7f,s*(spread+15),5f+phase*8f)}
+        }
+        for(i in 0..8){val phase=(time*2.1f+i*.17f)%1f;val dx=(if(i%2==0)-1 else 1)*(32f+phase*(8+speed*26));val dy=3f-sin(phase*PI).toFloat()*(4+speed*13)
+            dot(c,dx+direction*phase*speed*15,dy,1.3f+(1-phase)*1.2f,alpha(Color.WHITE,(1-phase)*(.25f+speed*.6f)))}
+        c.restore()
+    }
+    fun waterImpact(c:Canvas,x:Float,y:Float,age:Float){
+        val a=(1-age).coerceIn(0f,1f)
+        for(i in 0..10){val f=(i-5)/5f;val xx=x+f*age*42;val yy=y- sin(age*PI).toFloat()*(14+25*(1-abs(f)));dot(c,xx,yy,1.5f+a*1.4f,alpha(0xffdcfff7.toInt(),a*.9f))}
+        solid(alpha(0xffd0fff3.toInt(),a*.65f));p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawOval(x-4-age*37,y-2-age*7,x+4+age*37,y+2+age*7,p);p.style=Paint.Style.FILL
     }
     fun wood(c:Canvas,x:Float,y:Float,w:Float,h:Float){
-        rect(c,x-2,y+2,w+4,h+4,0xff493326.toInt(),8f)
-        gradient(y,y+h,0xffd59651.toInt(),0xff8c4d29.toInt());c.drawRoundRect(x,y,x+w,y+h,7f,7f,p);p.shader=null
-        rect(c,x+4,y+3,w-8,3f,0xfff6c37e.toInt(),2f)
-        if(w>60){for(i in 1..3){val yy=y+h*i/4;bez(c,0x55643a22,1.5f){moveTo(x+7,yy);quadTo(x+w*.4f,yy-4,x+w-7,yy)}}}
-        for(xx in listOf(x+8,x+w-8)){dot(c,xx,y+h-8,3f,0xff654334.toInt());dot(c,xx-1,y+h-9,1.4f,0xffe6be8b.toInt())}
+        if(w<=0f||h<=0f)return
+        val radius=min(10f,h*.28f)
+        rect(c,x-2,y+2,w+4,h+4,0xff342939.toInt(),radius)
+        gradient(y,y+h,0xffedb872.toInt(),0xff9a5c38.toInt());c.drawRoundRect(x,y,x+w,y+h,radius,radius,p);p.shader=null
+        if(h>=16&&w>=38){
+            c.save();c.clipRect(x+4,y+3,x+w-4,y+h-3)
+            val rows=max(1,(h/22).toInt())
+            for(i in 0..rows){val yy=y+i*h/rows;line(c,x+3,yy,x+w-3,yy,0x60583437,1.8f);line(c,x+3,yy+2,x+w-3,yy+2,0x45ffdaa1,1f)}
+            for(i in 0..5){val yy=y+5+(i*13)%max(1,h.toInt()-9);bez(c,0x32663b32,1f){moveTo(x+7,yy);quadTo(x+w*.39f,yy-4,x+w*.68f,yy+1);quadTo(x+w*.83f,yy+2,x+w-6,yy)}}
+            c.restore()
+        }
+        if(w>12&&h>8){rect(c,x+4,y+2,w-8,2.1f,0x99ffe0a2.toInt(),1.2f);rect(c,x+4,y+h-4,w-8,1.8f,0x80552f31.toInt(),1.2f)}
+        if(w>=42&&h>=20)for(xx in listOf(x+8,x+w-8))for(yy in listOf(y+8,y+h-8)){
+            dot(c,xx,yy,3.8f,0xff543e40.toInt());dot(c,xx,yy,2.7f,gold);line(c,xx-1.6f,yy+1,xx+1.6f,yy-1,0xff8e623e.toInt(),1f)
+        }
+    }
+    fun panel(c:Canvas,x:Float,y:Float,w:Float,h:Float,r:Float=14f){
+        rect(c,x-2,y+4,w+4,h+2,0x80302532.toInt(),r)
+        gradient(y,y+h,0xffe6bd74.toInt(),0xff9c653f.toInt());c.drawRoundRect(x,y,x+w,y+h,r,r,p);p.shader=null
+        gradient(y+4,y+h-4,0xff31536b.toInt(),0xff182e46.toInt());c.drawRoundRect(x+4,y+4,x+w-4,y+h-4,r-3,r-3,p);p.shader=null
+        rect(c,x+12,y+5,w-24,1.6f,0x88fff0bd.toInt(),1f)
     }
     fun barrier(c:Canvas,open:Boolean,time:Float){
-        for(pair in listOf(42f to 148f,365f to 127f)){wood(c,491f,pair.first,18f,pair.second);for(i in 0..3)line(c,491f,pair.first+12+i*32,509f,pair.first+12+i*32,0xff604533.toInt(),3f)}
-        if(!open){wood(c,492f,190f,16f,175f);for(i in 0..5)line(c,493f,200+i*30f,507f,200+i*30f,0xff523b30.toInt(),2f)}
-        else {for(y in listOf(202f,352f)){dot(c,500f,y,7f,0x8879ffad.toInt());dot(c,500f,y,3.5f,0xffe7ffad.toInt())}}
-        val n=ceil((if(open)10f else 5f)-time%10f).toInt().coerceIn(1,5)
-        rect(c,470f,171f,60f,19f,ink,6f);label(c,(if(open)"OPEN " else "GATE ")+n,500f,184f,11f,if(open)0xffa6f5a1.toInt()else cream)
+        fun column(top:Float,bottom:Float){
+            rect(c,489f,top,22f,bottom-top,0x5531393f,4f)
+            gradient(top,bottom,0xffcba578.toInt(),0xff7c513e.toInt());c.drawRoundRect(492f,top,508f,bottom,3f,3f,p);p.shader=null
+            line(c,495f,top+3,495f,bottom-3,0xffebc68c.toInt(),2f);line(c,505f,top+3,505f,bottom-3,0xff865439.toInt(),2f)
+            for(i in 0..5){val yy=top+i*28f;if(yy+10<bottom){rect(c,490f,yy,20f,8f,0xff594851.toInt(),2f);rect(c,492f,yy+1,16f,2f,0xffd6b17c.toInt(),1f);dot(c,500f,yy+5,1.8f,gold)}}
+        }
+        column(42f,190f);column(365f,492f)
+        if(!open){
+            rect(c,492f,190f,16f,175f,0xff56404a.toInt(),2f)
+            for(i in 0..6){val yy=191+i*25f;gradient(yy,yy+23,0xffd6a165.toInt(),0xff855038.toInt());c.drawRoundRect(493f,yy,507f,min(365f,yy+23),2f,2f,p);p.shader=null;dot(c,500f,yy+7,2f,gold)}
+        } else {
+            for(y in listOf(202f,352f)){glowSpot(c,500f,y,14f,0x997dffba.toInt());dot(c,500f,y,4.2f,0xffd5ffd9.toInt())}
+            for(i in 0..10){val y=198+i*15f;val a=.22f+.16f*sin(time*4+i);line(c,500f,y,500f,y+4,alpha(0xffb3ffde.toInt(),a),1.4f)}
+        }
+        val remaining=ceil((if(open)10f else 5f)-time%10f).toInt().coerceIn(1,5)
+        panel(c,469f,165f,62f,23f,7f);label(c,(if(open)"OPEN " else "GATE ")+remaining,500f,180.8f,10.8f,if(open)0xffb3f5b0.toInt()else cream)
     }
     private fun gemPath(x:Float,y:Float,r:Float):Path=Path().apply{for(i in 0..5){val a=(i*60+30)*PI/180;val xx=x+cos(a).toFloat()*r;val yy=y+sin(a).toFloat()*r;if(i==0)moveTo(xx,yy)else lineTo(xx,yy)};close()}
-    private val tiles by lazy{Array(gems.size){i->Bitmap.createBitmap(48,48,Bitmap.Config.ARGB_8888).also{bm->
-        val c=Canvas(bm);val color=gems[i];val q=gemPath(24f,24f,22f);path(c,q,shade(color,.46f),ink,2f)
-        gradient(4f,44f,glow(color,.53f),shade(color,.76f));c.drawPath(gemPath(24f,24f,19.5f),p);p.shader=null
-        path(c,gemPath(24f,24f,15.2f),color)
-        path(c,poly(24f,5f,40f,14f,36f,18f,24f,12f,12f,18f,8f,14f),glow(color,.69f))
-        path(c,poly(24f,43f,8f,34f,12f,30f,24f,36f,36f,30f,40f,34f),shade(color,.66f))
-        line(c,14f,15f,23f,10f,0xdfffffff.toInt(),1.7f)
+    private val tiles by lazy{Array(gems.size){i->Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888).also{bm->
+        val c=Canvas(bm);val color=gems[i]
+        val outer=gemPath(48f,48f,43f);path(c,outer,shade(color,.40f),0xff243247.toInt(),3.4f)
+        val rim=gemPath(48f,46f,39f)
+        solid(Color.WHITE);p.shader=LinearGradient(14f,8f,78f,85f,intArrayOf(glow(color,.82f),color,shade(color,.57f)),floatArrayOf(0f,.42f,1f),Shader.TileMode.CLAMP);c.drawPath(rim,p);p.shader=null
+        val face=gemPath(48f,46f,30f)
+        solid(Color.WHITE);p.shader=RadialGradient(35f,28f,54f,intArrayOf(glow(color,.66f),color,shade(color,.71f)),floatArrayOf(0f,.42f,1f),Shader.TileMode.CLAMP);c.drawPath(face,p);p.shader=null
+        path(c,poly(48f,7f,82f,26f,74f,32f,48f,16f,22f,32f,14f,26f),glow(color,.76f))
+        path(c,poly(14f,26f,22f,32f,22f,60f,14f,66f),glow(color,.24f))
+        path(c,poly(82f,26f,74f,32f,74f,60f,82f,66f),shade(color,.65f))
+        path(c,poly(48f,85f,14f,66f,22f,60f,48f,76f,74f,60f,82f,66f),shade(color,.54f))
+        line(c,24f,29f,43f,18f,0xeaffffff.toInt(),2.5f);line(c,18f,32f,18f,43f,0x8cffffff.toInt(),1.8f)
+        // Each color has its own etched symbol, so matches don't rely only on hue.
+        val mark=alpha(shade(color,.38f),.65f);val hi=0x9cffffff.toInt()
+        when(i){
+            0->{path(c,poly(48f,30f,62f,46f,48f,62f,34f,46f),mark,hi,1.4f)}
+            1->{dot(c,48f,46f,12f,mark);dot(c,45f,43f,5f,hi)}
+            2->{path(c,poly(48f,31f,64f,58f,32f,58f),mark,hi,1.4f)}
+            3->{rect(c,37f,35f,22f,22f,mark,3f);line(c,38f,36f,57f,36f,hi,1.3f)}
+            4->{val star=Path().apply{for(k in 0..9){val a=k*PI/5-PI/2;val rr=if(k%2==0)15f else 6f;val x=48+cos(a).toFloat()*rr;val y=46+sin(a).toFloat()*rr;if(k==0)moveTo(x,y)else lineTo(x,y)};close()};path(c,star,mark,hi,1.3f)}
+            else->{line(c,37f,36f,59f,57f,mark,5f);line(c,59f,36f,37f,57f,mark,5f);line(c,37f,35f,59f,56f,hi,1.4f)}
+        }
     }}}
-    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.09f;c.drawBitmap(tiles[col.coerceIn(0,5)],null,RectF(x-s,y-s,x+s,y+s),p)}
-    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f){
+    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.11f;c.drawBitmap(tiles[col.coerceIn(0,5)],null,RectF(x-s,y-s,x+s,y+s),p)}
+    fun liveGem(c:Canvas,cell:Cell,t:Float,ammo:Int){
+        gem(c,cell.x,cell.y,cell.color)
+        val pulse=.5f+.5f*sin(t*2.1f+cell.col*.91f+cell.row*1.8f)
+        if(cell.color==ammo&&pulse>.79f){val x=cell.x-7;val y=cell.y-12;val r=1.4f+pulse*1.4f;line(c,x-r,y,x+r,y,alpha(Color.WHITE,pulse*.8f),1.1f);line(c,x,y-r,x,y+r,alpha(Color.WHITE,pulse*.8f),1.1f)}
+    }
+    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f){
         c.save();c.translate(x,y);c.scale(zoom,zoom)
-        c.save();c.rotate(sin(time*3f+side)*2.1f)
+        oval(c,-38f,8f,76f,11f,0x4423425c)
+        c.save();c.translate(0f,sin(time*3f+side)*1.2f);c.rotate(sin(time*3f+side)*2.1f)
         // Independently cached character-and-hull artwork, with the live cannon pivot kept separate.
-        image(c,captains[side],-47f,-72f,47f,15.7f,if(hit&&((time*12).toInt()%2==0))155 else 255)
+        val blinking=(time+side*1.31f)%4.7f in 4.5f..4.69f
+        image(c,if(blinking||hit)blinkCaptains[side] else captains[side],-47f,-72f,47f,15.7f,if(hit&&((time*12).toInt()%2==0))175 else 255)
         c.restore()
         c.save();c.translate(0f,-24f);c.rotate(-aim)
-        image(c,cannon,-8f,-11f,35f,11f)
+        image(c,cannon,-8f-recoil*6,-11f,35f-recoil*6,11f)
         dot(c,30f,0f,3.8f,gems[ammo.coerceIn(0,5)])
-        if(charge>0f)dot(c,34f,0f,3f+charge*4f,0x88ffffff.toInt())
+        if(charge>0f){glowSpot(c,34f,0f,7f+charge*9f,alpha(gems[ammo.coerceIn(0,5)],.65f));dot(c,34f,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
+        if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
     }
     fun badgePortrait(c:Canvas,side:Int,x:Float,y:Float,r:Float){
@@ -163,33 +211,64 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun projectile(c:Canvas,s:Shot){
         val color=if(s.bomb)0xffeec060.toInt()else gems[s.color.coerceIn(0,5)]
-        for(i in 5 downTo 1){val a=(6-i)*27;dot(c,s.x-s.vx*.008f*i,s.y-s.vy*.008f*i,2f+(6-i)*.8f,(color and 0xffffff) or (a shl 24))}
-        dot(c,s.x,s.y,if(s.bomb)10f else 7f,ink);dot(c,s.x,s.y,if(s.bomb)8f else 5.5f,color);dot(c,s.x-2,s.y-2,2f,Color.WHITE)
+        for(i in 9 downTo 1){
+            val f=i/9f;val dt=.0065f*i;val x=s.x-s.vx*dt;val y=s.y-s.vy*dt+.5f*G*dt*dt
+            dot(c,x,y,1.8f+(1-f)*4.1f,alpha(color,(1-f)*.65f))
+            if(i%3==0)dot(c,x,y,1.4f,alpha(Color.WHITE,(1-f)*.5f))
+        }
+        if(s.bomb){
+            glowSpot(c,s.x,s.y,15f,0x88ffb650.toInt());dot(c,s.x,s.y,9.5f,navy);dot(c,s.x,s.y,7.8f,0xff61717b.toInt());dot(c,s.x-2.5f,s.y-3,2.4f,0xffbcced2.toInt())
+            line(c,s.x+3,s.y-6,s.x+6,s.y-10,0xffe6ac5a.toInt(),2f);dot(c,s.x+6,s.y-10,2.6f,gold)
+        }else{glowSpot(c,s.x,s.y,12f,alpha(color,.68f));gem(c,s.x,s.y,s.color,7.2f)}
     }
-    fun crate(c:Canvas,x:Float,y:Float){rect(c,x-12,y-12,24f,24f,ink,4f);wood(c,x-10,y-10,20f,20f);line(c,x-8,y-8,x+8,y+8,0xff73492e.toInt(),2.5f);line(c,x+8,y-8,x-8,y+8,0xff73492e.toInt(),2.5f);dot(c,x,y,6f,0xffe9b85a.toInt());label(c,"!",x,y+4,11f,ink)}
+    fun crate(c:Canvas,x:Float,y:Float){
+        c.save();c.translate(x,y);rect(c,-14f,-12f,28f,27f,0x44333b4c,5f)
+        wood(c,-12f,-12f,24f,24f);line(c,-10f,-9f,10f,9f,0xff704a38.toInt(),3.8f);line(c,10f,-9f,-10f,9f,0xff704a38.toInt(),3.8f)
+        line(c,-10f,-10f,10f,8f,0xffdca16a.toInt(),1.2f);line(c,10f,-10f,-10f,8f,0xffdca16a.toInt(),1.2f);dot(c,0f,0f,8f,navy);dot(c,0f,0f,6.6f,gold);label(c,"!",0f,4f,12f,navy)
+        c.restore()
+    }
     fun explosion(c:Canvas,b:Burst){
-        val a=(b.ttl/.38f).coerceIn(0f,1f);val t=1-a;val col=gems[b.color.coerceIn(0,5)];val alpha=(a*255).toInt()
-        val radius=8f+t*25f;dot(c,b.x,b.y,radius,(col and 0xffffff) or ((alpha/5) shl 24))
-        for(i in 0..9){val ang=i*PI/5+b.x*.021;val dx=cos(ang).toFloat();val dy=sin(ang).toFloat();val d=5+t*(27+i%3*8);val x=b.x+dx*d;val y=b.y+dy*d
-            line(c,x,y,x+dx*(4+9*a),y+dy*(4+9*a),(col and 0xffffff) or (alpha shl 24),1.8f+2*a);if(i%2==0)dot(c,x,y,2.4f*a,0xffffff or (alpha shl 24))}
-        if(a>.72f)dot(c,b.x,b.y,10*a,0xccffffff.toInt())
-        if(t>.12f){solid((col and 0xffffff) or ((alpha/2) shl 24));p.style=Paint.Style.STROKE;p.strokeWidth=2f*a;c.drawCircle(b.x,b.y,9f+t*38f,p);p.style=Paint.Style.FILL}
+        val a=(b.ttl/.38f).coerceIn(0f,1f);val t=1-a;val col=gems[b.color.coerceIn(0,5)]
+        if(a>.45f)glowSpot(c,b.x,b.y,10f+t*40f,alpha(col,a*.8f))
+        for(i in 0..5){val ang=i*PI/3+b.x*.013;val d=4+t*19;val x=b.x+cos(ang).toFloat()*d;val y=b.y+sin(ang).toFloat()*d
+            dot(c,x,y,3+t*9,alpha(0xff415265.toInt(),a*t*.46f))}
+        for(i in 0..11){val ang=i*PI/6+b.x*.021;val dx=cos(ang).toFloat();val dy=sin(ang).toFloat();val d=6+t*(24+i%4*8);val x=b.x+dx*d;val y=b.y+dy*d+t*t*12f
+            if(i%3==0){c.save();c.translate(x,y);c.rotate(t*150+i*31f);path(c,poly(-3f*a,-4f*a,4f*a,-2f*a,2f*a,5f*a),alpha(col,a),alpha(Color.WHITE,a*.65f),.8f);c.restore()}
+            else{line(c,x,y,x+dx*(4+8*a),y+dy*(4+8*a),alpha(col,a),1.5f+1.8f*a);dot(c,x,y,1.6f*a,alpha(Color.WHITE,a))}
+        }
+        if(a>.68f){val star=Path().apply{for(i in 0..15){val angle=i*PI/8;val radius=if(i%2==0)15f*a else 5f*a;val x=b.x+cos(angle).toFloat()*radius;val y=b.y+sin(angle).toFloat()*radius;if(i==0)moveTo(x,y)else lineTo(x,y)};close()};path(c,star,alpha(0xfffff7d8.toInt(),a))}
+        if(t>.06f){solid(alpha(col,a*.5f));p.style=Paint.Style.STROKE;p.strokeWidth=2f*a;c.drawCircle(b.x,b.y,9f+t*40f,p);p.style=Paint.Style.FILL}
     }
     fun button(c:Canvas,x:Float,y:Float,w:Float,h:Float,t:String,color:Int,down:Boolean=false){
-        val yy=y+if(down)3f else 0f
-        rect(c,x,yy+3,w,h,0xff25363e.toInt(),12f);rect(c,x+2,yy,w-4,h,0xffdfac66.toInt(),11f)
-        gradient(yy+3,yy+h-4,glow(color,.32f),shade(color,.73f));c.drawRoundRect(x+5,yy+3,x+w-5,yy+h-4,8f,8f,p);p.shader=null
-        rect(c,x+12,yy+6,w-24,2.5f,0x88ffffff.toInt(),2f)
-        label(c,t,x+w/2,yy+h*.65f,if(h>48)22f else 17f,Color.WHITE,true,true)
+        val yy=y+if(down)2.5f else 0f;val rr=min(13f,h*.29f)
+        rect(c,x,yy+4,w,h,0xff12283d.toInt(),rr)
+        gradient(yy,yy+h,0xffffd990.toInt(),0xff986443.toInt());c.drawRoundRect(x+1,yy,x+w-1,yy+h,rr,rr,p);p.shader=null
+        solid(Color.WHITE);p.shader=LinearGradient(0f,yy+3,0f,yy+h-4,intArrayOf(glow(color,.38f),color,shade(color,.64f)),floatArrayOf(0f,.42f,1f),Shader.TileMode.CLAMP)
+        c.drawRoundRect(x+4,yy+3,x+w-4,yy+h-4,rr-3,rr-3,p);p.shader=null
+        rect(c,x+9,yy+6,w-18,2.3f,0x75ffffff,1.5f);rect(c,x+9,yy+h-8,w-18,2f,0x44253647,1.4f)
+        val size=min(if(h>48)23f else 17f,max(10f,(w-12)/max(1,t.length)*1.5f))
+        if(t.isNotEmpty())label(c,t,x+w/2,yy+h*.53f+size*.33f,size,warmWhite,true,true)
+    }
+    fun controlDeck(c:Canvas,x:Float,w:Float){
+        panel(c,x+3,490f,w-6,66f,12f)
+        line(c,x+12,494f,x+w-12,494f,0x99ffdf9a.toInt(),1.4f)
+    }
+    fun banner(c:Canvas,text:String,sub:String){
+        panel(c,307f,214f,386f,100f,16f);label(c,text,500f,246f,24f,gold,true,true);label(c,sub,500f,294f,38f,warmWhite,true,true)
     }
     fun hud(c:Canvas,s:Int,b:Boat,cpu:Boolean){
-        val x=s*500f;val team=if(s==0)0xffc74537.toInt()else 0xff316fa5.toInt();rect(c,x+5,4f,490f,39f,ink,8f);rect(c,x+8,6f,484f,35f,0xff3d535e.toInt(),7f)
-        rect(c,x+11,8f,91f,31f,team,6f);badgePortrait(c,s,x+26,23f,15f);label(c,if(cpu)"CPU"else if(s==0)"COCO"else "FINLEY",x+67,28f,14f,Color.WHITE,true,true)
-        rect(c,x+111,15f,152f,16f,0xff1c3038.toInt(),8f)
-        if(b.hp>0){gradient(15f,31f,0xffb9ed65.toInt(),0xff44a743.toInt());c.drawRoundRect(x+113,17f,x+113+148*b.hp/100f,29f,5f,5f,p);p.shader=null}
-        label(c,"${b.hp}",x+187,28f,13f,Color.WHITE,true,true)
-        for(i in 0..1){val xx=x+276+i*19;path(c,poly(xx,17f,xx+14,17f,xx+11,28f,xx+3,28f),if(i<b.lives)cream else 0xff263943.toInt());line(c,xx+7,16f,xx+7,11f,if(i<b.lives)cream else ink,2f)}
-        gem(c,x+338,23f,b.ammo,12f);gem(c,x+369,23f,b.next,8f);label(c,"BOMB ×${b.charges}",x+434,28f,13f,cream)
+        val x=s*500f;val team=if(s==0)0xffd25445.toInt()else 0xff338cbd.toInt()
+        panel(c,x+5,4f,490f,39f,9f)
+        gradient(8f,38f,glow(team,.20f),shade(team,.63f));c.drawRoundRect(x+9,8f,x+112,39f,6f,6f,p);p.shader=null
+        badgePortrait(c,s,x+26,23f,15f);label(c,if(cpu)"CPU"else if(s==0)"COCO"else "FINLEY",x+74,28f,14f,warmWhite,true,true)
+        rect(c,x+122,10f,135f,20f,0xff101f36.toInt(),8f)
+        val healthColor=if(b.hp<28)0xffee7357.toInt()else if(b.hp<60)0xffffca59.toInt()else 0xff87d96b.toInt()
+        if(b.hp>0){gradient(12f,28f,glow(healthColor,.36f),shade(healthColor,.70f));c.drawRoundRect(x+124,12f,x+124+131*b.hp/100f,28f,6f,6f,p);p.shader=null}
+        label(c,"${b.hp} HP",x+189,25f,12f,warmWhite,true,true)
+        for(i in 0..1){val xx=x+269+i*18;val col=if(i<b.lives)0xffef8b79.toInt()else 0xff415365.toInt();val h=Path().apply{moveTo(xx,17f);cubicTo(xx-7,9f,xx-13,17f,xx,28f);cubicTo(xx+13,17f,xx+7,9f,xx,17f);close()};path(c,h,col,0xff21334b.toInt(),1f)}
+        gem(c,x+326,22f,b.ammo,14f);gem(c,x+365,22f,b.next,10f)
+        label(c,"NOW",x+326,39f,7.2f,cream);label(c,"NEXT",x+365,39f,7.2f,cream)
+        ability(c,x+397,22f,0,b.charges>0);label(c,"×${b.charges}",x+439,28f,17f,warmWhite,true,true)
     }
     fun meter(c:Canvas,x:Float,y:Float,w:Float,amount:Float){rect(c,x,y,w,8f,ink,4f);val a=amount.coerceIn(0f,1f);if(a>0f){solid(Color.WHITE);p.shader=LinearGradient(x,y,x+w,y,intArrayOf(0xff76db6a.toInt(),0xffffc94a.toInt(),0xffee5149.toInt()),null,Shader.TileMode.CLAMP);c.drawRoundRect(x+1,y+1,x+1+(w-2)*a,y+7,3f,3f,p);p.shader=null}}
 }

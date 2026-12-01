@@ -49,5 +49,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.3.1-audio-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.3.1 Audio & Icon $GITHUB_RUN_NUMBER" --notes "New Android launcher icon, original looping instrumental music, 15 arcade effects, independent music mute and lifecycle-aware audio. Device playback and LAN testing pending." --prerelease
+          tag="v0.4.0-visual-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.4 Visual Overhaul $GITHUB_RUN_NUMBER" --notes "New illustrated harbor, high-resolution faceted gems with shape symbols, animated wakes, cannon recoil, muzzle flashes, impact effects, redesigned HUD/menu. Previous music, SFX and LAN features retained. Device rendering and performance testing pending." --prerelease
