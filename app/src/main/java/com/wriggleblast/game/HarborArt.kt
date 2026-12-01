@@ -5,7 +5,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 /** Original, reusable vector art. Only scenery and gem sprites are cached; gameplay is live. */
-internal class HarborArt {
+internal class HarborArt(private val context:android.content.Context) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val ink=0xff20303b.toInt()
     private val cream=0xffffe8b5.toInt()
@@ -26,6 +26,17 @@ internal class HarborArt {
         solid(col);p.typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD);p.textSize=size;p.textAlign=if(center)Paint.Align.CENTER else Paint.Align.LEFT
         if(outline){p.style=Paint.Style.STROKE;p.strokeWidth=size*.12f;p.strokeJoin=Paint.Join.ROUND;p.color=ink;c.drawText(t,x,y,p);p.style=Paint.Style.FILL;p.color=col};c.drawText(t,x,y,p)
     }
+    private fun sprite(id:Int,w:Int,h:Int):Bitmap {
+        val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val d=context.getDrawable(id) ?: error("Missing game artwork")
+        d.setBounds(0,0,w,h);d.draw(Canvas(bitmap));return bitmap
+    }
+    private val panorama by lazy { sprite(com.wriggleblast.game.R.drawable.harbor_panorama,1500,840) }
+    private val captains by lazy { arrayOf(sprite(com.wriggleblast.game.R.drawable.captain_coco,360,336),sprite(com.wriggleblast.game.R.drawable.captain_finley,360,336)) }
+    private val cannon by lazy { sprite(com.wriggleblast.game.R.drawable.captain_cannon,300,144) }
+    private fun image(c:Canvas,b:Bitmap,l:Float,t:Float,r:Float,bot:Float,alpha:Int=255){
+        solid(Color.WHITE);p.alpha=alpha;c.drawBitmap(b,null,RectF(l,t,r,bot),p);p.alpha=255
+    }
     private val backdrop by lazy {
         Bitmap.createBitmap(1000,560,Bitmap.Config.ARGB_8888).also{b->
             val c=Canvas(b)
@@ -45,7 +56,7 @@ internal class HarborArt {
             palm(c,12f,315f,1.05f,-1);palm(c,983f,320f,1.17f,1)
         }
     }
-    fun background(c:Canvas){solid(Color.WHITE);c.drawBitmap(backdrop,0f,0f,p)}
+    fun background(c:Canvas){image(c,panorama,0f,0f,1000f,560f)}
     private fun cloud(c:Canvas,x:Float,y:Float,s:Float){c.save();c.translate(x,y);c.scale(s,s);oval(c,-45f,0f,95f,19f,0x80e8faff.toInt());oval(c,-24f,-19f,49f,34f,0xdfffffff.toInt());oval(c,4f,-10f,48f,26f,0xeaffffff.toInt());oval(c,-49f,-7f,44f,24f,0xcfffffff.toInt());c.restore()}
     private fun island(c:Canvas,x:Float,y:Float,s:Float,rock:Int,green:Int){
         c.save();c.translate(x,y);c.scale(s,s)
@@ -113,42 +124,38 @@ internal class HarborArt {
         path(c,poly(24f,43f,8f,34f,12f,30f,24f,36f,36f,30f,40f,34f),shade(color,.66f))
         line(c,14f,15f,23f,10f,0xdfffffff.toInt(),1.7f)
     }}}
-    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=R){solid(Color.WHITE);val s=r*1.09f;c.drawBitmap(tiles[col.coerceIn(0,5)],null,RectF(x-s,y-s,x+s,y+s),p)}
+    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.09f;c.drawBitmap(tiles[col.coerceIn(0,5)],null,RectF(x-s,y-s,x+s,y+s),p)}
     fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f){
         c.save();c.translate(x,y);c.scale(zoom,zoom)
-        // The hull rocks around the waterline; the aiming pivot stays on the simulation's cannon anchor.
-        c.save();c.rotate(sin(time*3+side)*2.5f)
-        val team=if(side==0)0xffd94e39.toInt()else 0xff337bbd.toInt()
-        val fur=if(side==0)0xffe99340.toInt()else 0xff728eb1.toInt()
-        val dark=if(side==0)0xffa7512b.toInt()else 0xff496584.toInt()
-        val pale=0xffffdfb4.toInt()
-        val facing=if(side==0)1f else -1f
-        // Tail and ears make the two silhouettes recognizably different.
-        if(side==0){ellipse(c,-29f,-25f,23f,23f,dark);ellipse(c,-26f,-22f,16f,17f,fur);line(c,-23f,-20f,-18f,-12f,pale,4f)}
-        else ellipse(c,12f,-19f,22f,13f,dark)
-        ellipse(c,-16f,-28f,32f,26f,dark)
-        if(side==0){path(c,poly(-18f,-42f,-17f,-62f,-3f,-51f),fur,ink);path(c,poly(3f,-51f,17f,-62f,19f,-41f),fur,ink);path(c,poly(-14f,-47f,-13f,-57f,-7f,-50f),pale);path(c,poly(8f,-50f,14f,-57f,15f,-46f),pale)}
-        else {ellipse(c,-22f,-49f,15f,16f,dark);ellipse(c,8f,-49f,15f,16f,dark)}
-        ellipse(c,-21f,-52f,42f,33f,fur)
-        oval(c,-16f,-38f,32f,18f,pale);oval(c,-18f,-44f,12f,10f,pale);oval(c,6f,-44f,12f,10f,pale)
-        dot(c,-7f+facing*2,-39f,2.4f,ink);dot(c,8f+facing*2,-39f,2.4f,ink)
-        dot(c,-6f+facing*2,-40f,.8f,Color.WHITE);dot(c,9f+facing*2,-40f,.8f,Color.WHITE)
-        oval(c,-4f,-34f,8f,5f,ink);bez(c,ink,1.5f){moveTo(-6f,-27f);quadTo(0f,-23f,7f,-28f)}
-        // Aviator goggles and scarf.
-        line(c,-17f,-49f,17f,-49f,0xff704a33.toInt(),5f)
-        for(xx in listOf(-10f,10f)){ellipse(c,xx-8,-57f,16f,13f,0xffe8ba63.toInt());oval(c,xx-5,-54f,10f,7f,0xff379ec4.toInt());line(c,xx-3,-53f,xx+1,-53f,0xffe2ffff.toInt(),1.7f)}
-        val scarf=if(side==0)team else 0xffe9ad36.toInt();path(c,poly(-13f,-23f,13f,-23f,12f,-17f,-12f,-17f),scarf,ink,1.5f);path(c,poly(-10f*facing,-20f,-31f*facing,-26f+sin(time*7)*2,-24f*facing,-13f),scarf,ink,1.5f)
-        val hull=Path().apply{moveTo(-36f,-8f);quadTo(-29f,13f,-19f,14f);lineTo(21f,14f);quadTo(32f,7f,37f,-9f);quadTo(0f,-2f,-36f,-8f);close()}
-        path(c,hull,team,ink,3f);bez(c,shade(team,.63f),3f){moveTo(-27f,5f);quadTo(0f,10f,27f,5f)}
-        bez(c,0xffe0ad68.toInt(),5f){moveTo(-35f,-8f);quadTo(0f,0f,36f,-9f)}
-        bez(c,0xffffdf9b.toInt(),1.5f){moveTo(-34f,-9f);quadTo(0f,-2f,35f,-10f)}
-        dot(c,0f,5f,5f,0xfff6cd7c.toInt());line(c,0f,1f,0f,9f,ink,1.6f);bez(c,ink,1.4f){moveTo(-4f,5f);quadTo(0f,13f,4f,5f)}
-        for(xx in listOf(-24f,24f))dot(c,xx,2f,2f,cream)
-        if(hit)oval(c,-30f,-55f,60f,65f,0x38ff5949)
+        c.save();c.rotate(sin(time*3f+side)*2.1f)
+        // Independently cached character-and-hull artwork, with the live cannon pivot kept separate.
+        image(c,captains[side],-47f,-72f,47f,15.7f,if(hit&&((time*12).toInt()%2==0))155 else 255)
         c.restore()
         c.save();c.translate(0f,-24f);c.rotate(-aim)
-        rect(c,-7f,-9f,38f,18f,ink,5f);rect(c,-5f,-6f,34f,12f,team,4f);rect(c,17f,-7f,8f,14f,0xffd5a85a.toInt(),2f);rect(c,28f,-10f,7f,20f,ink,3f);rect(c,29f,-8f,5f,16f,0xffe5b965.toInt(),2f);dot(c,34f,0f,4f,gems[ammo.coerceIn(0,5)])
-        if(charge>0f)dot(c,36f,0f,4f+charge*4,0x99ffffff.toInt());c.restore();c.restore()
+        image(c,cannon,-8f,-11f,35f,11f)
+        dot(c,30f,0f,3.8f,gems[ammo.coerceIn(0,5)])
+        if(charge>0f)dot(c,34f,0f,3f+charge*4f,0x88ffffff.toInt())
+        c.restore();c.restore()
+    }
+    fun badgePortrait(c:Canvas,side:Int,x:Float,y:Float,r:Float){
+        dot(c,x,y,r+2,0xff3d3035.toInt());dot(c,x,y,r,0xffdfb76d.toInt())
+        c.save();val clip=Path().apply{addCircle(x,y,r-2,Path.Direction.CW)};c.clipPath(clip)
+        dot(c,x,y,r-2,if(side==0)0xffb95d46.toInt()else 0xff478baa.toInt())
+        image(c,captains[side],x-r*1.65f,y-r*.95f,x+r*1.65f,y+r*2.13f)
+        c.restore()
+    }
+    fun title(c:Canvas,x:Float,y:Float,scale:Float=1f){
+        c.save();c.translate(x,y);c.scale(scale,scale)
+        path(c,poly(-140f,6f,-165f,-19f,-118f,-13f,-130f,-42f,-85f,-22f,0f,-33f,85f,-22f,130f,-42f,118f,-13f,165f,-19f,140f,6f,158f,33f,103f,28f,0f,45f,-103f,28f,-158f,33f),0xffe6a544.toInt(),0xff55403a.toInt(),3f)
+        wood(c,-134f,-21f,268f,69f);label(c,"WRIGGLE",0f,4f,39f,0xff91edff.toInt(),true,true);label(c,"BLAST",0f,43f,51f,0xffffd260.toInt(),true,true);c.restore()
+    }
+    fun ability(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean){
+        val color=if(!active)0xffaeb9b6.toInt()else when(kind){0->0xffffcf75.toInt();1->0xffb0f3ff.toInt();else->0xffddffc0.toInt()}
+        when(kind){
+            0->{dot(c,x,y,9f,0xff293844.toInt());dot(c,x-3,y-3,2f,color);line(c,x+3,y-8,x+7,y-14,color,2.4f);dot(c,x+8,y-14,2.8f,color)}
+            1->{for(i in 0..2)bez(c,color,2.5f){moveTo(x-11,y-6+i*6f);quadTo(x-4,y-13+i*6f,x+2,y-6+i*6f);quadTo(x+7,y+i*6f,x+12,y-6+i*6f)}}
+            else->{rect(c,x-4,y-11,8f,22f,color,2f);rect(c,x-11,y-4,22f,8f,color,2f)}
+        }
     }
     fun target(c:Canvas,x:Float,y:Float,col:Int){
         solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawCircle(x,y,10f,p);p.style=Paint.Style.FILL
@@ -177,7 +184,7 @@ internal class HarborArt {
     }
     fun hud(c:Canvas,s:Int,b:Boat,cpu:Boolean){
         val x=s*500f;val team=if(s==0)0xffc74537.toInt()else 0xff316fa5.toInt();rect(c,x+5,4f,490f,39f,ink,8f);rect(c,x+8,6f,484f,35f,0xff3d535e.toInt(),7f)
-        rect(c,x+11,8f,91f,31f,team,6f);label(c,if(cpu)"CPU"else if(s==0)"COCO"else "FINLEY",x+56,28f,17f,Color.WHITE,true,true)
+        rect(c,x+11,8f,91f,31f,team,6f);badgePortrait(c,s,x+26,23f,15f);label(c,if(cpu)"CPU"else if(s==0)"COCO"else "FINLEY",x+67,28f,14f,Color.WHITE,true,true)
         rect(c,x+111,15f,152f,16f,0xff1c3038.toInt(),8f)
         if(b.hp>0){gradient(15f,31f,0xffb9ed65.toInt(),0xff44a743.toInt());c.drawRoundRect(x+113,17f,x+113+148*b.hp/100f,29f,5f,5f,p);p.shader=null}
         label(c,"${b.hp}",x+187,28f,13f,Color.WHITE,true,true)

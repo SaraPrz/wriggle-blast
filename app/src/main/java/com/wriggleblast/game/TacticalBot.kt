@@ -25,7 +25,7 @@ internal object Ballistics {
             if(((old<500f&&x>=500f)||(old>500f&&x<=500f))&&y>40f&&!(gate&&y in 190f..365f)){x=if(old<500f)497f else 503f;vx*= -.8f}
             val side=if(x<500f)0 else 1;val target=state.boats[side]
             if(i%5==0)points?.add(FlightPoint(x,y))
-            for(c in cells){val dx=c.x-x;val dy=c.y-y;if(dx*dx+dy*dy<(R+6f)*(R+6f))return Forecast(HitKind.CELL,c.side,x,y,age,c)}
+            for(c in cells){val dx=c.x-x;val dy=c.y-y;if(dx*dx+dy*dy<(TILE_RADIUS+6f)*(TILE_RADIUS+6f))return Forecast(HitKind.CELL,c.side,x,y,age,c)}
             val bx=if(side==owner)origin else target.x
             if(age>.18f&&abs(x-bx)<28f&&abs(y-(target.water-17f))<23f)return Forecast(HitKind.BOAT,side,x,y,age)
             if(y>=target.water)return Forecast(HitKind.WATER,side,x,y,age)
@@ -118,6 +118,7 @@ internal class TacticalBot(private val rng:Random) {
         }
         return best
     }
+    fun idle():Input {plan=null;charge=0f;pause=.45f;move=0;return Input(0,aim,false,fire,.5f,special,weapon)}
     fun update(state:State,dt:Float,level:BotDifficulty):Input{
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
         if(b.lives!=lastLife){lastLife=b.lives;plan=null;charge=0f;pause=.55f}

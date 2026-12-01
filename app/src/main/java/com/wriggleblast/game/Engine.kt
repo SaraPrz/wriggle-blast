@@ -9,7 +9,7 @@ const val WIDTH = 1000f
 const val HEIGHT = 560f
 const val COLS = 11
 const val ROWS = 8
-const val R = 19f
+const val TILE_RADIUS = 19f
 const val PORT = 28571
 const val COLORS = 5
 const val GRAY = 5
@@ -24,10 +24,10 @@ data class Cell(val side: Int, val row: Int, val col: Int, var color: Int) {
 data class Shot(val owner: Int, var x: Float, var y: Float, var vx: Float, var vy: Float, val color: Int, val bomb: Boolean = false, var age: Float = 0f)
 data class Debris(val side: Int, var x: Float, var y: Float, var vy: Float, val color: Int, val crate: Boolean = false)
 data class Burst(val x: Float, val y: Float, val color: Int, var ttl: Float = .38f)
-data class State(val boats: MutableList<Boat>, val cells: MutableList<Cell>, val shots: MutableList<Shot> = mutableListOf(), val debris: MutableList<Debris> = mutableListOf(), val bursts: MutableList<Burst> = mutableListOf(), var time: Float = 0f, var winner: Int = -1) {
+data class State(val boats: MutableList<Boat>, val cells: MutableList<Cell>, val shots: MutableList<Shot> = mutableListOf(), val debris: MutableList<Debris> = mutableListOf(), val bursts: MutableList<Burst> = mutableListOf(), var time: Float = 0f, var winner: Int = -1, var round: Int = 1, var p1Wins: Int = 0, var p2Wins: Int = 0, var countdown: Float = 0f, var roundWinner: Int = -1) {
     val gateOpen get() = time % 10f >= 5f
 }
-class Engine(seed: Int = Random.nextInt()) {
+class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1) {
     private val rng = Random(seed)
     val state = State(mutableListOf(Boat(250f), Boat(750f)), mutableListOf())
     private val lastFire = IntArray(2)
@@ -36,7 +36,9 @@ class Engine(seed: Int = Random.nextInt()) {
     private val velocity = FloatArray(2)
     private var nextPressure = 19f
     private val bot = TacticalBot(Random(seed xor 0x4C414E))
-    init { for (s in 0..1) { populate(s); state.boats[s].ammo = rng.nextInt(COLORS); state.boats[s].next = rng.nextInt(COLORS) } }
+    private var nextRoundIn=0f
+    private val targetWins=(bestOf.coerceIn(1,5)+1)/2
+    init { for (s in 0..1) { populate(s); state.boats[s].ammo = rng.nextInt(COLORS); state.boats[s].next = rng.nextInt(COLORS) }; if(bestOf>1)state.countdown=3f }
     private fun populate(side: Int) {
         for (r in 0..3) for(c in 0 until COLS) if (!(r == 3 && rng.nextFloat() < .18f)) {
             state.cells += Cell(side,r,c, (c / 2 + r / 2 + side + rng.nextInt(2)) % COLORS)
@@ -44,7 +46,19 @@ class Engine(seed: Int = Random.nextInt()) {
     }
     fun step(dt: Float, inputs: List<Input>) {
         if (state.winner != -1) return
-        val t = dt.coerceIn(0f,.05f); state.time += t
+        val t = dt.coerceIn(0f,.05f)
+        if(nextRoundIn>0f){
+            for(s in 0..1){lastFire[s]=inputs[s].fire;lastSpecial[s]=inputs[s].special}
+            nextRoundIn=(nextRoundIn-t).coerceAtLeast(0f)
+            if(nextRoundIn==0f)resetRound()
+            return
+        }
+        if(state.countdown>0f){
+            state.countdown=(state.countdown-t).coerceAtLeast(0f)
+            for(s in 0..1){lastFire[s]=inputs[s].fire;lastSpecial[s]=inputs[s].special}
+            return
+        }
+        state.time += t
         for (s in 0..1) {
             val b = state.boats[s]; val i = inputs[s]
             cooldown[s] = (cooldown[s]-t).coerceAtLeast(0f); b.invuln = (b.invuln-t).coerceAtLeast(0f)
@@ -61,7 +75,7 @@ class Engine(seed: Int = Random.nextInt()) {
                     else -> launch(s,.75f,true)
                 }; cooldown[s]=.27f } }
             if(state.cells.none { it.side==s }) populate(s)
-            if(state.cells.any { it.side==s && abs(it.x-b.x)<R+20 && abs(it.y-(b.water-14))<R+24 }) damage(s,20)
+            if(state.cells.any { it.side==s && abs(it.x-b.x)<TILE_RADIUS+20 && abs(it.y-(b.water-14))<TILE_RADIUS+24 }) damage(s,20)
             if(b.water<=135) damage(s,12)
         }
         // Periodic ceiling pressure creates a tactical clock independent of missed shots.
@@ -80,7 +94,7 @@ class Engine(seed: Int = Random.nextInt()) {
             if(p.x<5 || p.x>995) { p.x=p.x.coerceIn(5f,995f); p.vx *= -.75f }
             if((ox<500 && p.x>=500 || ox>500 && p.x<=500) && p.y>40 && !(state.gateOpen && p.y in 190f..365f)) { p.x=if(ox<500) 497f else 503f; p.vx *= -.8f }
             val side=if(p.x<500) 0 else 1
-            val hit=state.cells.firstOrNull { (it.x-p.x).pow(2)+(it.y-p.y).pow(2)<(R+6).pow(2) }
+            val hit=state.cells.firstOrNull { (it.x-p.x).pow(2)+(it.y-p.y).pow(2)<(TILE_RADIUS+6).pow(2) }
             val b=state.boats[side]
             when {
                 hit!=null -> { impact(p,hit); shotIter.remove() }
@@ -97,7 +111,17 @@ class Engine(seed: Int = Random.nextInt()) {
             else if(d.y>b.water+12) { if(!d.crate) b.water=(b.water-1.8f).coerceAtLeast(112f); di.remove() }
         }
         state.bursts.forEach { it.ttl-=t }; state.bursts.removeAll { it.ttl<=0 }
-        if(state.boats.all { it.lives<=0 }) state.winner=2 else if(state.boats[0].lives<=0) state.winner=1 else if(state.boats[1].lives<=0) state.winner=0
+        val result=if(state.boats.all { it.lives<=0 })2 else if(state.boats[0].lives<=0)1 else if(state.boats[1].lives<=0)0 else -1
+        if(result!=-1){
+            if(result==0)state.p1Wins++ else if(result==1)state.p2Wins++
+            if(bestOf==1||state.p1Wins>=targetWins||state.p2Wins>=targetWins)state.winner=result
+            else { state.roundWinner=result; nextRoundIn=2.2f }
+        }
+    }
+    private fun resetRound(){
+        state.round++;state.roundWinner=-1;state.time=0f;state.countdown=3f;nextPressure=19f
+        state.cells.clear();state.shots.clear();state.debris.clear();state.bursts.clear()
+        for(s in 0..1){state.boats[s]=Boat(s*500+250f,ammo=rng.nextInt(COLORS),next=rng.nextInt(COLORS));populate(s);velocity[s]=0f;cooldown[s]=0f}
     }
     private fun launch(side:Int,power:Float,bomb:Boolean) {
         val b=state.boats[side]; val a=b.aim*PI.toFloat()/180; val v=190+430*(if(power.isFinite()) power.coerceIn(0f,1f) else .5f)
@@ -128,14 +152,14 @@ class Engine(seed: Int = Random.nextInt()) {
             loose.forEach { state.debris+=Debris(it.side,it.x,it.y,0f,it.color) }; state.cells.removeAll(loose.toSet())
         } else area.forEach { it.color=if(hit.side!=p.owner) GRAY else p.color }
     }
-    fun cpu(dt:Float, difficulty:BotDifficulty=BotDifficulty.NORMAL):Input = bot.update(state,dt,difficulty)
+    fun cpu(dt:Float, difficulty:BotDifficulty=BotDifficulty.NORMAL):Input = if(state.countdown>0f||state.roundWinner!=-1||state.winner!=-1)bot.idle() else bot.update(state,dt,difficulty)
 }
 
 object Wire {
     fun input(out:DataOutputStream,i:Input) { out.writeInt(i.move);out.writeFloat(i.aim);out.writeBoolean(i.charging);out.writeInt(i.fire);out.writeFloat(i.power);out.writeInt(i.special);out.writeInt(i.weapon) }
     fun input(i:DataInputStream)=Input(i.readInt(),i.readFloat(),i.readBoolean(),i.readInt(),i.readFloat(),i.readInt(),i.readInt())
     fun state(o:DataOutputStream,s:State) {
-        o.writeFloat(s.time);o.writeInt(s.winner)
+        o.writeFloat(s.time);o.writeInt(s.winner);o.writeInt(s.round);o.writeInt(s.p1Wins);o.writeInt(s.p2Wins);o.writeFloat(s.countdown);o.writeInt(s.roundWinner)
         s.boats.forEach { b-> o.writeFloat(b.x);o.writeFloat(b.water);o.writeInt(b.hp);o.writeInt(b.ammo);o.writeInt(b.next);o.writeFloat(b.aim);o.writeInt(b.charges);o.writeFloat(b.charge);o.writeInt(b.lives);o.writeFloat(b.invuln) }
         o.writeInt(s.cells.size);s.cells.forEach { o.writeInt(it.side);o.writeInt(it.row);o.writeInt(it.col);o.writeInt(it.color) }
         o.writeInt(s.shots.size);s.shots.forEach { o.writeInt(it.owner);o.writeFloat(it.x);o.writeFloat(it.y);o.writeFloat(it.vx);o.writeFloat(it.vy);o.writeInt(it.color);o.writeBoolean(it.bomb);o.writeFloat(it.age) }
@@ -144,12 +168,12 @@ object Wire {
     }
     private fun count(i:DataInputStream):Int = i.readInt().also { require(it in 0..4096) }
     fun state(i:DataInputStream):State {
-        val time=i.readFloat();val winner=i.readInt()
+        val time=i.readFloat();val winner=i.readInt();val round=i.readInt();val p1=i.readInt();val p2=i.readInt();val countdown=i.readFloat();val roundWinner=i.readInt()
         val b=MutableList(2){Boat(i.readFloat(),i.readFloat(),i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readInt(),i.readFloat(),i.readInt(),i.readFloat())}
         val cells=MutableList(count(i)){Cell(i.readInt(),i.readInt(),i.readInt(),i.readInt())}
         val shots=MutableList(count(i)){Shot(i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readInt(),i.readBoolean(),i.readFloat())}
         val debris=MutableList(count(i)){Debris(i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readInt(),i.readBoolean())}
         val bursts=MutableList(count(i)){Burst(i.readFloat(),i.readFloat(),i.readInt(),i.readFloat())}
-        return State(b,cells,shots,debris,bursts,time,winner)
+        return State(b,cells,shots,debris,bursts,time,winner,round,p1,p2,countdown,roundWinner)
     }
 }

@@ -66,6 +66,20 @@ fun main() {
         repeat(300){val i=e.cpu(1f/60);charged=charged||i.charging;fired=fired||i.fire>0;e.step(1f/60,listOf(Input(),i))}
         check(charged&&fired);check(b.charges==0||b.hp>40)
     }
+    test("local discovery advertises and finds a waiting host"){
+        val port=java.net.DatagramSocket(0).use{it.localPort};val d=HarborDiscovery(discoveryPort=port);d.start()
+        try{val hosts=HarborDiscovery.scan(1200,port,listOf(java.net.InetAddress.getByName("127.0.0.1")));check("127.0.0.1" in hosts)}finally{d.close()}
+    }
+    test("best of three completes two wins and resets round state"){
+        val e=Engine(91,bestOf=3)
+        val s=e.state
+        fun kill(){s.boats[1].lives=1;s.boats[1].hp=10;s.shots+=Shot(0,s.boats[1].x,s.boats[1].water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()))}
+        repeat(200){e.step(1f/60,listOf(Input(),Input()))}
+        kill();check(s.roundWinner==0&&s.winner==-1&&s.p1Wins==1)
+        repeat(330){e.step(1f/60,listOf(Input(),Input()))}
+        check(s.round==2&&s.countdown==0f&&s.boats[1].lives==2)
+        kill();check(s.winner==0&&s.p1Wins==2)
+    }
     test("CPU simulation completes full match without exception"){
         val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*600){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
     }
