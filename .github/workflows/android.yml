@@ -49,5 +49,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.3.0-showdown-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.3 Harbor Showdown $GITHUB_RUN_NUMBER" --notes "Original layered artwork assets, best-of-three matches, tactical AI, automatic local host discovery and arcade audio. Both phones need this build. Device and LAN testing pending." --prerelease
+          tag="v0.3.1-audio-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.3.1 Audio & Icon $GITHUB_RUN_NUMBER" --notes "New Android launcher icon, original looping instrumental music, 15 arcade effects, independent music mute and lifecycle-aware audio. Device playback and LAN testing pending." --prerelease
