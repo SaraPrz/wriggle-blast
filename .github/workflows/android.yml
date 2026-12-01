@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Require complete game source
         run: |
-          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery PlayerAim; do
+          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery; do
             test -s "app/src/main/java/com/wriggleblast/game/$f.kt"
           done
       - uses: actions/setup-java@v4
@@ -90,5 +90,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.5.1-signed-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.5.1 — stable signing" --notes "Same gameplay as v0.5, now signed with a persistent release certificate. Once migrated from old debug-signed previews, future builds can update in place. Android may require uninstalling an older preview once because its original private signing key is not available. Uninstalling clears local settings." --prerelease
+          tag="v0.5.2-signed-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.5.2 — classic aiming" --notes "Restores the exact v0.4 manual aiming, hold-to-charge, swipe and trajectory preview. Keeps the newer animation, graphics, audio and LAN features. Persistent signing remains required; older debug-signed installs may need one uninstall." --prerelease

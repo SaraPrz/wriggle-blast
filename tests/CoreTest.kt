@@ -47,26 +47,6 @@ fun main() {
         repeat(75){e.step(1f/60,listOf(Input(),Input(aim=90f,fire=1,power=1f)))}
         check(st.cells.none{it==c})
     }
-    test("player target selection finds a reachable high arc"){
-        val e=Engine(91);val s=e.state;s.cells.clear();val c=Cell(0,0,6,2);s.cells.add(c)
-        s.boats[0].x=110f;s.boats[0].ammo=2
-        val chosen=PlayerAim.solve(s,0,c.x,c.y,.90f,90f)
-        check(chosen.forecast.cell==c)
-        check(Ballistics.trace(s,0,chosen.angle,.90f).cell==c)
-    }
-    test("power and angle adjustments are independent and clamped"){
-        check(PlayerAim.power(.68f,0f)==.68f)
-        check(PlayerAim.power(.68f,-1000f)==1f)
-        check(PlayerAim.power(.68f,1000f)==.18f)
-        check(PlayerAim.angle(90f,0f)==90f)
-        check(PlayerAim.angle(90f,1000f)==12f)
-        check(PlayerAim.angle(90f,-1000f)==168f)
-    }
-    test("player aim handles occluded and unreachable targets"){
-        val e=Engine(8);val s=e.state
-        val result=PlayerAim.solve(s,0,990f,45f,.18f,90f)
-        check(result.angle in 12f..168f);check(result.forecast.x.isFinite()&&result.forecast.y.isFinite())
-    }
     test("tactical bot prioritizes hittable matching groups"){
         val e=Engine(25);val s=e.state;s.cells.clear();val b=s.boats[1];b.ammo=2
         for(col in 3..7)s.cells+=Cell(1,0,col,2)

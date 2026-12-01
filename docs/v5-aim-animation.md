@@ -1,5 +1,3 @@
-# v0.5 — Aim and animation polish
+# v0.5.2
 
-Continues the same development branch. Target selection now searches collision-aware trajectories at the selected power, including high arcs; the actual predicted impact is outlined and the guide distinguishes matching gems and unsafe water impacts. Power is retained between shots, independent from angle, and FIRE supports fine horizontal angle and vertical power adjustments. Selected targets are periodically recalculated as boats move. Local and guest input use the same controls. The engine and wire protocol remain unchanged.
-
-Visual effects run on an independent render clock, even during countdowns and round results. Added bounded longer-lived shards, water particles, rotating debris, frame-time recoil decay, and animated round banners. All previous graphics, audio, launcher and multiplayer features remain. Automated checks cover aim selection and limits; physical touch feel, animation quality and two-phone performance remain unverified.
+Restores v0.4 aiming and power behavior, touch event handling, trajectory rendering, and instructions exactly. Removes v0.5 target solver and its tests. Retains the independent visual clock, particles, animated debris, recoil decay, and round banner animations. Existing audio, graphics, bot, LAN protocol and release signing stay unchanged.

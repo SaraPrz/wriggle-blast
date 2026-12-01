@@ -211,26 +211,6 @@ internal class HarborArt(private val context:android.content.Context) {
         else{val col=gems[color.coerceIn(0,5)];c.save();c.translate(x,y);c.rotate((x+y)*3f)
             path(c,poly(-size*a,-size*.7f*a,size*a,-size*.4f*a,size*.3f*a,size*a),alpha(col,a),alpha(Color.WHITE,a*.6f),.7f);c.restore()}
     }
-    fun aimGuide(c:Canvas,b:Boat,aim:Float,points:List<FlightPoint>,hit:Forecast,color:Int,time:Float,charging:Boolean){
-        val angle=aim*PI.toFloat()/180f
-        var px=b.x+cos(angle)*32f;var py=b.water-24f-sin(angle)*32f
-        val coords=points.filter{it.y>=42f&&it.y<=490f}
-        // Join only contiguous visible samples so high arcs do not create a false shortcut.
-        for(pt in points){
-            if(pt.y in 42f..490f&&py in 42f..490f){
-                line(c,px,py,pt.x,pt.y,0x9c172d43.toInt(),4.4f)
-                line(c,px,py,pt.x,pt.y,alpha(color,if(charging).95f else .72f),1.9f)
-            };px=pt.x;py=pt.y
-        }
-        for((i,pt) in coords.withIndex())if(i%3==0){val pulse=.7f+.3f*sin(time*6f-i*.7f);dot(c,pt.x,pt.y,2.1f,alpha(Color.WHITE,pulse))}
-        if(hit.kind!=HitKind.LOST&&hit.y in 42f..490f){
-            val x=hit.cell?.x?:hit.x;val y=hit.cell?.y?:hit.y;val radius=if(hit.cell!=null)22f else 13f
-            solid(0xa51c3044.toInt());p.style=Paint.Style.STROKE;p.strokeWidth=4.5f;c.drawCircle(x,y,radius,p);p.style=Paint.Style.FILL
-            solid(color);p.style=Paint.Style.STROKE;p.strokeWidth=2f;c.drawCircle(x,y,radius,p);p.style=Paint.Style.FILL
-            for(i in 0..3){val a=i*PI/2;val dx=cos(a).toFloat();val dy=sin(a).toFloat();line(c,x+dx*(radius+2),y+dy*(radius+2),x+dx*(radius+7),y+dy*(radius+7),color,2f)}
-            dot(c,hit.x,hit.y,2.5f,Color.WHITE)
-        }
-    }
     fun target(c:Canvas,x:Float,y:Float,col:Int){
         solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawCircle(x,y,10f,p);p.style=Paint.Style.FILL
         for(i in 0..3){val a=i*PI/2;val dx=cos(a).toFloat();val dy=sin(a).toFloat();line(c,x+dx*13,y+dy*13,x+dx*17,y+dy*17,col,1.8f)}
