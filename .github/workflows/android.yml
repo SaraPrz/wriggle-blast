@@ -2,13 +2,17 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/v2-redesign]
+    branches: [feat/v2-redesign]
     paths:
       - 'app/**'
+      - 'tests/**'
       - '**.gradle.kts'
       - '.github/workflows/android.yml'
 permissions:
   contents: write
+concurrency:
+  group: wriggle-signed-release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,24 +34,61 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Verify installed SDK
-        run: |
-          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
-          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Core JVM tests
+        run: bash tests/run-core-tests.sh
+      - name: Require persistent signing identity
+        env:
+          WRIGGLE_SIGNING_BUNDLE: ${{ secrets.WRIGGLE_SIGNING_BUNDLE }}
+          EXPECTED_SIGNER: 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555
         run: |
-          bash tests/run-core-tests.sh
-      - run: gradle :app:assembleDebug --no-daemon
-      - run: |
-          cp app/build/outputs/apk/debug/app-debug.apk wriggle-blast-v2.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose wriggle-blast-v2.apk
+          set -euo pipefail
+          umask 077
+          if [ -z "$WRIGGLE_SIGNING_BUNDLE" ]; then
+            echo "::error::Set repository secret WRIGGLE_SIGNING_BUNDLE once before publishing. No temporary debug-signed APK will be released."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import base64, json, os, pathlib, re
+          data = json.loads(os.environ["WRIGGLE_SIGNING_BUNDLE"])
+          password = data["password"]
+          if not re.fullmatch(r"[a-f0-9]{48}", password):
+              raise SystemExit("Invalid signing bundle password format")
+          print("::add-mask::" + password, flush=True)
+          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "wriggle-release.p12"
+          path.write_bytes(base64.b64decode(data["keystore"], validate=True))
+          path.chmod(0o600)
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              out.write("WRIGGLE_KEYSTORE=" + str(path) + "\n")
+              out.write("WRIGGLE_KEY_PASSWORD=" + password + "\n")
+          PY
+      - name: Build unsigned release
+        run: gradle :app:assembleRelease --no-daemon
+      - name: Sign and enforce certificate continuity
+        env:
+          EXPECTED_SIGNER: 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          input=app/build/outputs/apk/release/app-release-unsigned.apk
+          "$tools/zipalign" -P 16 -f 4 "$input" "$RUNNER_TEMP/wriggle-aligned.apk"
+          "$tools/apksigner" sign --ks "$WRIGGLE_KEYSTORE" --ks-type PKCS12 --ks-key-alias wriggle --ks-pass env:WRIGGLE_KEY_PASSWORD --key-pass env:WRIGGLE_KEY_PASSWORD --out wriggle-blast-v2.apk "$RUNNER_TEMP/wriggle-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs wriggle-blast-v2.apk | tee "$RUNNER_TEMP/signature.txt"
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/signature.txt")
+          if [ "$actual" != "$EXPECTED_SIGNER" ]; then
+            echo "::error::APK signing certificate differs from the pinned release identity. Publication blocked."
+            exit 1
+          fi
+          "$tools/aapt" dump badging wriggle-blast-v2.apk | grep "^package: name='com.wriggleblast.game.v2preview' versionCode='"
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: wriggle-blast-apk
           path: wriggle-blast-v2.apk
-      - name: Publish preview release
+      - name: Publish stable-signature release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.5.0-polish-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.5 Aim & Animation $GITHUB_RUN_NUMBER" --notes "Collision-aware touch aiming, persistent independent shot power, finer drag control, highlighted predicted impacts, animated debris and particles, frame-rate independent effects and round banners. All previous features retained. Device testing pending." --prerelease
+          tag="v0.5.1-signed-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.5.1 — stable signing" --notes "Same gameplay as v0.5, now signed with a persistent release certificate. Once migrated from old debug-signed previews, future builds can update in place. Android may require uninstalling an older preview once because its original private signing key is not available. Uninstalling clears local settings." --prerelease
