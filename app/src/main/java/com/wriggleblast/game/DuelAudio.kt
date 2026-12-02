@@ -30,7 +30,7 @@ internal class DuelAudio(private val context:Context) {
     private var voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100)
     private val pack=OriginalAudioPack(context)
     private var gamePaused=false
-    private var voicesEnabled=prefs.getBoolean("voicesEnabled",preset!=4)
+    private var voicesEnabled=prefs.getBoolean("voicesEnabled",false)
     private val curatedSerial=IntArray(2)
     private val curatedMask=IntArray(2)
     private var lastRewardAt=0L
@@ -38,6 +38,7 @@ internal class DuelAudio(private val context:Context) {
     private val musicResources=Array(musicIds.size){if(it<6)"harbor_theme_"+it else "original_pack_"+musicIds[it]}
     private var track=PackAudioRules.musicIndex(prefs.getString("musicTrackId",null),prefs.getInt("musicTrackV19",1))
     private var playingTrack=-1
+    private var playingFallback=false
     private var musicStatus="Preparing music"
     private var statusView:TextView?=null
     private var cachedTrack:java.io.File?=null
@@ -95,7 +96,7 @@ internal class DuelAudio(private val context:Context) {
     private fun status(message:String){musicStatus=message;statusView?.text=message;android.util.Log.i("WriggleAudio",message)}
     private fun loadMusic(index:Int=track, fallback:Boolean=false){
         val generation=++musicGeneration
-        musicReady=false;music?.release();music=null;cachedTrack?.delete();cachedTrack=null;playingTrack=-1
+        musicReady=false;music?.release();music=null;cachedTrack?.delete();cachedTrack=null;playingTrack=-1;playingFallback=fallback
         status("Loading "+musicNames[index])
         fun failed(reason:String){
             if(released||generation!=musicGeneration)return
@@ -157,7 +158,7 @@ internal class DuelAudio(private val context:Context) {
         android.util.Log.i("WriggleAudio","Gate $name primary wood=$result")
         if(result.fallback){val fallback=pack.delivery("revised_"+name,.95f*sfx/100f,0f,preview);android.util.Log.i("WriggleAudio","Gate $name revised fallback=$fallback")}
     }
-    fun mysteryReveal(pan:Float){legacy(POWER,.32f,1.06f,pan)}
+    fun mysteryReveal(pan:Float){legacy(PICKUP,.32f,1.06f,pan)}
     fun trick(kind:Int,pan:Float){val cue=when(kind){7->SURPRISE;8->THUD;9->BOING;10->GEM;11->POWER;else->TAP};legacy(cue,.48f,1f,pan)}
     fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(name.startsWith("gate_")){gateEvent(name);return};if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(name=="laser_fire"||name=="laser_cut"){legacy(RECOLOR,.47f,1.12f,pan);return};if(name=="shotgun_fire"||name=="shotgun_hit"){legacy(BOMB_LAUNCH,.52f,1.1f,pan);return};if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
     fun reward(star:Boolean,pan:Float){val now=android.os.SystemClock.elapsedRealtime();if(now-lastRewardAt<220L)return;lastRewardAt=now;if(preset==5){event("reward_pickup",PICKUP,.45f,pan);return};legacy(if(star)WIN else PICKUP,if(star).42f else .31f,if(star)1f else 1.12f,pan)}
@@ -168,7 +169,7 @@ internal class DuelAudio(private val context:Context) {
         try{
             val volume=musicVolume/100f*(if(inMatch).48f else .65f)*(if(pack.ducking).58f else 1f)*duck
             mp.setVolume(volume,volume)
-            if(!paused&&!musicPreviewPaused&&focusGranted&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingTrack!=track)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||musicPreviewPaused||!focusGranted||musicVolume==0)&&mp.isPlaying){mp.pause();status(if(!focusGranted)"Music paused: audio focus"else "Music paused")}
+            if(!paused&&!musicPreviewPaused&&focusGranted&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingFallback)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||musicPreviewPaused||!focusGranted||musicVolume==0)&&mp.isPlaying){mp.pause();status(if(!focusGranted)"Music paused: audio focus"else "Music paused")}
         }catch(ex:Exception){android.util.Log.e("WriggleAudio","Playback failed",ex);musicReady=false;status("Playback error: "+ex.javaClass.simpleName);if(playingTrack!=1)loadMusic(1,true)}
     }
     private val packEvents=arrayOf("cannon_fire","direct_hit","small_splash","item_pickup","bomb_explosion","victory_jingle","button_tap","round_countdown","round_start","defeat_jingle","cannon_reload","block_match_small","gate_open","direct_hit","","water_rising","heal_activate","block_recolor","bomb_launch","falling_warning","tire_bounce","falling_warning","anvil_impact","","","pump_activate","shield_activate")
@@ -180,7 +181,7 @@ internal class DuelAudio(private val context:Context) {
     private fun legacy(kind:Int,volume:Float,rate:Float,pan:Float):AudioDelivery{
         if(released||paused||!focusGranted||sfx==0)return AudioDelivery.MUTED
         if(kind !in ids.indices)return AudioDelivery.MISSING
-        val id=if(preset==5&&kind==POWER&&ready.contains(alternate[PICKUP]))alternate[PICKUP]else if(preset==4&&kind in listOf(TAP,GEM,PICKUP,RECOLOR,THUD,BLAST,SHIELD)&&ready.contains(alternate[kind]))alternate[kind]else if(preset==4&&kind==COUNT&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
+        val id=if(kind==PICKUP&&ready.contains(alternate[PICKUP]))alternate[PICKUP]else if(preset==4&&kind in listOf(TAP,GEM,PICKUP,RECOLOR,THUD,BLAST,SHIELD)&&ready.contains(alternate[kind]))alternate[kind]else if(preset==4&&kind==COUNT&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
         if(!ready.contains(id))return if(id==0)AudioDelivery.MISSING else AudioDelivery.NOT_READY
         val now=android.os.SystemClock.elapsedRealtime()
         val sinking=kind==SINK_START||kind==SINK_END

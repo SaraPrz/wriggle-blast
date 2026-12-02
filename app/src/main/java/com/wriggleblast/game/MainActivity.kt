@@ -263,8 +263,6 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private var lastGatePhase=-1
     private val rewardSeen=IntArray(2)
     private val bonusSeen=IntArray(2)
-    private var recordSaved=false
-    private var personalBest=0
     private var lastCellCount=0
     private var lastShots=0
     private var lastBursts=0
@@ -323,8 +321,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             }
             if(b.deathSerial>0&&(b.phase==LifePhase.SINKING||b.phase==LifePhase.SUBMERGED||b.phase==LifePhase.ELIMINATED))sound?.sink(s,b.characterId,b.deathSerial,b.lifeTime,pan)
             if(b.respawnSerial!=lastRespawn[s]){lastRespawn[s]=b.respawnSerial;captains[s].trigger(6);sound?.play(DuelAudio.PICKUP,.32f,pan=pan)}
-            if(state.practice&&b.arcade.earned!=bonusSeen[s]){bonusSeen[s]=b.arcade.earned;sound?.event("reward_complete",DuelAudio.PICKUP,.65f,pan)}
-            if(state.practice&&b.arcade.rewardSerial!=rewardSeen[s]){rewardSeen[s]=b.arcade.rewardSerial;sound?.reward(b.arcade.lastReward>=100,pan)};lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
+            lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
         // Debris/hazard IDs are authoritative and monotonically assigned. A late LAN
         // snapshot cannot replay an already consumed release or splash.
@@ -350,6 +347,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 11->{hazardSound=DuelAudio.SURPRISE;eventName="falling_warning"}
                 14->{hazardSound=DuelAudio.SHIELD;eventName="shield_absorb"}
                 22->{hazardSound=DuelAudio.SHIELD;eventName="shield_break"}
+                23->{hazardSound=DuelAudio.SURPRISE;eventName="fish_contact"}
+                24->{hazardSound=DuelAudio.THUD;eventName="mine_contact"}
                 21->{hazardSound=DuelAudio.POWER;eventName="shield_expire"}
             }
         }
@@ -481,7 +480,6 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s))
                 if(b.shieldTime>0f)art.shield(c,bx,wy,b.shieldTime,b.shieldHits)
                 if(state.time-b.fullAt<1.2f)art.label(c,if(b.fullKind<0)"BELT FULL · USE AN ITEM"else art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
-                if(state.practice&&state.time-b.arcade.rewardAt<1f)art.label(c,"★ +1",bx,wy-110f-(state.time-b.arcade.rewardAt)*16f,18f,0xffffe28c.toInt(),true,true)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s]);art.trickFeedback(c,b,bx,wy,visualTime)
             }else art.sinking(c,s,b,visualTime,captains[s],if(interpolate)lanMotion.lifeTime(s,state,now)else b.lifeTime,wy)
         }
@@ -687,7 +685,6 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     }
     private fun resultPanel(c:Canvas){
         val w=state.winner
-        if(!recordSaved&&!state.practice&&mode=="cpu"){recordSaved=true;val key="arcade_best_cpu_"+difficulty.name;personalBest=max(prefs.getInt(key,0),state.boats[0].arcade.total);prefs.edit().putInt(key,personalBest).apply()}
         modal(c,if(w==2)"A DRAW!"else if(mode=="split")if(w==0)Captains.name(state.boats[0].characterId).uppercase()+" WINS!"else Captains.name(state.boats[1].characterId).uppercase()+" WINS!" else if(owns(w))"VICTORY!"else "DEFEAT",if(lan!=null)"Local duel complete"else "Best of three complete")
         if(w in 0..1)art.badgePortrait(c,state.boats[w].characterId,500f,242f,30f)
         else {art.badgePortrait(c,state.boats[0].characterId,430f,260f,40f);art.badgePortrait(c,state.boats[1].characterId,570f,260f,40f)}

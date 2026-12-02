@@ -6,19 +6,16 @@ import kotlin.math.*
 fun main() {
     var passed=0
     fun test(name:String, run:()->Unit){run();println("PASS: $name");passed++}
-    test("compact dock preserves six sixty-unit slots and never crosses control deck"){
+    test("dynamic belt preserves sixty-unit targets and control deck"){
+        val held=listOf(0,4,6,9,11)
         for(split in listOf(false,true))for(side in 0..1){
-            val start=CompactDock.start(split,side)
-            for(k in 0 until ITEM_TYPES){val x=start+k*CompactDock.SLOT+30f
-                check(CompactDock.item(split,side,x,449f,false)==k)
-                check(CompactDock.item(split,side,x,473.99f,false)==k)
-                check(CompactDock.item(split,side,x,474f,false)==-1)
-                check(CompactDock.item(split,side,x,427.99f,false)==-1)
-                check(CompactDock.item(split,side,x,449f,true)==-1)
+            val start=CompactDock.start(split,side)+(6-held.size)*30f
+            for((i,k) in held.withIndex()){
+                val x=start+i*CompactDock.SLOT+30f
+                check(CompactDock.heldItem(split,side,x,449f,false,held)==k)
+                check(CompactDock.heldItem(split,side,x,474f,false,held)==-1)
+                check(CompactDock.heldItem(split,side,x,449f,true,held)==-1)
             }
-            check(CompactDock.item(split,side,start-1f,449f,false)==-1)
-            check(CompactDock.item(split,side,start+360f,449f,false)==-1)
-            if(split)check(start>=side*500f&&start+360f<=(side+1)*500f)
         }
         val roles=TouchRoles();check(roles.claim(1,0,"item5"));check(!roles.claim(3,0,"item0"));check(roles.claim(3,1,"item0"));check(roles.claim(2,0,"move",1));check(roles.release(1)?.role=="item5"&&roles.direction(0)==1)
     }
@@ -30,16 +27,14 @@ fun main() {
         check(mask==63&&PackAudioRules.dueSinkLayers(2.55f,mask)==0)
         check(PackAudioRules.matchEvent(8)=="block_match_large")
     }
-    test("arcade score multiplier, independent capacities and safe collectible ownership"){
+    test("destruction releases a hidden physical crate without star currency"){
         val e=Engine(42);val st=e.state;st.cells.clear();for(i in 0..5)st.cells+=Cell(0,0,i,2)
-        val a=st.boats[0].arcade;val hit=st.cells.first();e.impact(Shot(0,hit.x,hit.y,0f,0f,2),hit)
-        check(a.total==60&&a.successful==1&&a.combo==1&&st.rewards.size==2&&st.rewards.all{it.owner==0})
-        val boat=st.boats[0];val reward=st.rewards.first();boat.x=reward.x;reward.y=boat.water-8f
-        val water=boat.water;e.step(.016f,listOf(Input(),Input()));check(a.total==60&&a.rewards>=1&&boat.hp==100&&boat.water==water&&boat.waterSurge==0f)
-        val collected=a.total;e.step(.016f,listOf(Input(),Input()));check(a.total==collected)
-        st.cells.clear();for(i in 0..2)st.cells+=Cell(1,0,i,2);val rival=st.cells.first();val before=st.rewards.size;e.impact(Shot(0,rival.x,rival.y,0f,0f,2),rival);check(a.combo==2&&a.multiplier==2&&st.rewards.size==before&&st.boats[1].arcade.total==0)
+        val hit=st.cells.first();e.impact(Shot(0,hit.x,hit.y,0f,0f,2),hit)
+        check(st.rewards.isEmpty());val crate=st.debris.single{it.crate};check(crate.item==-1&&crate.side==0)
+        val boat=st.boats[0];crate.x=boat.x;crate.y=boat.water-10f;val water=boat.water
+        e.step(.016f,listOf(Input(),Input()));check(boat.charges==1&&boat.hp==100&&boat.water==water&&crate !in st.debris)
+        e.step(.016f,listOf(Input(),Input()));check(boat.charges==1)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
-        a.impact(0,0);check(a.combo==0&&a.bestCombo==2);val next=a.nextRound();check(next.round==0&&next.total==a.total&&next.combo==0)
     }
     test("seeded board bag avoids repeats and variations preserve fairness"){
         val a=BoardBag(13);val b=BoardBag(13);val seen=mutableSetOf<Int>()
@@ -49,14 +44,13 @@ fun main() {
         check(PackAudioRules.musicIndex("music_01_main_menu",0)==1&&PackAudioRules.musicIndex("music_02_arcade_duel",0)==6&&PackAudioRules.musicIndex("music_04_floating_adventure",0)==7&&PackAudioRules.musicIndex("music_05_island_trouble",0)==8)
         check(!PackAudioRules.delivery(-1).fallback&&!PackAudioRules.delivery(-2).fallback&&PackAudioRules.delivery(-4).fallback&&PackAudioRules.delivery(0).fallback&&PackAudioRules.delivery(-3).fallback)
     }
-    test("all types independently collect simultaneously; full floating items remain available"){
+    test("five distinct slots with two charges; full mystery remains afloat"){
         val e=Engine(91);val st=e.state;st.cells.clear();val b=st.boats[0]
-        for(k in 0 until ITEM_TYPES){repeat(Item.capacity(k)-1){check(b.collect(k))};st.debris+=Debris(0,b.x,b.water-4f,0f,0,true,waterAge=0f,item=k)}
-        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==12)
-        for(k in 0 until ITEM_TYPES)st.debris+=Debris(0,b.x,b.water-4f,0f,0,true,waterAge=0f,item=k)
-        repeat(30){e.step(.016f,listOf(Input(),Input()))};check(st.debris.size==6&&b.fullRejections==6&&b.charges==12)
-        for(k in 0 until ITEM_TYPES)check(b.spend(k))
-        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==12)
+        for(k in 0..4)repeat(2){check(b.collect(k))}
+        check(b.charges==10&&!b.room(5)&&!b.mysteryRoom())
+        val d=Debris(0,b.x,b.water-4f,0f,0,true,waterAge=0f,item=-1);st.debris+=d
+        repeat(30){e.step(.016f,listOf(Input(),Input()))};check(d in st.debris&&b.fullRejections>0&&b.charges==10)
+        check(b.spend(2));e.step(.016f,listOf(Input(),Input()));check(d !in st.debris&&b.lastPickup==2&&b.charges==10)
     }
     test("ordinary ceiling progression never creates arcade points or collectible rewards"){
         val e=Engine(52);val st=e.state;st.cells.clear();st.time=250f;st.cells+=Cell(0,7,5,0)
@@ -463,11 +457,11 @@ fun main() {
         val e=Engine(304);val s=e.state
         val other=Engine(304).state
         check(s.cells==other.cells)
-        for(side in 0..1){val types=s.cells.filter{it.side==side&&it.supply>=0}.map{it.supply};check(types.size==6&&types.distinct().size==6&&types.all{Item.valid(it)})}
+        for(side in 0..1){val types=s.cells.filter{it.side==side&&it.supply>=0}.map{it.supply};check(types.size==6&&types.all{it==0})}
         s.cells.clear()
         val mark=Cell(0,0,5,1,supply=2);s.cells+=mark
         e.impact(Shot(0,mark.x,mark.y,0f,0f,3),mark);check(mark.supply==2&&s.debris.isEmpty())
-        e.impact(Shot(0,mark.x,mark.y,0f,0f,3),mark);check(s.debris.single().crate&&s.debris.single().item==2)
+        e.impact(Shot(0,mark.x,mark.y,0f,0f,3),mark);check(s.debris.single().crate&&s.debris.single().item==-1)
         repeat(12){s.cells+=Cell(0,0,5,1);e.impact(Shot(0,235f,65f,0f,0f,1),s.cells.first())}
         check(s.debris.count{it.crate}==1)
         val rows=mutableListOf<Cell>();Ceiling.pair(rows,-2,10f,1)
@@ -526,8 +520,8 @@ fun main() {
         val c=s.cells.first{it.side==0&&it.color==0}
         e.impact(Shot(0,c.x,c.y,0f,0f,0),c)
         check(s.boats[0].matchCount==10&&s.boats[0].detachedCount==6)
-        check(s.debris.count{!it.crate}==5&&s.debris.count{it.crate}==3&&s.debris.filter{it.crate}.map{it.item}.containsAll(listOf(0,1)))
-        check(s.rewards.count{it.kind==0}==0&&s.rewards.count{it.kind==1}==3&&s.boats[0].arcade.total==130)
+        check(s.debris.count{!it.crate}==5&&s.debris.count{it.crate}==3&&s.debris.filter{it.crate}.all{it.item==-1})
+        check(s.rewards.isEmpty()&&s.boats[0].arcade.total==130)
         check(s.bursts.count{it.kind==7}==10)
     }
     test("LAN motion interpolates identified debris without changing authoritative positions"){
@@ -819,7 +813,7 @@ fun main() {
             check(reachable)
             println("  BOARD "+BoardLayouts.names[i]+" cells="+a.size+" supplies="+a.filter{Item.valid(it.supply)}.joinToString{Item.values()[it.supply].title})
         }
-        check(unique.size==BoardLayouts.patterns.size&&kinds.size==ITEM_TYPES)
+        check(unique.size==BoardLayouts.patterns.size&&kinds==setOf(0))
     }
     test("Heal and Pump independent with no-benefit guards and caps"){
         val e=Engine(71,practice=true);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
@@ -832,8 +826,7 @@ fun main() {
         b.hp=100;b.heals=1;b.reload=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
         check(!canUseItem(s,0,2)&&!canUseItem(s,0,3))
         e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=3),Input()));check(b.pumps==1)
-        val q=Boat(200f);for(k in 0 until ITEM_TYPES){repeat(Item.capacity(k)){check(q.collect(k))};check(!q.collect(k))};check(q.charges==12&&!q.collect(4)&&!q.collect(99))
-        for(k in 0 until ITEM_TYPES)repeat(Item.capacity(k)){check(q.spend(k))};check(q.charges==0&&!q.spend(3))
+        val q=Boat(200f);for(k in 0 until ITEM_TYPES){repeat(2){check(q.collect(k))};check(!q.collect(k));repeat(2){check(q.spend(k))}};check(q.charges==0&&!q.spend(3)&&!q.collect(99))
     }
     test("Shield absorbs two physical hits, cannot stack and expires after eleven seconds"){
         val e=Engine(72);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
@@ -886,7 +879,7 @@ fun main() {
         e.selectCaptain(0,99);check(st.boats[0].characterId==5&&st.boats[1].characterId==2)
         st.boats[0].lightning=1
         val ammo=st.boats[0].ammo;e.step(.016f,listOf(Input(fire=1,lightningSelected=true),Input()))
-        check(st.shots.single().lightning&&st.boats[0].lightning==0&&st.boats[0].ammo==ammo)
+        check(st.lightningArcs.any{it.beam==1}&&st.boats[0].lightning==0&&st.boats[0].ammo==ammo)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
     }
@@ -916,30 +909,46 @@ fun main() {
         check(predicted.lightningPath.none{p->st.cells.any{it.side==p.side&&it.row==p.row&&it.col==p.col}})
         check(st.cells.filter{it.side==1}==before.filter{it.side==1}&&st.rewards.isEmpty())
     }
-    test("five stars retain full reward then redeem exactly once into usable bomb"){
-        val e=Engine(923);val b=e.state.boats[0];e.state.cells.clear()
-        for(k in 0 until ITEM_TYPES)repeat(Item.capacity(k)){check(b.collect(k))}
-        repeat(5){b.arcade.collect(1,0f)}
-        check(b.arcade.redeem(b,0f)==-1&&b.arcade.stars==5)
-        check(b.spend(0));e.step(.016f,listOf(Input(),Input()))
-        check(b.bombs==2&&b.arcade.stars==0&&b.arcade.earned==1)
-        e.step(.016f,listOf(Input(fire=1,bombSelected=true),Input()))
-        check(b.bombs==1&&e.state.shots.single().bomb&&b.arcade.earned==1)
+    test("seeded mystery selection is reproducible and includes every weapon"){
+        val a=MysteryPool(923);val b=MysteryPool(923);val boat=Boat(200f);val seen=mutableSetOf<Int>()
+        repeat(400){val k=a.draw(boat);check(k==b.draw(boat)&&Item.valid(k));seen+=k}
+        check(seen.size==ITEM_TYPES)
     }
-    test("destruction stars collect once, complete meter, survive wire, and fire earned bomb"){
-        val e=Engine(928);val st=e.state;val b=st.boats[0]
-        repeat(5){
-            st.cells.clear();for(col in 0..2)st.cells+=Cell(0,0,col,2)
-            val hit=st.cells.first();e.impact(Shot(0,hit.x,hit.y,0f,-100f,2),hit)
-            check(st.rewards.size==1);val r=st.rewards.single();r.x=b.x;r.y=b.water-10f
-            e.step(.016f,listOf(Input(),Input()));check(st.rewards.isEmpty())
+    test("reverse is movement only, expires and grants immunity; turbo is bounded"){
+        val e=Engine(928);val st=e.state;val b=st.boats[0];val rival=st.boats[1]
+        b.collect(9);b.collect(9);b.collect(11);e.step(.016f,listOf(Input(special=1,weapon=9),Input()))
+        check(rival.tricks.reverseTime>2f&&b.items(9)==1)
+        val x=rival.x;repeat(12){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=1,aim=120f)))}
+        check(rival.x<x&&rival.aim==120f)
+        repeat(180){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+        check(rival.tricks.reverseTime==0f&&rival.tricks.reverseImmune>0f&&!canUseItem(st,0,9))
+        b.reload=0f;e.step(.016f,listOf(Input(special=2,weapon=11),Input()))
+        check(b.tricks.turboTime>0f&&b.tricks.speed()>BOAT_SPEED)
+        repeat(260){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))};check(b.tricks.turboTime==0f)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
+    }
+    test("fish and mine are warned, bounded and avoidable"){
+        for(kind in listOf(7,8)){
+            val e=Engine(929);val st=e.state;val b=st.boats[0];val rival=st.boats[1];b.collect(kind)
+            e.step(.016f,listOf(Input(special=1,weapon=kind),Input()))
+            val q=rival.tricks;val x=if(kind==7)q.fishX else q.mineX
+            rival.x=x;repeat(20){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==100)
+            repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+            check(rival.hp==if(kind==7)84 else 78)
+            repeat(400){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==if(kind==7)84 else 78)
         }
-        check(b.arcade.earned==1&&b.arcade.stars==0&&b.bombs==1)
-        val next=b.arcade.nextRound();check(next.earned==1&&next.bonusAt==-100f&&next.stars==0)
-        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)}
-        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
-        e.step(.016f,listOf(Input(fire=1,bombSelected=true),Input()))
-        check(b.bombs==0&&st.shots.single().bomb&&b.arcade.rewards==5)
+    }
+    test("freeze pauses only owner's ceiling"){
+        val e=Engine(930);val st=e.state;st.time=45f;val b=st.boats[0];b.collect(10)
+        e.step(.016f,listOf(Input(special=1,weapon=10),Input()));val own=st.ceilingFor(0);val rival=st.ceilingFor(1)
+        repeat(90){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+        check(abs(st.ceilingFor(0)-own)<.2f&&st.ceilingFor(1)>rival&&b.tricks.freezeTime>0f)
+    }
+    test("shotgun hits with bounded spread, consumes a charge, leaves normal ammo"){
+        val e=Engine(931,practice=true);val st=e.state;val b=st.boats[0];b.clearItems();b.collect(6);b.x=235f;st.cells.clear()
+        for(i in 3..7)st.cells+=Cell(0,0,i,i%5)
+        val ammo=b.ammo;e.step(.016f,listOf(Input(fire=1,power=1f,aim=90f,shotgunSelected=true),Input()))
+        check(b.items(6)==0&&b.ammo==ammo&&st.lightningArcs.any{it.beam==2}&&b.matchCount in 1..3)
     }
     test("seeded geometry changes shapes and remains connected and symmetric"){
         for(index in BoardLayouts.patterns.indices){
@@ -947,7 +956,7 @@ fun main() {
             for(seed in 1..16){
                 val a=BoardLayouts.cells(index,0,variation=seed);val b=BoardLayouts.cells(index,1,variation=seed)
                 check(a.map{listOf(it.row,it.col,it.color,it.supply)}==b.map{listOf(it.row,it.col,it.color,it.supply)})
-                check(a.map{it.supply}.filter{Item.valid(it)}.toSet().size==6)
+                check(a.map{it.supply}.filter{Item.valid(it)}.size==6)
                 val seen=a.filter{it.row==0}.toMutableSet();var changed=true
                 while(changed){changed=false;for(c in a)if(c !in seen&&seen.any{hypot(it.x-c.x,it.y-c.y)<40f}){seen.add(c);changed=true}}
                 check(seen.size==a.size);shapes.add(a.map{it.row to it.col})
@@ -993,7 +1002,7 @@ fun main() {
         val e=Engine(91);val st=e.state
         st.cells.replaceAll{it.copy(supply=-1)}
         repeat(60*19){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
-        check(st.cells.count{it.side==0&&it.supply==5}==1&&st.cells.count{it.side==1&&it.supply==5}==1)
+        check(st.cells.count{it.side==0&&it.supply==0}==1&&st.cells.count{it.side==1&&it.supply==0}==1)
         check(st.boats.all{it.charges==0}&&st.debris.none{it.crate})
     }
     test("water indicator persists and authoritative displacement balances"){
@@ -1086,17 +1095,17 @@ fun main() {
             val e=Engine(seed,bestOf=3,pacing=MatchPacing.EASY);val st=e.state;var ticks=0;var fire=0;var special=0;var next=1f;var aim=90f;var round=st.round
             while(st.winner==-1&&ticks<60*1200){
                 if(st.round!=round){round=st.round;next=1f}
-                val boat=st.boats[0];var weapon=0;var bomb=false;var zap=false
+                val boat=st.boats[0];var weapon=0;var bomb=false;var zap=false;var shotgun=false
                 if(st.time>=next&&canFire(st,0)){
-                    val utility=when{boat.hp<=65&&canUseItem(st,0,2)->2;boat.water<360f&&canUseItem(st,0,3)->3;canUseItem(st,0,4)&&st.hazards.any{it.side==0&&it.kind.damage>0&&abs(it.x-boat.x)<75f}->4;canUseItem(st,0,1)->1;else->-1}
+                    val utility=when{boat.hp<=65&&canUseItem(st,0,2)->2;boat.water<360f&&canUseItem(st,0,3)->3;canUseItem(st,0,4)&&st.hazards.any{it.side==0&&it.kind.damage>0&&abs(it.x-boat.x)<75f}->4;canUseItem(st,0,1)->1;canUseItem(st,0,7)->7;canUseItem(st,0,8)->8;canUseItem(st,0,9)->9;canUseItem(st,0,10)->10;canUseItem(st,0,11)->11;else->-1}
                     if(utility>=0){special++;weapon=utility;next=st.time+1.1f}
                     else{val target=st.cells.filter{it.side==0&&it.color==boat.ammo&&it.y>45f}.minByOrNull{abs(it.x-boat.x)}
                         aim=if(target==null)90f else (atan2(boat.water-target.y,target.x-boat.x)*180f/PI.toFloat()).coerceIn(12f,168f)
-                        zap=target!=null&&canUseItem(st,0,5);bomb=!zap&&target!=null&&canUseItem(st,0,0);fire++;next=st.time+2.6f}
+                        zap=target!=null&&canUseItem(st,0,5);shotgun=!zap&&target!=null&&canUseItem(st,0,6);bomb=!zap&&!shotgun&&target!=null&&canUseItem(st,0,0);fire++;next=st.time+2.6f}
                 }
-                val crate=st.debris.filter{it.side==0&&it.crate&&boat.room(it.item)&&it.waterAge<CRATE_FLOAT&&it.y>boat.water-170f}.minByOrNull{abs(it.x-boat.x)}
+                val crate=st.debris.filter{it.side==0&&it.crate&&boat.mysteryRoom()&&it.waterAge<CRATE_FLOAT&&it.y>boat.water-170f}.minByOrNull{abs(it.x-boat.x)}
                 val dir=if(crate!=null){if(abs(crate.x-boat.x)<23f)0 else if(crate.x>boat.x)1 else -1}else if(st.time%8f<2f)1 else if(st.time%8f in 4f..6f)-1 else 0
-                e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f,special=special,weapon=weapon,bombSelected=bomb,lightningSelected=zap),e.cpu(FlightPhysics.DT,BotDifficulty.EASY)));ticks++
+                e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f,special=special,weapon=weapon,bombSelected=bomb,lightningSelected=zap,shotgunSelected=shotgun),e.cpu(FlightPhysics.DT,BotDifficulty.EASY)));ticks++
             }
             val sec=ticks/60f;totalSeconds+=sec;totalShots+=e.totalLaunches[1]
             if(st.winner!=-1){complete++;elapsed+=sec};roundTimes+=e.roundDurations

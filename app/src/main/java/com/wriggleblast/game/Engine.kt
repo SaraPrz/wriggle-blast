@@ -192,8 +192,8 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         state.cells.removeAll{it.side==0}
         for(col in 3..7)state.cells+=Cell(0,0,col,0,supply=if(col==3)0 else -1)
         for(col in 3..7)state.cells+=Cell(0,1,col,0)
-        for(col in 4..6)for(row in 2..3)state.cells+=Cell(0,row,col,3,supply=if(col==4&&row==3)1 else -1)
-        state.cells+=Cell(0,0,9,2);state.cells+=Cell(0,1,9,1,supply=2)
+        for(col in 4..6)for(row in 2..3)state.cells+=Cell(0,row,col,3,supply=if(col==4&&row==3)0 else -1)
+        state.cells+=Cell(0,0,9,2);state.cells+=Cell(0,1,9,1,supply=0)
         state.boats[0].ammo=0;state.boats[0].next=3
     }
     private fun populate(side: Int) {
@@ -346,7 +346,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                 }
             }
         }
-        advanceInterference(t);if(practice)advanceRewards(t);updateHazards(t)
+        advanceInterference(t);updateHazards(t)
         // All damage sources in this tick are resolved before committing the result.
         if(state.finalizing)state.shots.clear()
         advanceLife(t,state.finalizing);ageBursts(t);finishRoundIfReady()
@@ -362,45 +362,25 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             if(!b.active){q.clearEffects();continue}
             if(q.fishTime>0f){
                 q.fishTime=(q.fishTime-dt).coerceAtLeast(0f)
-                if(q.fishTime<4.2f){q.fishX+=q.fishDir*100f*dt
+                if(q.fishTime in 0.0001f..4.2f){q.fishX+=q.fishDir*100f*dt
                     if(q.fishX !in s*500f+22f..s*500f+478f)q.fishTime=0f
                     else if(abs(q.fishX-b.x)<32f){damage(s,16,1);burst(q.fishX,b.water-4f,7,23);q.fishTime=0f}}
             }
             if(q.mineTime>0f){
                 q.mineTime=(q.mineTime-dt).coerceAtLeast(0f)
-                if(q.mineTime<5f&&abs(q.mineX-b.x)<30f){damage(s,22,1);burst(q.mineX,b.water-4f,8,24);q.mineTime=0f}
+                if(q.mineTime in 0.0001f..5f&&abs(q.mineX-b.x)<30f){damage(s,22,1);burst(q.mineX,b.water-4f,8,24);q.mineTime=0f}
             }
-        }
-    }
-    private fun advanceRewards(dt:Float){
-        state.boats.forEach{if(!state.finalizing)it.arcade.redeem(it,state.time)}
-        val it=state.rewards.iterator()
-        while(it.hasNext()){
-            val r=it.next();val boat=state.boats[r.owner];r.age+=dt
-            if(r.floating<0f){
-                r.vy=(r.vy+420f*dt).coerceAtMost(290f);r.y+=r.vy*dt
-                r.x=(r.x+r.vx*dt).coerceIn(r.owner*500f+28f,r.owner*500f+472f)
-                if(r.y>=boat.water-5f){r.y=boat.water-5f;r.floating=0f}
-            }else{r.floating+=dt;r.y=boat.water-5f;r.x=(r.x+r.vx*dt).coerceIn(r.owner*500f+28f,r.owner*500f+472f);r.vx*=exp(-dt*2.5f)}
-            if(!state.finalizing&&boat.active&&boat.arcade.stars<5&&abs(r.x-boat.x)<43f&&abs(r.y-(boat.water-13f))<27f){boat.arcade.collect(r.kind,state.time);boat.arcade.redeem(boat,state.time);it.remove()}
-            else if(r.floating>=8f||r.age>=15f)it.remove()
         }
     }
     private fun rewardMatch(p:Shot,hit:Cell,removed:Set<Cell>,loose:Int){
         if(p.owner!=hit.side||removed.isEmpty()||p.bomb||p.lightning)return
         val side=p.owner
-        // Practice preserves the old lab fixtures; competitive has no star economy.
-        if(practice){
-            val slots=(12-state.rewards.count{it.owner==side}).coerceAtLeast(0)
-            val cells=removed.sortedWith(compareBy<Cell>{it.col}.thenBy{it.row})
-            val count=min(slots,min(3,(removed.size+loose/2)/3))
-            for(i in 0 until count){val c=cells[(i*cells.size/count).coerceAtMost(cells.lastIndex)];state.rewards+=Reward(nextEventId++,side,1,c.x,c.y,(i-1)*25f,-40f)}
-        }
+        // Destruction grants physical crates, never currency or free item redemption.
         val count=state.debris.count{it.side==side&&it.crate&&it.waterAge<CRATE_FLOAT}
         val drought=state.time-lastMysteryRelease[side]>=12f
         if(count<4&&(removed.size+loose>=7||drought&&removed.size>=2)&&state.time-lastBonusAt[side]>=5f){
             val bonus=removed.sortedWith(compareBy<Cell>{it.row}.thenBy{it.col}).lastOrNull{!Item.valid(it.supply)}?:return
-            releaseCell(bonus.copy(supply=Supplies.kind(supplyRotation[side]++)),false,FallCause.MATCH_SUPPLY,p);lastBonusAt[side]=state.time
+            releaseCell(bonus.copy(supply=0),false,FallCause.MATCH_SUPPLY,p);lastBonusAt[side]=state.time
         }
     }
     private fun waterChange(side:Int,delta:Float,cause:Int,responsible:Int?=null,sourceId:Int?=null):Float{
@@ -524,7 +504,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         val direction=if((c.row+c.col)%2==0)1f else -1f
         val id=nextEventId++
         traceFall(FallTrace(id,cause,c.side,shot?.owner,"block ${c.side}:${c.row}:${c.col}"+(shot?.let{" / shot #"+it.id}?:""),c.x,state.time,state.time))
-        state.debris+=Debris(c.side,c.x,c.y,0f,c.color,crate,item=if(crate&&practice)c.supply else if(crate)-1 else 0,vx=direction*(if(crate)12f else 8f),spin=direction*(if(crate)42f else 100f),id=id)
+        state.debris+=Debris(c.side,c.x,c.y,0f,c.color,crate,item=if(crate)-1 else 0,vx=direction*(if(crate)12f else 8f),spin=direction*(if(crate)42f else 100f),id=id)
     }
     private fun resetRound(){
         fallHistory.clear();waterHistory.clear();state.waterNotices.clear();nextSupplyAt=18f;supplyRotation.fill(0);for(side in 0..1)lastRelease[side].fill(-1f);state.round++;state.roundWinner=-1;state.time=0f;state.countdown=3f;ceilingAnchors.fill(0);lastMysteryRelease.fill(-100f)

@@ -20,13 +20,13 @@ internal object Supplies {
     fun incoming(row:Int,col:Int,anchor:Int,round:Int):Int{
         val pair=-anchor/2
         if(row!=anchor+1||col!=1+Math.floorMod(pair*3+round,9))return -1
-        return kind(pair+round-1)
+        return 0
     }
     fun mark(cells:MutableList<Cell>,side:Int,kind:Int):Boolean{
         // Prefer visible bottom edges: reachable directly without clearing a roof.
         val exposed=cells.filter{it.side==side&&it.y in 65f..295f&&it.supply<0}.filter{c->cells.none{it.side==side&&it.y>c.y&&abs(it.x-c.x)<30f&&it.y-c.y<40f}}
         val choice=exposed.sortedWith(compareByDescending<Cell>{it.y}.thenBy{abs(it.col-(2+kind))}.thenBy{it.col}).firstOrNull()?:return false
-        cells[cells.indexOf(choice)]=choice.copy(supply=kind);return true
+        cells[cells.indexOf(choice)]=choice.copy(supply=0);return true
     }
 }
 
@@ -279,8 +279,8 @@ internal object BoardLayouts {
         val exposed=out.filter{c->out.none{it.y>c.y&&abs(it.x-c.x)<30f&&it.y-c.y<40f}}.sortedBy{it.col}
         val pool=(exposed+out.sortedByDescending{it.row}).distinct();val candidates=mutableListOf<Cell>()
         val columns=if(variation==0)listOf(5,2,8,0,10,4)else listOf(5,2,8,0,10,4).shuffled(random)
-        for(col in columns){val target=pool.filter{it !in candidates}.minWithOrNull(compareBy<Cell>{abs(it.col-col)}.thenByDescending{it.row})?:break;candidates+=target}
-        for(k in candidates.indices){val target=candidates[k];val i=out.indexOf(target);out[i]=target.copy(supply=Supplies.kind(k))}
+        for(col in columns){val target=(exposed.filter{it !in candidates}.ifEmpty{pool.filter{it !in candidates}}).minWithOrNull(compareBy<Cell>{abs(it.col-col)}.thenByDescending{it.row})?:break;candidates+=target}
+        for(k in candidates.indices){val target=candidates[k];val i=out.indexOf(target);out[i]=target.copy(supply=0)}
         return out
     }
 }
