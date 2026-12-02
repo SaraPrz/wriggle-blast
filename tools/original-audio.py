@@ -46,6 +46,12 @@ for i in range(27):
         sweep(dst,0,dur*.9,500 if i==21 else 280,115 if i!=20 else 510,.33);noise(dst,0,dur*.55,.18,850,i)
     else:
         note(dst,0,.24,60+i%7,.22);noise(dst,0,.13,.12,1800,i)
+    if i==23:
+        dst=[0.0]*int(1.95*R);sweep(dst,0,.24,420,210,.32);note(dst,.10,.26,64,.18);noise(dst,.35,.8,.24,480,23);sweep(dst,.45,.95,115,52,.21);noise(dst,1.45,.48,.44,1700,24)
+    elif i==24:
+        dst=[0.0]*int(.72*R);noise(dst,0,.32,.28,1500,24)
+        for j in range(5):sweep(dst,j*.09,.20,250+j*43,510+j*50,.16)
+        note(dst,.46,.24,48,.15)
     encode(dst,"original_"+str(i))
 beat=60/106;length=64*beat;dst=[0.0]*int(length*R)
 chords=[(48,55,60,64),(45,52,57,60),(41,48,53,57),(43,50,55,59)]

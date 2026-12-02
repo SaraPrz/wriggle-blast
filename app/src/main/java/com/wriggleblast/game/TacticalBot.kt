@@ -28,6 +28,7 @@ internal object Ballistics {
         for(i in 1..361){
             time+=dt
             w0=FlightPhysics.waterAfter(w0,time,dt,state.practice,state.pacing);w1=FlightPhysics.waterAfter(w1,time,dt,state.practice,state.pacing)
+            surge0=(w0+surge0).coerceIn(112f,455f)-w0;surge1=(w1+surge1).coerceIn(112f,455f)-w1
             val d0=FlightPhysics.surgeStep(surge0,dt);val d1=FlightPhysics.surgeStep(surge1,dt);w0=(w0+d0).coerceIn(112f,455f);w1=(w1+d1).coerceIn(112f,455f);surge0-=d0;surge1-=d1
             val descent=Ceiling.distance(time,state.practice,state.pacing);val nextAnchor=Ceiling.anchor(descent)
             if(nextAnchor<anchor){val list=expanded?:state.cells.toMutableList().also{expanded=it;forecastCells=it};while(anchor>nextAnchor){anchor-=2;Ceiling.pair(list,anchor,descent,state.round)}}
@@ -239,8 +240,9 @@ internal class TacticalBot(private val rng:Random) {
         if(charge>=.25f+q.power*.55f&&canFire(state,1)){
             val angle=(q.aim+(rng.nextFloat()*2f-1f)*6.5f).coerceIn(12f,168f);val power=(q.power+(rng.nextFloat()*2f-1f)*.055f).coerceIn(0f,1f)
             val bomb=easyBomb&&b.bombs>0
+            val zap=!bomb&&canUseItem(state,1,5)&&q.hit.kind==HitKind.CELL&&q.hit.side==1&&q.hit.cell?.color!=GRAY
             plan=null;charge=0f;easyNext=state.time+1.25f+rng.nextFloat()*1.1f
-            fire++;return Input(0,angle,false,fire,power,special,weapon,angle,bomb)
+            fire++;return Input(0,angle,false,fire,power,special,weapon,angle,bomb,lightningSelected=zap)
         }
         return Input(0,aim,abs(delta)<4f&&aimWait<=0f,fire,q.power,special,weapon,armedBomb=easyBomb)
     }
@@ -290,7 +292,7 @@ internal class TacticalBot(private val rng:Random) {
             }else false
             fire++
             plan=null;charge=0f;pause=level.pause+rng.nextFloat()*.28f
-            return Input(move,shotAim,false,fire,power,special,weapon,shotAim,bomb)
+            return Input(move,shotAim,false,fire,power,special,weapon,shotAim,bomb,lightningSelected=!bomb&&canUseItem(state,1,5)&&p.hit.kind==HitKind.CELL&&p.hit.side==1&&p.hit.cell?.color!=GRAY)
         }
         return Input(move,aim,abs(delta)<4f&&aimWait<=0f,fire,ManualAim.charge(charge),special,weapon)
     }

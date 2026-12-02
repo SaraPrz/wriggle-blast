@@ -16,3 +16,6 @@ Effects are shortened, filtered, normalized and transcoded; selected Tide/bomb c
 
 ## v0.19 Little Captains
 Original procedural music composition and 27 synthesized event effects generated from tools/original-audio.py; no external samples or third-party composition. Previous licensed choices remain. Physical audition required.
+
+## v0.20
+Faster Does It retained unchanged and default for new installations. Original sinking cue revised into reaction, loss of buoyancy, splash, bubbles and final note; original generator, no new third-party samples. Audio not auditioned in this environment.

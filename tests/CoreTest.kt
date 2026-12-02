@@ -743,7 +743,7 @@ fun main() {
         val p=TouchRoles();check(p.claim(1,0,"shoot")&&p.claim(2,1,"move",1))
         p.clearSide(0);check(p.get(1)==null&&p.direction(1)==1&&p.get(2)!=null)
     }
-    test("all twelve authored layouts are deterministic supported and equivalent"){
+    test("all twenty-four authored layouts are deterministic supported and equivalent"){
         val kinds=mutableSetOf<Int>();val unique=mutableSetOf<List<Pair<Int,Int>>>()
         for(i in BoardLayouts.patterns.indices){
             val a=BoardLayouts.cells(i,0);val b=BoardLayouts.cells(i,1)
@@ -761,7 +761,7 @@ fun main() {
             check(reachable)
             println("  BOARD "+BoardLayouts.names[i]+" cells="+a.size+" supplies="+a.filter{Item.valid(it.supply)}.joinToString{Item.values()[it.supply].title})
         }
-        check(unique.size==12&&kinds.size==ITEM_TYPES)
+        check(unique.size==24&&kinds.size==ITEM_TYPES)
     }
     test("Heal and Pump independent with no-benefit guards and caps"){
         val e=Engine(71,practice=true);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
@@ -774,20 +774,20 @@ fun main() {
         b.hp=100;b.heals=1;b.reload=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
         check(!canUseItem(s,0,2)&&!canUseItem(s,0,3))
         e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=3),Input()));check(b.pumps==1)
-        val q=Boat(200f);for(k in 0 until ITEM_TYPES)check(q.collect(k));check(q.charges==5&&!q.collect(4)&&!q.collect(99))
-        for(k in 0 until ITEM_TYPES)check(q.spend(k));check(q.charges==0&&!q.spend(3))
+        val q=Boat(200f);for(k in 0 until ITEM_CAP)check(q.collect(k));check(q.charges==5&&!q.collect(4)&&!q.collect(99))
+        for(k in 0 until ITEM_CAP)check(q.spend(k));check(q.charges==0&&!q.spend(3))
     }
-    test("Shield absorbs one physical hit, cannot stack and expires after six seconds"){
+    test("Shield absorbs one physical hit, cannot stack and expires after eleven seconds"){
         val e=Engine(72);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
         b.shields=2;e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=4),Input()))
-        check(b.shields==1&&b.shieldTime==6f)
+        check(b.shields==1&&b.shieldTime==SHIELD_SECONDS)
         b.reload=0f;check(!canUseItem(s,0,4))
         s.shots+=Shot(1,b.x,b.water-17f,0f,0f,0,age=.5f)
         e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=4),Input()))
         check(b.hp==100&&b.shieldTime==0f&&b.shields==1&&s.bursts.any{it.kind==14})
         b.reload=0f;b.invuln=0f;e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=4),Input()))
         check(b.shields==0&&b.shieldTime>0f)
-        repeat(365){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.shieldTime==0f)
+        repeat(665){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.shieldTime==0f)
         s.cells.clear();s.cells+=Cell(0,0,0,1);s.cells+=Cell(1,0,0,1);b.shieldTime=5f;b.water=130f;b.invuln=0f
         e.step(FlightPhysics.DT,listOf(Input(),Input()));check(b.hp<100&&b.shieldTime>0f)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
@@ -821,6 +821,30 @@ fun main() {
         val tide=e.waterHistory.first();val pump=e.waterHistory.last()
         check(tide.cause==WaterCause.TIDE&&tide.side==1&&tide.responsible==0&&abs(tide.acceptedRise-35f)<.01f)
         check(pump.cause==WaterCause.PUMP&&pump.side==1&&pump.responsible==1&&abs(pump.acceptedRise+22f)<.01f)
+    }
+    test("captain identity and lightning survive snapshot independent of side"){
+        val e=Engine(91,characters=listOf(5,2));val st=e.state
+        e.selectCaptain(0,99);check(st.boats[0].characterId==5&&st.boats[1].characterId==2)
+        st.boats[0].lightning=1
+        val ammo=st.boats[0].ammo;e.step(.016f,listOf(Input(fire=1,lightningSelected=true),Input()))
+        check(st.shots.single().lightning&&st.boats[0].lightning==0&&st.boats[0].ammo==ammo)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
+    }
+    test("lightning chain is bounded and confined to matching colors and arena"){
+        val e=Engine(92);val st=e.state;st.cells.clear()
+        for(i in 0..10){st.cells+=Cell(0,0,i,2);st.cells+=Cell(1,0,i,2)}
+        val hit=st.cells.first();check(e.lightningChain(hit).size==LIGHTNING_LIMIT)
+        e.impact(Shot(0,hit.x,hit.y,0f,0f,1,lightning=true),hit)
+        check(st.cells.count{it.side==0}==3&&st.cells.count{it.side==1}==11)
+    }
+    test("water indicator persists and authoritative displacement balances"){
+        val e=Engine(94,practice=true);val st=e.state;val b=st.boats[1];b.water=390f
+        val initial=b.water;st.boats[0].tides=1
+        e.step(.016f,listOf(Input(special=1,weapon=1),Input()))
+        check(b.waterCause==2&&abs(b.waterNoticeRise-35f)<.01f&&abs(b.water-initial)<.01f)
+        repeat(180){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(abs(initial-b.water-b.appliedSurgeRise)<.02f&&abs(b.waterSurge)<.1f&&b.waterCause==2)
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)

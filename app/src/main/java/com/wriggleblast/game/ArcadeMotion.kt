@@ -44,7 +44,7 @@ internal object Ceiling {
     // New rows enter behind the ceiling rail, not inside the visible board.
     fun pair(cells:MutableList<Cell>,anchor:Int,offset:Float,round:Int){
         for(s in 0..1)for(row in anchor..anchor+1)for(col in 0 until COLS){
-            val color=Math.floorMod(col/3+Math.floorDiv(row,2)+round,COLORS)
+            val pair=-anchor/2;val phase=Math.floorMod(pair+round,5);val band=when(phase){0->(col+row-anchor)/2;1->abs(col-5)/2;2->(col+(row-anchor)*2)/3;3->(if(col<5)col else 10-col)/2;else->(col+pair%3)/3};val color=Math.floorMod(band+pair+round,COLORS)
             cells.add(Cell(s,row,col,color,offset,Supplies.incoming(row,col,anchor,round)))
         }
     }
@@ -205,7 +205,7 @@ internal object HazardMotion {
 /** Authored color islands, top-supported hanging formations and intentional gaps.
  * Both sides use exactly the same local geometry. */
 internal object BoardLayouts {
-    val names=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace")
+    val names=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace","Diamond rain","Twin arches","Crown","Zigzag","Ladder","Kite tails","Comet","Honeycomb","Harbor bridge","Chevron","Towers","Cascade")
     val patterns=arrayOf(
         arrayOf("00111222333","0011.222333","00...22..33","0.........3"),
         arrayOf("000.111.222","000.111.222",".00..1..22.",".....1....."),
@@ -218,7 +218,19 @@ internal object BoardLayouts {
         arrayOf("00011.22333","00011.22333",".001...233.","..0.....3.."),
         arrayOf("00011122233","00111222333","..11122..33","...11....3."),
         arrayOf("00112233444","00112233444",".0.1.2.3.4.",".0...2...4."),
-        arrayOf("00011122233",".00.1.22.33","..0.1..2.3.","....1......")
+        arrayOf("00011122233",".00.1.22.33","..0.1..2.3.","....1......"),
+        arrayOf("00112233444",".011.233.44","..1...3...4",".11..33..44","..1...3...4"),
+        arrayOf("00011122233","00...1.2233","0...11..233","00..1...33."),
+        arrayOf("0.111.222.3","00111222333",".001.2233..","..0...2...."),
+        arrayOf("01222333144",".011.33344.","..1122..4..","...122.....","....2......"),
+        arrayOf("000..111222","00...11.222","000..11.22.","..0..11.2..","..0..1..2.."),
+        arrayOf("..0011122..",".000.12222.","..0...2....","..00..22...","...0...2..."),
+        arrayOf("00011122233","..011222333","...1122333.","....1233...",".....23...."),
+        arrayOf("00112233444","001.223.444",".11223344..",".1.2.3.4..."),
+        arrayOf("00011122233","00.11122.33","00..1.2..33","000.1.2.333","0.........3"),
+        arrayOf("00112233444",".0011223344","..001122334","...00112233"),
+        arrayOf("000.111.222","000.111.222","00..111..22","00...1...22","0....1....2"),
+        arrayOf("00011122233","00011222.33",".001122...3","..0112.....","...01......")
     )
     fun cells(index:Int,side:Int,anchor:Int=0,offset:Float=0f,round:Int=1):List<Cell>{
         val rows=patterns[index];val out=mutableListOf<Cell>()

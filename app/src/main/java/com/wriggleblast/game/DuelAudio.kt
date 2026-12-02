@@ -25,8 +25,8 @@ internal class DuelAudio(private val context:Context) {
     private val ids=IntArray(27)
     private val alternate=IntArray(27)
     private val original=IntArray(27)
-    private var preset=prefs.getInt("sfxPresetV19",2).coerceIn(0,2)
-    private var track=prefs.getInt("musicTrackV19",3).coerceIn(0,3)
+    private var preset=prefs.getInt("sfxPresetV19",1).coerceIn(0,2)
+    private var track=prefs.getInt("musicTrackV19",1).coerceIn(0,3)
     private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed","Little Captains — original")
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var music:MediaPlayer?=null
@@ -77,16 +77,17 @@ internal class DuelAudio(private val context:Context) {
     }
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
         if(released||paused||sfx==0||kind !in ids.indices)return
-        val id=if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
+        val id=if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
         if(!ready.contains(id))return
         val now=android.os.SystemClock.elapsedRealtime()
-        val gap=when(kind){SPLASH,DROP,HIT,THUD,BOING,SURPRISE->180L;GEM,RECOLOR->100L;else->65L}
+        val sinking=kind==SINK_START||kind==SINK_END
+        val gap=when(kind){SINK_START,SINK_END->0L;SPLASH,DROP,HIT,THUD,BOING,SURPRISE->180L;GEM,RECOLOR->100L;else->65L}
         if(lastPlayed[kind]!=0L&&now-lastPlayed[kind]<gap)return
         lastPlayed[kind]=now
         val gain=when(kind){BLAST,THUD,HURT->.68f;HIT,RECOLOR,GEM->.76f;SPLASH,DROP->.70f;else->.88f}
         val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f*gain).coerceIn(0f,.85f)
         val varied=if(kind==SHOT||kind==BOMB_LAUNCH||kind==GEM||kind==THUD)rate*(.97f+(playCounts[kind]++%4)*.02f)else rate
-        pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(kind==WIN||kind==LOSE)3 else 1,0,varied.coerceIn(.86f,1.14f))
+        pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE)3 else 1,0,varied.coerceIn(.86f,1.14f))
     }
     private fun previewSequence(vararg cues:Pair<Long,Int>){
         previewHandler.removeCallbacksAndMessages(null)
