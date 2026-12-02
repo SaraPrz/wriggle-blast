@@ -35,7 +35,11 @@ sources.extend([(SEA+"boing.flac",.55,4600),(SEA+"bloop.mp3",.38,4800),(ken("imp
 sources[0]=(ken("impact-sounds/impactWood_heavy_003.ogg"),.32,5200)
 sources[3]=(ken("music-jingles/jingles_PIZZI07.ogg"),.6,6500)
 sources[11]=(ken("impact-sounds/impactGlass_medium_004.ogg"),.48,5600)
-sources[19]=(ken("impact-sounds/impactWood_heavy_002.ogg"),.52,4300)
+sources[19]=(ken("impact-sounds/impactWood_heavy_002.ogg"),.52,3300)
+# Selectively softer material/jingle samples rather than another whole synthesized set.
+sources[4]=(ken("impact-sounds/impactSoft_heavy_003.ogg"),.48,2800)
+sources[13]=(SEA+"bloop.mp3",.38,3500)
+sources[17]=(ken("impact-sounds/impactWood_light_003.ogg"),.26,3000)
 MUSIC="https://raw.githubusercontent.com/Prixeree/docuforge-assets/af1ecb7a85c0b5d4dfd1af3ebe80bd75cca800b1/music/"
 music=[SEA+"pirate_ship_in_game.ogg",MUSIC+"kevin-macleod-faster-does-it.mp3",MUSIC+"kevin-macleod-carefree.mp3"]
 alternates={
@@ -43,12 +47,12 @@ alternates={
 1:(ken("impact-sounds/impactWood_light_003.ogg"),.25,4200),
 2:(SEA+"cannon_miss_1.ogg",.72,4000),
 3:(ken("rpg-audio/handleCoins.ogg"),.46,6200),
-4:(SEA+"cannon_hit_ship_short.ogg",.95,3300),
+4:(ken("impact-sounds/impactSoft_heavy_003.ogg"),.48,2800),
 7:(ken("impact-sounds/impactWood_light_004.ogg"),.18,3500),
-11:(ken("impact-sounds/impactGlass_medium_003.ogg"),.44,5500),
+11:(ken("music-jingles/jingles_PIZZI07.ogg"),.44,4300),
 13:(SEA+"bloop.mp3",.40,4500),
 17:(ken("impact-sounds/impactGeneric_light_003.ogg"),.26,4200),
-18:(SEA+"cannon_fire_1.ogg",.52,2800),
+18:(ken("impact-sounds/impactWood_heavy_003.ogg"),.42,3000),
 19:(ken("impact-sounds/impactPlank_medium_003.ogg"),.50,4000),
 }
 def run(args): subprocess.run(args,check=True)

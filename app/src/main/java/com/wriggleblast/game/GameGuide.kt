@@ -72,14 +72,14 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 art.supply(c,117f,157f,0);text(c,"Marked gems contain supplies. Clear them to release.",153f,163f,21f,gold)
                 text(c,"Catch falling supplies; hold up to 5 items.",100f,199f,21f)
                 val names=Item.values().map{it.title}
-                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level.","Restore 30 HP only.","Lower your water by 22 units.","Block one hit within eleven seconds.","Arm, then strike up to eight nearby same-color gems.")
+                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level. No automatic rise.","Restore 30 HP only.","Lower your water by 22 units.","Block one hit within eleven seconds.","Arm, then strike up to eight nearby same-color gems.")
                 for(i in 0 until ITEM_TYPES){
                     val y=220f+i*39f
                     art.button(c,96f,y-19f,114f,39f,"",0xff47677b.toInt())
                     art.ability(c,153f,y+4f,i,true)
                     text(c,names[i],234f,y,22f,gold);text(c,descriptions[i],362f,y,20f)
                 }
-                text(c,"Tap a supply slot directly. Crates float for 4.5 seconds.",100f,453f,16f)
+                text(c,"Tap a supply slot directly. Crates float for 7 seconds.",100f,453f,16f)
             }
             else->{
                 art.badgePortrait(c,0,180f,242f,61f);art.badgePortrait(c,1,334f,242f,61f)
@@ -110,22 +110,30 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
     override fun performClick():Boolean{super.performClick();return true}
 }
 
-internal fun showBoardGallery(context:Context){
+internal fun showBoardGallery(context:Context,practice:(Int)->Unit){
     val dialog=Dialog(context,android.R.style.Theme_Material_NoActionBar_Fullscreen)
     dialog.setContentView(object:View(context){
         val art=HarborArt(context)
         val boards=BoardLayouts.patterns.indices.map{BoardLayouts.cells(it,0)}
+        var selected=0
         var page=0
+        private fun board(c:Canvas,id:Int,x:Float,y:Float,sc:Float){c.save();c.translate(x,y);c.scale(sc,sc);for(cell in boards[id])art.liveGem(c,cell.copy(descent=-45f),0f,-1);c.restore()}
         override fun onDraw(c:Canvas){
-            val sc=min(width/WIDTH,height/HEIGHT);c.drawColor(0xff213b4c.toInt());c.save();c.translate((width-WIDTH*sc)/2,(height-HEIGHT*sc)/2);c.scale(sc,sc)
-            art.label(c,"BOARD GALLERY · "+(page+1)+" / "+((boards.size+11)/12),500f,38f,25f,Color.WHITE,true,true)
-            for(i in page*12 until min(boards.size,(page+1)*12)){val j=i%12;val x=20f+(j%3)*326f;val y=55f+(j/3)*120f
-                art.panel(c,x,y,310f,111f,10f);art.label(c,BoardLayouts.names[i],x+155f,y+21f,15f,Color.WHITE)
-                c.save();c.translate(x+28f,y+29f);c.scale(.54f,.54f);for(cell in boards[i])art.liveGem(c,cell.copy(descent=-55f),0f,-1);c.restore()
+            val sc=min(width/WIDTH,height/HEIGHT);c.drawColor(0xff142e42.toInt());c.save();c.translate((width-WIDTH*sc)/2,(height-HEIGHT*sc)/2);c.scale(sc,sc)
+            art.background(c);art.rect(c,0f,0f,1000f,560f,0xd0183044.toInt());art.label(c,"THE BOARD ATLAS",500f,38f,30f,0xffffdea1.toInt(),true,true)
+            for(i in page*6 until min(boards.size,(page+1)*6)){val j=i%6;val x=24f+(j%2)*230f;val y=62f+(j/2)*139f
+                art.button(c,x,y,216f,130f,"",if(selected==i)0xffb17b42.toInt()else 0xff355e76.toInt(),selected==i)
+                board(c,i,x+15f,y+7f,.44f);art.label(c,BoardLayouts.names[i],x+108f,y+117f,16f,Color.WHITE,true,true)
             }
-            art.label(c,"Tap left/right to change page · bottom to close",500f,553f,17f,Color.WHITE);c.restore()
+            art.panel(c,503f,62f,472f,415f,18f);art.label(c,BoardLayouts.names[selected],739f,99f,26f,0xffffe6af.toInt(),true,true)
+            board(c,selected,515f,126f,1.0f)
+            art.label(c,"SIX SUPPLY TYPES · "+boards[selected].size+" GEMS",739f,342f,15f,Color.WHITE,true,true)
+            for(k in 0 until ITEM_TYPES){art.ability(c,567f+k*68f,375f,k,true);art.label(c,Item.values()[k].title,567f+k*68f,399f,11f,Color.WHITE)}
+            art.menuPill(c,531f,414f,416f,48f,"PLAY THIS BOARD",0xff5e9d72.toInt(),22f)
+            art.menuPill(c,24f,498f,135f,43f,"← PREV",0xff41677f.toInt(),15f);art.label(c,(page+1).toString()+" / "+((boards.size+5)/6),235f,526f,18f,Color.WHITE);art.menuPill(c,311f,498f,135f,43f,"NEXT →",0xff41677f.toInt(),15f);art.menuPill(c,778f,498f,197f,43f,"CLOSE",0xff41677f.toInt(),16f);c.restore()
         }
-        override fun onTouchEvent(e:MotionEvent):Boolean{if(e.actionMasked==MotionEvent.ACTION_UP){val sc=min(width/WIDTH,height/HEIGHT);val x=(e.x-(width-WIDTH*sc)/2)/sc;val y=(e.y-(height-HEIGHT*sc)/2)/sc;if(y>530f)dialog.dismiss()else{page=if(x<500f)(page-1).coerceAtLeast(0)else (page+1).coerceAtMost((boards.size-1)/12);invalidate()}};return true}
+        override fun onTouchEvent(e:MotionEvent):Boolean{if(e.actionMasked==MotionEvent.ACTION_UP){val sc=min(width/WIDTH,height/HEIGHT);val x=(e.x-(width-WIDTH*sc)/2)/sc;val y=(e.y-(height-HEIGHT*sc)/2)/sc
+            when{y in 498f..541f&&x in 778f..975f->dialog.dismiss();y in 498f..541f&&x in 24f..159f->{page=(page-1).coerceAtLeast(0);selected=page*6};y in 498f..541f&&x in 311f..446f->{page=(page+1).coerceAtMost((boards.size-1)/6);selected=page*6};x in 531f..947f&&y in 414f..462f->{dialog.dismiss();practice(selected)};else->{for(j in 0..5){val xx=24f+(j%2)*230f;val yy=62f+(j/2)*139f;val id=page*6+j;if(id<boards.size&&x in xx..xx+216f&&y in yy..yy+130f)selected=id}}};invalidate()};return true}
     })
     dialog.show();dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT)
 }

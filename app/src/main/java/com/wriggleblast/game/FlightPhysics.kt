@@ -12,7 +12,7 @@ internal object FlightPhysics {
     const val PIVOT=24f
     const val DT=1f/60f
     fun launchSpeed(power:Float):Float {val q=if(power.isFinite())power.coerceIn(0f,1f)else .5f;return 160f+440f*q}
-    fun waterAfter(water:Float,time:Float,dt:Float,practice:Boolean,pacing:MatchPacing=MatchPacing.DUEL)=if(practice)water else (water-dt*(.32f+time/90f)*pacing.water).coerceAtLeast(112f)
+    fun waterAfter(water:Float,time:Float,dt:Float,practice:Boolean,pacing:MatchPacing=MatchPacing.DUEL)=water // Standard and Practice modes: only explicit events move water.
     fun surgeStep(remaining:Float,dt:Float):Float = if(abs(remaining)<.05f)remaining else remaining*(1f-exp(-dt*5f))
     fun gateOpen(time:Float)=MovingGate.open(time)
     fun advance(p:Shot,dt:Float,time:Float){

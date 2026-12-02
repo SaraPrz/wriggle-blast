@@ -213,7 +213,7 @@ internal class HarborArt(private val context:android.content.Context) {
         if(Item.valid(cell.supply)){
             // A corner token leaves the central color symbol visible.
             val xx=11f;val yy=-11f
-            dot(c,xx,yy,12.1f,0xff142333.toInt())
+            dot(c,xx,yy,13.3f,0xff142333.toInt());dot(c,xx,yy,12.3f,0xffffe2a1.toInt())
             dot(c,xx,yy,10.1f,itemColor(cell.supply))
             dot(c,xx,yy,8.1f,0xff253849.toInt())
             c.save();c.translate(xx,yy);c.scale(.67f,.67f);ability(c,0f,0f,cell.supply,true);c.restore()
@@ -238,6 +238,7 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun effect(c:Canvas,b:Burst){
         when(b.kind){
+            21->{val f=(b.ttl/.38f).coerceIn(0f,1f);solid(alpha(0xffa5f2ff.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=2f;c.drawCircle(b.x,b.y,42f+(1-f)*18f,p);p.style=Paint.Style.FILL;label(c,"SHIELD ENDED",b.x,b.y-49f,12f,alpha(Color.WHITE,f),true,true)}
             20->{val f=(b.ttl/.38f).coerceIn(0f,1f);glowSpot(c,b.x,b.y,25f,alpha(0xffa5f2ff.toInt(),f));for(j in 0..4){val angle=j*PI*2/5;val dx=cos(angle).toFloat();val dy=sin(angle).toFloat();val rr=10f+(1-f)*30f;line(c,b.x,b.y,b.x+dx*rr,b.y+dy*rr,alpha(0xffa5f2ff.toInt(),f),2.5f);dot(c,b.x+dx*rr,b.y+dy*rr,2f,alpha(Color.WHITE,f))}}
             0->explosion(c,b)
             7->{val t=(1f-b.ttl/.28f).coerceIn(0f,1f);val f=1f-t
@@ -435,10 +436,24 @@ internal class HarborArt(private val context:android.content.Context) {
         bitmapRect.set(x-r,y-r,x+r,y+r);solid(Color.WHITE);c.drawBitmap(heads[side][0],null,bitmapRect,p)
         c.restore()
     }
+    fun homeBackdrop(c:Canvas,t:Float){
+        val sky=Paint(Paint.ANTI_ALIAS_FLAG).apply{shader=LinearGradient(0f,0f,1000f,520f,intArrayOf(0x10ffe4a0,0x2032a4b8,0xcc102d48.toInt()),null,Shader.TileMode.CLAMP)}
+        c.drawRect(0f,0f,1000f,560f,sky)
+        dot(c,278f,244f,110f,0x33ffeab0)
+        for(i in 0..3){val xx=(100f+i*239f+sin(t*.19f+i)*18f);oval(c,xx,205f+i%2*37f,86f,18f,0x29fff3ce)}
+        rect(c,530f,62f,450f,425f,0x7720384a,28f)
+        for(i in 0..5){val x=24f+i*187f;dot(c,x,485f,3f,0x99ffe5ad.toInt())}
+    }
+    fun menuPill(c:Canvas,x:Float,y:Float,w:Float,h:Float,text:String,color:Int,size:Float){
+        rect(c,x,y+5f,w,h,0xff152e3b.toInt(),h*.37f);rect(c,x,y,w,h,0xfff3d9a1.toInt(),h*.37f)
+        rect(c,x+3f,y+3f,w-6f,h-6f,color,h*.34f)
+        rect(c,x+12f,y+6f,w-24f,3f,0x50ffffff,2f)
+        label(c,text,x+w/2,y+h/2+size*.34f,size,0xfffff3d9.toInt(),true,true)
+    }
     fun title(c:Canvas,x:Float,y:Float,scale:Float=1f){
         c.save();c.translate(x,y);c.scale(scale,scale)
         path(c,poly(-140f,6f,-165f,-19f,-118f,-13f,-130f,-42f,-85f,-22f,0f,-33f,85f,-22f,130f,-42f,118f,-13f,165f,-19f,140f,6f,158f,33f,103f,28f,0f,45f,-103f,28f,-158f,33f),0xffe6a544.toInt(),0xff55403a.toInt(),3f)
-        wood(c,-134f,-21f,268f,69f);label(c,"WRIGGLE",0f,4f,39f,0xff91edff.toInt(),true,true);label(c,"BLAST",0f,43f,51f,0xffffd260.toInt(),true,true);c.restore()
+        rect(c,-147f,-28f,294f,91f,0xff1a3b54.toInt(),26f);rect(c,-141f,-22f,282f,79f,0xff397c92.toInt(),22f);label(c,"WRIGGLE",0f,8f,40f,0xffe5fcff.toInt(),true,true);label(c,"BLAST!",0f,52f,58f,0xffffd260.toInt(),true,true);for(sign in -1..1 step 2){dot(c,sign*146f,14f,12f,0xfff9cd76.toInt());dot(c,sign*146f,14f,6f,0xffdf8b53.toInt())};c.restore()
     }
     fun ability(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean){
         val color=if(!active)0xffaeb9b6.toInt()else glow(itemColor(kind),.35f)

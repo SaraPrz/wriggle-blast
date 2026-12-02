@@ -25,8 +25,16 @@ internal class DuelAudio(private val context:Context) {
     private val ids=IntArray(27)
     private val alternate=IntArray(27)
     private val original=IntArray(27)
+    private val assetPack=IntArray(27)
     private var preset=prefs.getInt("sfxPresetV19",1).coerceIn(0,2)
-    private var track=prefs.getInt("musicTrackV19",1).coerceIn(0,5)
+    private val musicIds=arrayOf("pirate","faster_does_it","carefree","little_captains","no_good_layabout","hot_swing")
+    private val musicResources=arrayOf("harbor_theme_0","harbor_theme_1","harbor_theme_2","harbor_theme_3","harbor_theme_4","harbor_theme_5")
+    private var track=musicIds.indexOf(prefs.getString("musicTrackId",null)).takeIf{it>=0}?:prefs.getInt("musicTrackV19",0).coerceIn(0,5)
+    private var playingTrack=-1
+    private var musicStatus="Preparing music"
+    private var statusView:TextView?=null
+    private var cachedTrack:java.io.File?=null
+    private var musicGeneration=0
     private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed","Little Captains — original","No Good Layabout — jazz","Hot Swing — swing")
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var music:MediaPlayer?=null
@@ -46,23 +54,37 @@ internal class DuelAudio(private val context:Context) {
             val alt=context.resources.getIdentifier("alt_"+kind,"raw",context.packageName)
             if(alt!=0)alternate[kind]=pool.load(context,alt,1)
             val fresh=context.resources.getIdentifier("original_"+kind,"raw",context.packageName);if(fresh!=0)original[kind]=pool.load(context,fresh,1)
+            val custom=context.resources.getIdentifier("pack_fx_"+kind,"raw",context.packageName);if(custom!=0)assetPack[kind]=pool.load(context,custom,1)
         }
         loadMusic()
     }
-    private fun loadMusic(){
-        musicReady=false;music?.release();music=null
+    private fun status(message:String){musicStatus=message;statusView?.text=message;android.util.Log.i("WriggleAudio",message)}
+    private fun loadMusic(index:Int=track, fallback:Boolean=false){
+        val generation=++musicGeneration
+        musicReady=false;music?.release();music=null;cachedTrack?.delete();cachedTrack=null;playingTrack=-1
+        status("Loading "+musicNames[index])
+        fun failed(reason:String){
+            if(released||generation!=musicGeneration)return
+            android.util.Log.e("WriggleAudio",musicIds[index]+": "+reason)
+            if(!fallback&&index!=1){loadMusic(1,true);return}
+            if(!fallback&&index==1){loadMusic(0,true);return}
+            musicReady=false;music?.release();music=null;playingTrack=-1;status("Music unavailable: "+reason)
+        }
         try {
-            val res=context.resources.getIdentifier("harbor_theme_"+track,"raw",context.packageName)
-            if(res!=0){
-                val mp=MediaPlayer();music=mp
-                mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                context.resources.openRawResourceFd(res).use{fd->mp.setDataSource(fd.fileDescriptor,fd.startOffset,fd.length)}
-                mp.isLooping=true
-                mp.setOnPreparedListener{if(!released&&music===mp){musicReady=true;syncMusic()}}
-                mp.setOnErrorListener{player,_,_->if(music===player)musicReady=false;true}
-                mp.prepareAsync()
+            val res=context.resources.getIdentifier(musicResources[index],"raw",context.packageName)
+            if(res==0){failed("Missing "+musicResources[index]);return}
+            val mp=MediaPlayer();music=mp
+            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            try{val fd=context.resources.openRawResourceFd(res)?:throw java.io.IOException("Compressed resource");fd.use{mp.setDataSource(it.fileDescriptor,it.startOffset,it.length)}}catch(ex:Exception){
+                val file=java.io.File.createTempFile("music_",".ogg",context.cacheDir);cachedTrack=file
+                context.resources.openRawResource(res).use{input->file.outputStream().use{output->input.copyTo(output)}};mp.reset()
+                mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());mp.setDataSource(file.absolutePath)
             }
-        }catch(_:Exception){music?.release();music=null}
+            mp.isLooping=true
+            mp.setOnPreparedListener{if(!released&&music===mp&&generation==musicGeneration){if(mp.duration<=0){failed("Empty track");return@setOnPreparedListener};musicReady=true;playingTrack=index;status((if(fallback)"Fallback: "else "Ready: ")+musicNames[index]);syncMusic()}}
+            mp.setOnErrorListener{player,what,extra->if(music===player)failed("Android media error "+what+"/"+extra);true}
+            mp.prepareAsync()
+        }catch(ex:Exception){failed(ex.javaClass.simpleName)}
     }
     fun setMatch(value:Boolean){inMatch=value;syncMusic()}
     fun refresh(){sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0)pool.autoPause()else if(!paused)pool.autoResume();syncMusic()}
@@ -72,12 +94,12 @@ internal class DuelAudio(private val context:Context) {
         try{
             val volume=musicVolume/100f*(if(inMatch).48f else .65f)
             mp.setVolume(volume,volume)
-            if(!paused&&musicVolume>0&&!mp.isPlaying)mp.start()else if((paused||musicVolume==0)&&mp.isPlaying)mp.pause()
-        }catch(_:Exception){}
+            if(!paused&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingTrack!=track)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||musicVolume==0)&&mp.isPlaying){mp.pause();status("Music paused")}
+        }catch(ex:Exception){android.util.Log.e("WriggleAudio","Playback failed",ex);musicReady=false;status("Playback error: "+ex.javaClass.simpleName);if(playingTrack!=1)loadMusic(1,true)}
     }
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
         if(released||paused||sfx==0||kind !in ids.indices)return
-        val id=if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
+        val id=if(ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
         if(!ready.contains(id))return
         val now=android.os.SystemClock.elapsedRealtime()
         val sinking=kind==SINK_START||kind==SINK_END
@@ -86,7 +108,7 @@ internal class DuelAudio(private val context:Context) {
         lastPlayed[kind]=now
         val gain=when(kind){BLAST,THUD,HURT->.52f;HIT,RECOLOR,GEM->.66f;SPLASH,DROP->.70f;else->.88f}
         val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f*gain).coerceIn(0f,.85f)
-        val varied=if(kind==SHOT||kind==BOMB_LAUNCH||kind==GEM||kind==THUD)rate*(.97f+(playCounts[kind]++%4)*.02f)else rate
+        val varied=if(kind in listOf(SHOT,BOMB_LAUNCH,GEM,THUD,BLAST,PICKUP,SHIELD,DROP))rate*(.97f+(playCounts[kind]++%4)*.02f)else rate
         pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE)3 else 1,0,varied.coerceIn(.86f,1.14f))
     }
     private fun previewSequence(vararg cues:Pair<Long,Int>){
@@ -122,7 +144,9 @@ internal class DuelAudio(private val context:Context) {
             body.addView(spinner)
         }
         choices("Sound style",arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original"),preset){i->if(i!=preset){preset=i;prefs.edit().putInt("sfxPresetV19",i).apply();play(GEM,.65f)}}
-        choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putInt("musicTrackV19",i).apply();loadMusic()}}
+        statusView=TextView(ctx).apply{text=musicStatus;textSize=14f};body.addView(statusView)
+        choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putString("musicTrackId",musicIds[i]).putInt("musicTrackV19",i).apply();loadMusic()}}
+        body.addView(Button(ctx).apply{text="Retry selected music";setOnClickListener{loadMusic()}})
         body.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
         body.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
         body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
@@ -134,7 +158,7 @@ internal class DuelAudio(private val context:Context) {
         }
         val scroll=ScrollView(ctx).apply{addView(body)}
         previewDialog=AlertDialog.Builder(ctx).setTitle("Audio").setView(scroll).setPositiveButton("Done",null).create()
-        previewDialog?.setOnDismissListener{previewHandler.removeCallbacksAndMessages(null)}
+        previewDialog?.setOnDismissListener{previewHandler.removeCallbacksAndMessages(null);statusView=null}
         previewDialog?.show()
     }
     fun credits(ctx:Context){
@@ -142,5 +166,5 @@ internal class DuelAudio(private val context:Context) {
     }
     fun pause(){if(!released){previewHandler.removeCallbacksAndMessages(null);paused=true;pool.autoPause();syncMusic()}}
     fun resume(){if(!released){paused=false;refresh()}}
-    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);previewDialog?.dismiss();released=true;pool.release();music?.release();music=null}}
+    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);previewDialog?.dismiss();released=true;pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
 }

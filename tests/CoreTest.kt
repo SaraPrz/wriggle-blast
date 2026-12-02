@@ -38,7 +38,7 @@ fun main() {
         b.x=crate.x;e.step(1f/60,listOf(Input(),Input()))
         check(crate !in s.debris&&b.charges==1)
         val missed=Debris(0,120f,b.water-1f,60f,1,true);s.debris+=missed
-        repeat(290){e.step(1f/60,listOf(Input(),Input()))}
+        repeat(440){e.step(1f/60,listOf(Input(),Input()))}
         check(missed in s.debris&&missed.waterAge>=CRATE_FLOAT&&missed.y>b.water)
         repeat(100){e.step(1f/60,listOf(Input(),Input()))};check(missed !in s.debris)
     }
@@ -406,7 +406,7 @@ fun main() {
         val e=Engine(304);val s=e.state
         val other=Engine(304).state
         check(s.cells==other.cells)
-        for(side in 0..1){val types=s.cells.filter{it.side==side&&it.supply>=0}.map{it.supply};check(types.size==3&&types.distinct().size==3&&types.all{Item.valid(it)})}
+        for(side in 0..1){val types=s.cells.filter{it.side==side&&it.supply>=0}.map{it.supply};check(types.size==6&&types.distinct().size==6&&types.all{Item.valid(it)})}
         s.cells.clear()
         val mark=Cell(0,0,5,1,supply=2);s.cells+=mark
         e.impact(Shot(0,mark.x,mark.y,0f,0f,3),mark);check(mark.supply==2&&s.debris.isEmpty())
@@ -752,7 +752,7 @@ fun main() {
             check(a.map{it.supply}==b.map{it.supply})
             val seen=a.filter{it.row==0}.toMutableSet();var changed=true
             while(changed){changed=false;for(c in a)if(c !in seen&&seen.any{val dx=it.x-c.x;val dy=it.y-c.y;dx*dx+dy*dy<1600f}){seen.add(c);changed=true}}
-            check(seen.size==a.size&&a.count{Item.valid(it.supply)}==3)
+            check(seen.size==a.size&&a.count{Item.valid(it.supply)}==6)
             kinds.addAll(a.map{it.supply}.filter{Item.valid(it)});unique.add(a.map{it.row to it.col})
             val e=Engine(i,practice=false);check(e.state.boats[0].ammo==e.state.boats[1].ammo&&e.state.boats[0].next==e.state.boats[1].next)
             check(e.state.cells.any{it.side==0&&it.color==e.state.boats[0].ammo})
@@ -838,6 +838,40 @@ fun main() {
         e.impact(Shot(0,hit.x,hit.y,0f,0f,1,lightning=true),hit)
         check(st.cells.count{it.side==0}==3&&st.cells.count{it.side==1}==11)
     }
+    test("standard water remains unchanged without events across all difficulties"){
+        for(p in MatchPacing.values()){
+            for(time in listOf(0f,30f,300f,3600f))check(FlightPhysics.waterAfter(440f,time,FlightPhysics.DT,false,p)==440f)
+            val e=Engine(91,pacing=p);val st=e.state
+            repeat(60*35){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+            check(st.boats.all{it.water==440f&&it.waterSurge==0f}&&st.waterNotices.isEmpty())
+            check(e.waterTotals.all{it[0]==0f})
+        }
+    }
+    test("water notices preserve simultaneous distinct actors and causes and survive wire"){
+        val e=Engine(91);val st=e.state;val b=st.boats[0];b.x=100f;b.pumps=1;st.boats[1].tides=1
+        st.debris+=Debris(0,400f,439f,200f,0);st.debris+=Debris(0,420f,439f,200f,0)
+        e.step(FlightPhysics.DT,listOf(Input(),Input(special=1,weapon=1)))
+        check(st.waterNotices.any{it.cause==2&&it.responsible==1})
+        check(st.waterNotices.any{it.cause==3&&it.count==2&&abs(it.rise-3.6f)<.01f})
+        check(abs(b.water+b.waterSurge-(440f-35f-3.6f))<.01f)
+        val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,st)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==st)
+        b.reload=0f;e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=3),Input(special=1)))
+        check(st.waterNotices.any{it.cause==5&&it.responsible==0}&&st.waterNotices.any{it.cause==2})
+    }
+    test("all six practice items can be equipped directly and selected gallery board is exact"){
+        val e=Engine(91,practice=true,practiceBoard=8);val st=e.state
+        check(st.cells.filter{it.side==0}==BoardLayouts.cells(8,0))
+        for(k in 0 until ITEM_TYPES){check(e.equipPractice(k));check(st.boats[0].charges==1&&st.boats[0].items(k)==1)}
+        check(!Engine(91).equipPractice(5))
+    }
+    test("supply refresh marks reachable block without gifting inventory"){
+        val e=Engine(91);val st=e.state
+        st.cells.replaceAll{it.copy(supply=-1)}
+        repeat(60*19){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(st.cells.count{it.side==0&&it.supply==5}==1&&st.cells.count{it.side==1&&it.supply==5}==1)
+        check(st.boats.all{it.charges==0}&&st.debris.none{it.crate})
+    }
     test("water indicator persists and authoritative displacement balances"){
         val e=Engine(94,practice=true);val st=e.state;val b=st.boats[1];b.water=390f
         val initial=b.water;st.boats[0].tides=1
@@ -921,8 +955,26 @@ fun main() {
         check(s.round==2&&s.countdown==0f&&s.boats[1].lives==2)
         kill();check(s.winner==0&&s.p1Wins==2)
     }
+    test("extended best-of-three active seeded pacing telemetry"){
+        val elapsed=mutableListOf<Float>();val roundTimes=mutableListOf<Float>();var complete=0;var totalShots=0;var totalSeconds=0f
+        for(seed in 970..972){
+            val e=Engine(seed,bestOf=3,pacing=MatchPacing.EASY);val st=e.state;var ticks=0;var fire=0;var next=1f;var aim=90f;var round=st.round
+            while(st.winner==-1&&ticks<60*1200){
+                if(st.round!=round){round=st.round;next=1f}
+                if(st.time>=next&&canFire(st,0)){val target=st.cells.filter{it.side==0&&it.color==st.boats[0].ammo&&it.y>45f}.minByOrNull{abs(it.x-st.boats[0].x)}
+                    aim=if(target==null)90f else (atan2(st.boats[0].water-target.y,target.x-st.boats[0].x)*180f/PI.toFloat()).coerceIn(12f,168f);fire++;next=st.time+2.6f}
+                val dir=if(st.time%8f<2f)1 else if(st.time%8f in 4f..6f)-1 else 0
+                e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f),e.cpu(FlightPhysics.DT,BotDifficulty.EASY)));ticks++
+            }
+            val sec=ticks/60f;totalSeconds+=sec;totalShots+=e.totalLaunches[1]
+            if(st.winner!=-1){complete++;elapsed+=sec};roundTimes+=e.roundDurations
+            println("PACEMATCH seed=$seed complete="+(st.winner!=-1)+" seconds=$sec rounds="+e.roundDurations.joinToString("/")+" deaths="+e.deaths.joinToString("/")+" shots="+e.totalLaunches.joinToString("/")+" water="+e.waterTotals[1].joinToString("/")+" marks="+e.marked[0].joinToString("/")+" releases="+e.releases[0].joinToString("/")+" collects="+e.pickups[0].joinToString("/")+" uses="+e.itemUses[0].joinToString("/")+" expired="+e.expirations[0].joinToString("/")+" firstRelease="+e.firstRelease[0].joinToString("/")+" longestGap="+e.longestReleaseGap[0].joinToString("/"))
+        }
+        println("PACERESULT completed=$complete/3 matchSeconds="+elapsed.sorted().joinToString("/")+" roundSeconds="+roundTimes.sorted().joinToString("/")+" cpuShotsPerMinute="+(totalShots*60/totalSeconds))
+        check(totalShots>0)
+    }
     test("CPU simulation completes full match without exception"){
-        val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*600){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
+        val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*1200){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
     }
     println("$passed tests passed")
 }

@@ -13,21 +13,20 @@ enum class MatchPacing(val start:Float,val initial:Float,val maximum:Float,val r
     }
 }
 
-/** Fixed deterministic supply placement: three distinct items initially, one
- * incoming pair reward every other pair. A mark survives repainting. */
+/** Symmetric deterministic rotations. Every starting board exposes all six types. */
 internal object Supplies {
-    fun initial(cells:MutableList<Cell>,side:Int,anchor:Int,round:Int){
-        for(kind in 0..2){
-            val row=anchor+kind
-            val wanted=2+kind*3
-            val c=cells.firstOrNull{it.side==side&&it.row==row&&it.col==wanted}?:continue
-            val i=cells.indexOf(c);cells[i]=c.copy(supply=Math.floorMod(kind+round-1,3))
-        }
-    }
+    private val rotation=intArrayOf(5,2,0,4,1,3)
+    fun kind(index:Int)=rotation[Math.floorMod(index,rotation.size)]
     fun incoming(row:Int,col:Int,anchor:Int,round:Int):Int{
         val pair=-anchor/2
-        if(pair%2!=1||row!=anchor+1||col!=1+Math.floorMod(pair*3+round,9))return -1
-        return Math.floorMod(pair/2+round-1,ITEM_TYPES)
+        if(row!=anchor+1||col!=1+Math.floorMod(pair*3+round,9))return -1
+        return kind(pair+round-1)
+    }
+    fun mark(cells:MutableList<Cell>,side:Int,kind:Int):Boolean{
+        // Prefer visible bottom edges: reachable directly without clearing a roof.
+        val exposed=cells.filter{it.side==side&&it.y in 65f..295f&&it.supply<0}.filter{c->cells.none{it.side==side&&it.y>c.y&&abs(it.x-c.x)<30f&&it.y-c.y<40f}}
+        val choice=exposed.sortedWith(compareByDescending<Cell>{it.y}.thenBy{abs(it.col-(2+kind))}.thenBy{it.col}).firstOrNull()?:return false
+        cells[cells.indexOf(choice)]=choice.copy(supply=kind);return true
     }
 }
 
@@ -207,17 +206,17 @@ internal object HazardMotion {
 internal object BoardLayouts {
     val names=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace","Diamond rain","Twin arches","Crown","Zigzag","Ladder","Kite tails","Comet","Honeycomb","Harbor bridge","Chevron","Towers","Cascade")
     val patterns=arrayOf(
-        arrayOf("00111222333","0011.222333","00...22..33","0.........3"),
+        arrayOf("00111222333","011...22233","11.....22..","1.......2..","........22."),
         arrayOf("000.111.222","000.111.222",".00..1..22.",".....1....."),
-        arrayOf("00111223344","00111223344",".011.22.34.","..1.....3.."),
+        arrayOf("00112233444",".011223344.","..1122334..","...12233...","....223...."),
         arrayOf("..0011122..",".000111222.","..0011122..","...01122..."),
         arrayOf("33344400011","333...00011","33.....00.1","3.........1"),
         arrayOf("00011122233",".00.1.22.33",".00.1.22.33","....1...33."),
-        arrayOf("00112233444","00112233444","0.1.2.3.44.","........4.."),
-        arrayOf("..000111222","..000111222","...0011122.","....01112.."),
+        arrayOf("000.111.222","000.111.222",".03.141.202","..33.44.00.","...3.4..0.."),
+        arrayOf("..0011122..",".000111222.","..0033322..","...34443...","....444...."),
         arrayOf("00011.22333","00011.22333",".001...233.","..0.....3.."),
         arrayOf("00011122233","00111222333","..11122..33","...11....3."),
-        arrayOf("00112233444","00112233444",".0.1.2.3.4.",".0...2...4."),
+        arrayOf("00112233444","0.112.334.4","00.122.344.","0...2...4..","....22....."),
         arrayOf("00011122233",".00.1.22.33","..0.1..2.3.","....1......"),
         arrayOf("00112233444",".011.233.44","..1...3...4",".11..33..44","..1...3...4"),
         arrayOf("00011122233","00...1.2233","0...11..233","00..1...33."),
@@ -240,8 +239,9 @@ internal object BoardLayouts {
         var changed=true
         while(changed){changed=false;for(c in out)if(c !in seen&&seen.any{(it.x-c.x).pow(2)+(it.y-c.y).pow(2)<1600f}){seen.add(c);changed=true}}
         out.retainAll(seen)
-        val candidates=out.filter{it.row>anchor}.sortedBy{it.col*10+it.row-anchor}
-        for(k in 0..2){val target=candidates[(candidates.size*(k+1)/4).coerceAtMost(candidates.lastIndex)];val i=out.indexOf(target);out[i]=target.copy(supply=Math.floorMod(k+round-1+index,ITEM_TYPES))}
+        val exposed=out.filter{c->out.none{it.y>c.y&&abs(it.x-c.x)<30f&&it.y-c.y<40f}}.sortedBy{it.col}
+        val candidates=(exposed+out.sortedByDescending{it.row}).distinct().take(6)
+        for(k in candidates.indices){val target=candidates[k];val i=out.indexOf(target);out[i]=target.copy(supply=Supplies.kind(k))}
         return out
     }
 }
