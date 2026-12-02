@@ -26,8 +26,8 @@ internal class DuelAudio(private val context:Context) {
     private val alternate=IntArray(27)
     private val original=IntArray(27)
     private var preset=prefs.getInt("sfxPresetV19",1).coerceIn(0,2)
-    private var track=prefs.getInt("musicTrackV19",1).coerceIn(0,3)
-    private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed","Little Captains — original")
+    private var track=prefs.getInt("musicTrackV19",1).coerceIn(0,5)
+    private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed","Little Captains — original","No Good Layabout — jazz","Hot Swing — swing")
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var music:MediaPlayer?=null
     private var released=false
@@ -84,7 +84,7 @@ internal class DuelAudio(private val context:Context) {
         val gap=when(kind){SINK_START,SINK_END->0L;SPLASH,DROP,HIT,THUD,BOING,SURPRISE->180L;GEM,RECOLOR->100L;else->65L}
         if(lastPlayed[kind]!=0L&&now-lastPlayed[kind]<gap)return
         lastPlayed[kind]=now
-        val gain=when(kind){BLAST,THUD,HURT->.68f;HIT,RECOLOR,GEM->.76f;SPLASH,DROP->.70f;else->.88f}
+        val gain=when(kind){BLAST,THUD,HURT->.52f;HIT,RECOLOR,GEM->.66f;SPLASH,DROP->.70f;else->.88f}
         val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f*gain).coerceIn(0f,.85f)
         val varied=if(kind==SHOT||kind==BOMB_LAUNCH||kind==GEM||kind==THUD)rate*(.97f+(playCounts[kind]++%4)*.02f)else rate
         pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE)3 else 1,0,varied.coerceIn(.86f,1.14f))
@@ -138,7 +138,7 @@ internal class DuelAudio(private val context:Context) {
         previewDialog?.show()
     }
     fun credits(ctx:Context){
-        AlertDialog.Builder(ctx).setTitle("Audio credits").setMessage("Battle at sea — Thimras (OpenGameArt.org), CC0.\nKenney Impact Sounds, RPG Audio, UI Audio and Music Jingles — CC0.\nPirate Ship Theme Loop — beardalaxy, CC0.\nFaster Does It and Carefree — Kevin MacLeod (incompetech.com), CC BY 4.0.\nBOING! — Aeva, CC0. Silly Sound Effects — EZduzziteh, CC0.\nhttps://creativecommons.org/licenses/by/4.0/\nLittle Captains music and effects: original procedural composition for Wriggle Blast.\nAudio trimmed, normalized and transcoded for the game. Full sources: repository docs/audio-credits.md.").setPositiveButton("Done",null).show()
+        AlertDialog.Builder(ctx).setTitle("Audio credits").setMessage("Battle at sea — Thimras (OpenGameArt.org), CC0.\nKenney Impact Sounds, RPG Audio, UI Audio and Music Jingles — CC0.\nPirate Ship Theme Loop — beardalaxy, CC0.\nFaster Does It and Carefree — Kevin MacLeod (incompetech.com), CC BY 4.0.\nNo Good Layabout and Hot Swing — Kevin MacLeod (incompetech.com), CC BY 3.0; normalized and transcoded. https://creativecommons.org/licenses/by/3.0/\nBOING! — Aeva, CC0. Silly Sound Effects — EZduzziteh, CC0.\nhttps://creativecommons.org/licenses/by/4.0/\nLittle Captains music and effects: original procedural composition for Wriggle Blast.\nAudio trimmed, normalized and transcoded for the game. Full sources: repository docs/audio-credits.md.").setPositiveButton("Done",null).show()
     }
     fun pause(){if(!released){previewHandler.removeCallbacksAndMessages(null);paused=true;pool.autoPause();syncMusic()}}
     fun resume(){if(!released){paused=false;refresh()}}

@@ -77,3 +77,22 @@ assert all((OUT/f"fx_{i}.ogg").stat().st_size>1000 for i in range(len(sources)))
 print("Verified "+str(len(sources)+len(alternates))+" effects and "+str(len(music))+" music tracks: "+str(sum(p.stat().st_size for p in OUT.glob("*.ogg")))+" bytes")
 
 run(["python3","tools/original-audio.py"])
+
+# Jazz additions: original recordings from the author, with a Wikimedia archive fallback.
+jazz=[
+ ("https://incompetech.com/music/royalty-free/mp3-royaltyfree/NoGoodLayabout.mp3","https://upload.wikimedia.org/wikipedia/commons/5/56/No_Good_Layabout_%28ISRC_USUAN1100131%29.mp3"),
+ ("https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hot%20Swing.mp3","https://upload.wikimedia.org/wikipedia/commons/f/f6/Hot_Swing_%28ISRC_USUAN1100202%29.mp3")
+]
+for i,(primary,backup) in enumerate(jazz,4):
+    with tempfile.TemporaryDirectory() as tmp:
+        f=pathlib.Path(tmp)/"jazz.mp3"
+        out=OUT/f"harbor_theme_{i}.ogg"
+        try:
+            fetch(primary,f)
+            run(["ffmpeg","-v","error","-y","-i",str(f),"-af","loudnorm=I=-22:TP=-3:LRA=10","-c:a","libvorbis","-q:a","4",str(out)])
+        except subprocess.CalledProcessError:
+            fetch(backup,f)
+            run(["ffmpeg","-v","error","-y","-i",str(f),"-af","loudnorm=I=-22:TP=-3:LRA=10","-c:a","libvorbis","-q:a","4",str(out)])
+        run(["ffmpeg","-v","error","-i",str(out),"-f","null","-"])
+        assert out.stat().st_size>10000
+print("Verified two additional licensed jazz recordings")

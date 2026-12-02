@@ -560,8 +560,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.line(c,cx,cy-10f,cx-7f,cy-2f,0xffffdfa1.toInt(),3.4f)
             art.line(c,cx,cy-10f,cx+7f,cy-2f,0xffffdfa1.toInt(),3.4f)
             art.label(c,if(!ready)"RELOADING"else if(selectedLightning[s])"DRAG TO ZAP"else if(selectedBomb[s])"DRAG TO BOMB"else "DRAG TO SHOOT",cx,542f,if(w<600f)12f else 19f,Color.WHITE,true,true)
-            if(w<600f)art.ammoSwatch(c,padX+5f,485f,49f,52f,b.ammo,selectedBomb[s],ammoPulse[s])
-            if(w>=600f)art.loadedAmmo(c,padX+5f,485f,b.ammo,b.next,selectedBomb[s],ammoPulse[s])
+            if(w<600f){art.ammoSwatch(c,padX+5f,485f,49f,52f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,49f,52f,7f);art.ability(c,padX+29f,505f,5,true);art.label(c,"ZAP",padX+29f,532f,10f,Color.WHITE)}}
+            if(w>=600f){art.loadedAmmo(c,padX+5f,485f,b.ammo,b.next,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,100f,52f,7f);art.ability(c,padX+55f,505f,5,true);art.label(c,"LIGHTNING",padX+55f,532f,11f,Color.WHITE)}}
             
         }else{
             val q=g.sample
@@ -572,7 +572,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val barX=x+w*boundaries[2]+3f;val barW=w*(boundaries[5]-boundaries[2])-6f
             art.panel(c,barX,480f,barW,67f,9f)
             val sw=barW*.43f
-            art.ammoSwatch(c,barX+4f,484f,sw-6f,58f,b.ammo,selectedBomb[s],ammoPulse[s])
+            art.ammoSwatch(c,barX+4f,484f,sw-6f,58f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,5,true)}
             val mx=barX+sw+3f;val mw=barW-sw-9f
             art.label(c,"POWER",mx+mw*.5f,496f,if(w<600f)9f else 14f,0xffffdfa1.toInt(),true,true)
             art.label(c,"${((q?.power?:0f)*100).roundToInt()}%",mx+mw*.5f,520f,if(w<600f)17f else 26f,Color.WHITE,true,true)

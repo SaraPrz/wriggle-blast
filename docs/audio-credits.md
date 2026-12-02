@@ -19,3 +19,5 @@ Original procedural music composition and 27 synthesized event effects generated
 
 ## v0.20
 Faster Does It retained unchanged and default for new installations. Original sinking cue revised into reaction, loss of buoyancy, splash, bubbles and final note; original generator, no new third-party samples. Audio not auditioned in this environment.
+
+No Good Layabout (USUAN1100131) and Hot Swing (USUAN1100202) — Kevin MacLeod (incompetech.com), CC BY 3.0, https://creativecommons.org/licenses/by/3.0/. Original recording normalized and converted to Ogg Vorbis. Source/license: https://commons.wikimedia.org/wiki/File:No_Good_Layabout_(ISRC_USUAN1100131).mp3 and https://commons.wikimedia.org/wiki/File:Hot_Swing_(ISRC_USUAN1100202).mp3. Primary source incompetech, archive fallback Wikimedia. Existing Faster Does It file and settings preserved. Tracks restart at their natural endings; seamless musical loop not verified. No personal audition.
