@@ -1,7 +1,7 @@
 package com.wriggleblast.game
 import java.io.*
 import java.net.ServerSocket
-import kotlin.math.abs
+import kotlin.math.*
 
 fun main() {
     var passed=0
@@ -13,7 +13,7 @@ fun main() {
         val e=Engine(1);val s=e.state;s.cells.clear();val a=Cell(0,0,0,0);val b=Cell(1,0,0,0);s.cells.addAll(listOf(a,b));e.impact(Shot(0,a.x,a.y,0f,0f,3),a);check(a.color==3);e.impact(Shot(0,b.x,b.y,0f,0f,3),b);check(b.color==GRAY)
     }
     test("movement, charge, release, ammo, projectile and water"){
-        val e=Engine(3);val b=e.state.boats[0];val next=b.next;repeat(20){e.step(1f/60,listOf(Input(move=1,charging=true),Input()))};check(b.x>300&&b.charge>.2);e.step(1f/60,listOf(Input(fire=1,power=.8f),Input()));check(e.state.shots.size==1&&b.ammo==next&&b.charge==0f);repeat(30){e.step(1f/60,listOf(Input(fire=1),Input()))};check(b.water<440)
+        val e=Engine(3);val b=e.state.boats[0];val next=b.next;repeat(20){e.step(1f/60,listOf(Input(move=1,charging=true),Input()))};check(b.x>300&&b.charge>.2);e.step(1f/60,listOf(Input(fire=1,power=.8f),Input()));check(e.state.shots.size==1&&b.ammo==next&&b.charge==0f);repeat(30){e.step(1f/60,listOf(Input(fire=1),Input()))};check(e.waterTotals[0][0]==0f)
     }
     test("closed gate reflects, open gate permits crossing"){
         val e=Engine(5);e.state.cells.clear();e.state.time=10.6f;e.state.shots+=Shot(0,492f,280f,300f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().vx<0);e.state.shots.clear();e.state.time=6f;e.state.shots+=Shot(0,492f,MovingGate.center(6f),600f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().x>500)

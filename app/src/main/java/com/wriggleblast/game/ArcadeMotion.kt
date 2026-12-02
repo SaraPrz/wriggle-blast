@@ -240,7 +240,9 @@ internal object BoardLayouts {
         while(changed){changed=false;for(c in out)if(c !in seen&&seen.any{(it.x-c.x).pow(2)+(it.y-c.y).pow(2)<1600f}){seen.add(c);changed=true}}
         out.retainAll(seen)
         val exposed=out.filter{c->out.none{it.y>c.y&&abs(it.x-c.x)<30f&&it.y-c.y<40f}}.sortedBy{it.col}
-        val candidates=(exposed+out.sortedByDescending{it.row}).distinct().take(6)
+        val pool=(exposed+out.sortedByDescending{it.row}).distinct();val candidates=mutableListOf<Cell>()
+        val columns=intArrayOf(5,2,8,0,10,4)
+        for(col in columns){val target=pool.filter{it !in candidates}.minWithOrNull(compareBy<Cell>{abs(it.col-col)}.thenByDescending{it.row})?:break;candidates+=target}
         for(k in candidates.indices){val target=candidates[k];val i=out.indexOf(target);out[i]=target.copy(supply=Supplies.kind(k))}
         return out
     }

@@ -140,7 +140,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(practice||state.time<nextSupplyAt)return
         nextSupplyAt+=18f
         for(side in 0..1){
-            val visible=state.cells.filter{it.side==side&&Item.valid(it.supply)}
+            val visible=state.cells.filter{it.side==side&&it.y in 44f..Ceiling.BOTTOM&&Item.valid(it.supply)}
             if(visible.size>=6)continue
             for(offset in 0 until ITEM_TYPES){val k=Supplies.kind(supplyRotation[side]+offset);if(visible.any{it.supply==k}||state.debris.any{it.side==side&&it.crate&&it.item==k&&it.waterAge<CRATE_FLOAT})continue
                 if(Supplies.mark(state.cells,side,k)){marked[side][k]++;supplyRotation[side]+=offset+1;break}
