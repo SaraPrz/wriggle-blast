@@ -60,7 +60,7 @@ data class ArcadeScore(var round:Int=0,var total:Int=0,var successful:Int=0,var 
         val kind=order.firstOrNull{boat.room(it)}?:return -1
         check(boat.collect(kind));stars-=5;earned++;bonusKind=kind;bonusAt=time;return kind
     }
-    fun nextRound()=copy(round=0,combo=0,rewardAt=-100f)
+    fun nextRound()=copy(round=0,combo=0,rewardAt=-100f,bonusAt=-100f)
 }
 data class Reward(val id:Int,val owner:Int,val kind:Int,var x:Float,var y:Float,var vx:Float=0f,var vy:Float=0f,var age:Float=0f,var floating:Float=-1f)
 data class LightningArc(val id:Int,val x:Float,val y:Float,val toX:Float,val toY:Float,var age:Float)

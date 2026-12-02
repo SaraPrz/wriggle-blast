@@ -918,6 +918,7 @@ fun main() {
             e.step(.016f,listOf(Input(),Input()));check(st.rewards.isEmpty())
         }
         check(b.arcade.earned==1&&b.arcade.stars==0&&b.bombs==1)
+        val next=b.arcade.nextRound();check(next.earned==1&&next.bonusAt==-100f&&next.stars==0)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
         e.step(.016f,listOf(Input(fire=1,bombSelected=true),Input()))
