@@ -45,7 +45,7 @@ internal object Ceiling {
     // New rows enter behind the ceiling rail, not inside the visible board.
     fun pair(cells:MutableList<Cell>,anchor:Int,offset:Float,round:Int){
         for(s in 0..1)for(row in anchor..anchor+1)for(col in 0 until COLS){
-            val pair=-anchor/2;val phase=Math.floorMod(pair+round,5);val band=when(phase){0->(col+row-anchor)/2;1->abs(col-5)/2;2->(col+(row-anchor)*2)/3;3->(if(col<5)col else 10-col)/2;else->(col+pair%3)/3};val color=Math.floorMod(band+pair+round,COLORS)
+            val pair=-anchor/2;val phase=Math.floorMod(pair+round,8);val band=when(phase){0->(col+row-anchor)/2;1->abs(col-5)/2;2->(col+(row-anchor)*2)/3;3->(if(col<5)col else 10-col)/2;4->(col+pair%3)/3;5->(col*col/7+row-anchor);6->(col/2+(if(col%4<2)0 else row-anchor));else->(abs(col-((pair*3)%11))/3+row-anchor)};val color=Math.floorMod(band+pair+round,COLORS)
             cells.add(Cell(s,row,col,color,offset,Supplies.incoming(row,col,anchor,round)))
         }
     }
@@ -206,7 +206,7 @@ internal object HazardMotion {
 /** Authored color islands, top-supported hanging formations and intentional gaps.
  * Both sides use exactly the same local geometry. */
 internal object BoardLayouts {
-    val names=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace","Diamond rain","Twin arches","Crown","Zigzag","Ladder","Kite tails","Comet","Honeycomb","Harbor bridge","Chevron","Towers","Cascade")
+    val names=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace","Diamond rain","Twin arches","Crown","Zigzag","Ladder","Kite tails","Comet","Honeycomb","Harbor bridge","Chevron","Towers","Cascade","Sunburst","Jewel drops","Lantern bridge","Crescent","Twin diamonds","Star crown","Coral fingers","Moon gate","Kelp cascade","Woven ribbon","Turtle shell","Crystal cave","Fireflies","Harbor steps","Ribbon tails","Treasure vault","Octopus","Rainbow waterfall","Sailcloth","Island chain","Jigsaw reef","Double helix")
     val patterns=arrayOf(
         arrayOf("00111222333","011...22233","11.....22..","1.......2..","........22."),
         arrayOf("000.111.222","000.111.222",".00..1..22.",".....1....."),
@@ -231,11 +231,35 @@ internal object BoardLayouts {
         arrayOf("00011122233","00.11122.33","00..1.2..33","000.1.2.333","0.........3"),
         arrayOf("00112233444",".0011223344","..001122334","...00112233"),
         arrayOf("000.111.222","000.111.222","00..111..22","00...1...22","0....1....2"),
-        arrayOf("00011122233","00011222.33",".001122...3","..0112.....","...01......")
+        arrayOf("00011122233","00011222.33",".001122...3","..0112.....","...01......"),
+        arrayOf("..0123210..",".011232110.","00112223311",".00.2.3.11.","....222...."),
+        arrayOf("00011122233",".0..1..2..3",".00.11.22.3","..0..1..2..",".....11...."),
+        arrayOf("00111222333","0.1.2.3.4.0","00112233440","..1.2.3.4..","..11...44.."),
+        arrayOf("01233443210","0.2.....2.0","00.......00",".11.....11.","..2222222.."),
+        arrayOf("0011...2233",".011...233.","..111.333..","...1...3..."),
+        arrayOf("0.1.2.3.4.0","00112233440",".011223344.","..1122334..","...1.2.3..."),
+        arrayOf("00011122233","0.0.1.2.3.3","0.0.1.2.3.3","0...1...3..","....11....."),
+        arrayOf("..0011122..",".00.....22.","00.......22","00.......22",".00.....22."),
+        arrayOf("00112233444","0..1..2..44","00.11.22..4",".00.11.22..","..0..1..2.."),
+        arrayOf("01234012340",".123401234.","..2340123..","...34012...","....4.1...."),
+        arrayOf("...00111...","..0011222..",".001122333.","00112233444",".0.1.2.3.4."),
+        arrayOf("00011122233","00..11...33","0....1....3","00...1...33",".00..1..33."),
+        arrayOf("000.111.222",".00.11.22..","..0.1.2....","..333444...","...33.44..."),
+        arrayOf("00112233444","001122334..","0011223....","00112......","001........"),
+        arrayOf("00111222333",".001.2233..","..0.1.2.3..","...11.22...","....1.2...."),
+        arrayOf("00011122233","00.11122.33","00.1...2.33","00.11122.33","..00...33.."),
+        arrayOf("..0011122..",".000111222.","00112233444","0.1.2.3.4.4","0...2...4.."),
+        arrayOf("01234012340","00112233440","..112233...","..1..3.....","..1..33...."),
+        arrayOf("00112233444","0.1.2.3.4..","..112233...","...1.3.....","....33....."),
+        arrayOf("00.111.222.","00111222333","00.1.2.333.","0..1...3...","...11..33.."),
+        arrayOf("00112233444","00.112.344.","0.1112233..","..11.223...","....22....."),
+        arrayOf("00112233444",".011...344.","..112233...","...12.33...","...1...3...")
     )
-    fun cells(index:Int,side:Int,anchor:Int=0,offset:Float=0f,round:Int=1):List<Cell>{
-        val rows=patterns[index];val out=mutableListOf<Cell>()
-        for((r,line) in rows.withIndex())for((c,ch) in line.withIndex())if(ch!='.')out+=Cell(side,anchor+r,c,Math.floorMod(ch.digitToInt()+index/3,COLORS),offset)
+    private val families=listOf("Arches","Islands","Bridges","Jewels","Islands","Jewels","Mosaics","Waves","Arches","Waves","Mosaics","Jewels","Jewels","Arches","Jewels","Waves","Bridges","Jewels","Waves","Mosaics","Bridges","Waves","Islands","Waves","Jewels","Jewels","Bridges","Arches","Jewels","Jewels","Islands","Arches","Waves","Mosaics","Islands","Arches","Islands","Waves","Waves","Bridges","Islands","Mosaics","Bridges","Islands","Mosaics","Waves")
+    fun family(index:Int)=families[index]
+    fun cells(index:Int,side:Int,anchor:Int=0,offset:Float=0f,round:Int=1,variation:Int=0):List<Cell>{
+        val rows=patterns[index];val out=mutableListOf<Cell>();val random=kotlin.random.Random(variation xor (index*7919));val palette=if(variation==0)(0 until COLORS).toList()else (0 until COLORS).shuffled(random)
+        for((r,line) in rows.withIndex())for((c,ch) in line.withIndex())if(ch!='.')out+=Cell(side,anchor+r,c,palette[Math.floorMod(ch.digitToInt()+index/3,COLORS)],offset)
         // Keep only connected cells under the exact engine distance threshold.
         val seen=out.filter{it.row==anchor}.toMutableSet()
         var changed=true
@@ -243,9 +267,21 @@ internal object BoardLayouts {
         out.retainAll(seen)
         val exposed=out.filter{c->out.none{it.y>c.y&&abs(it.x-c.x)<30f&&it.y-c.y<40f}}.sortedBy{it.col}
         val pool=(exposed+out.sortedByDescending{it.row}).distinct();val candidates=mutableListOf<Cell>()
-        val columns=intArrayOf(5,2,8,0,10,4)
+        val columns=if(variation==0)listOf(5,2,8,0,10,4)else listOf(5,2,8,0,10,4).shuffled(random)
         for(col in columns){val target=pool.filter{it !in candidates}.minWithOrNull(compareBy<Cell>{abs(it.col-col)}.thenByDescending{it.row})?:break;candidates+=target}
         for(k in candidates.indices){val target=candidates[k];val i=out.indexOf(target);out[i]=target.copy(supply=Supplies.kind(k))}
         return out
     }
+}
+
+internal class BoardBag(seed:Int){
+    private val rng=kotlin.random.Random(seed)
+    private val remaining=mutableListOf<Int>()
+    private var last=-1
+    fun next():Int{
+        if(remaining.isEmpty())remaining.addAll(BoardLayouts.patterns.indices.shuffled(rng))
+        val index=remaining.indexOfFirst{it!=last&&(last<0||BoardLayouts.family(it)!=BoardLayouts.family(last))}
+        last=remaining.removeAt(if(index>=0)index else 0);return last
+    }
+    fun variation()=rng.nextInt(1,100000)
 }

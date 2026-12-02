@@ -30,6 +30,21 @@ fun main() {
         check(mask==63&&PackAudioRules.dueSinkLayers(2.55f,mask)==0)
         check(PackAudioRules.matchEvent(8)=="block_match_large")
     }
+    test("arcade score multiplier, independent capacities and safe collectible ownership"){
+        val e=Engine(42);val st=e.state;st.cells.clear();for(i in 0..5)st.cells+=Cell(0,0,i,2)
+        val a=st.boats[0].arcade;val hit=st.cells.first();e.impact(Shot(0,hit.x,hit.y,0f,0f,2),hit)
+        check(a.total==60&&a.successful==1&&a.combo==1&&st.rewards.size==2&&st.rewards.all{it.owner==0})
+        val boat=st.boats[0];val reward=st.rewards.first();boat.x=reward.x;reward.y=boat.water-8f
+        val water=boat.water;e.step(.016f,listOf(Input(),Input()));check(a.total>=85&&a.rewards>=1&&boat.hp==100&&boat.water==water&&boat.waterSurge==0f)
+        val collected=a.total;e.step(.016f,listOf(Input(),Input()));check(a.total==collected)
+        st.cells.clear();for(i in 0..2)st.cells+=Cell(1,0,i,2);val rival=st.cells.first();val before=st.rewards.size;e.impact(Shot(0,rival.x,rival.y,0f,0f,2),rival);check(a.combo==2&&a.multiplier==2&&st.rewards.size==before&&st.boats[1].arcade.total==0)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
+        a.impact(0,0);check(a.combo==0&&a.bestCombo==2);val next=a.nextRound();check(next.round==0&&next.total==a.total&&next.combo==0)
+    }
+    test("seeded board bag avoids repeats and variations preserve fairness"){
+        val a=BoardBag(13);val b=BoardBag(13);val seen=mutableSetOf<Int>()
+        repeat(BoardLayouts.patterns.size){val i=a.next();check(i==b.next()&&seen.add(i));val v=a.variation();check(v==b.variation());val x=BoardLayouts.cells(i,0,variation=v);val y=BoardLayouts.cells(i,1,variation=v);check(x.map{Triple(it.row,it.col,it.color)}==y.map{Triple(it.row,it.col,it.color)}&&x.map{it.supply}==y.map{it.supply})}
+    }
     test("matching group destroyed, disconnected cells fall"){
         val e=Engine(1);val s=e.state;s.cells.clear();val a=Cell(0,0,1,1);val b=Cell(0,1,1,1);val c=Cell(0,2,1,2);val d=Cell(0,0,8,2);s.cells.addAll(listOf(a,b,c,d));e.impact(Shot(0,a.x,a.y,0f,0f,1),a);check(s.cells==listOf(d));check(s.debris.any{!it.crate&&it.color==2})
     }
@@ -83,7 +98,7 @@ fun main() {
         val e=Engine(30);val b=e.state.boats[0]
         check(b.collect(1)&&b.tides==1&&b.bombs==0&&b.heals==0&&b.lastPickup==1)
         check(!b.spend(0));check(b.collect(2)&&b.heals==1&&b.lastPickup==2)
-        repeat(3){check(b.collect(0))};check(!b.collect(1)&&b.charges==5&&b.pickupSerial==5)
+        repeat(3){check(b.collect(0))};check(!b.collect(0)&&b.charges==5&&b.pickupSerial==5)
         check(b.spend(1)&&b.tides==0&&b.bombs==3&&b.heals==1)
         val crate=Debris(0,b.x,b.water-20,0f,1,true,item=2);e.state.debris+=crate
         e.step(.016f,listOf(Input(),Input()))
@@ -293,12 +308,12 @@ fun main() {
         e.step(FlightPhysics.DT,listOf(command.copy(fire=2),Input()));check(b.bombs==1&&b.useSerial==1&&b.seenFire==2)
     }
     test("full inventory leaves falling and floating crates available"){
-        val e=Engine(51);val b=e.state.boats[0];b.bombs=5
+        val e=Engine(51);val b=e.state.boats[0];b.tides=2
         val d=Debris(0,b.x,b.water-20f,20f,1,true,item=1);e.state.debris+=d
         repeat(60){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
-        check(d in e.state.debris&&d.waterAge>=0f&&b.charges==5&&b.pickupSerial==0)
-        check(b.spend(0));e.step(FlightPhysics.DT,listOf(Input(),Input()))
-        check(d !in e.state.debris&&b.tides==1&&b.pickupSerial==1)
+        check(d in e.state.debris&&d.waterAge>=0f&&b.charges==2&&b.pickupSerial==0&&b.fullRejections>0)
+        check(b.spend(1));e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(d !in e.state.debris&&b.tides==2&&b.pickupSerial==1)
     }
     test("repair rejects no-benefit use and tide smoothly changes synchronized water"){
         val e=Engine(52);val b=e.state.boats[0];val rival=e.state.boats[1];b.heals=2;b.tides=1;b.water=455f
@@ -767,7 +782,7 @@ fun main() {
         val p=TouchRoles();check(p.claim(1,0,"shoot")&&p.claim(2,1,"move",1))
         p.clearSide(0);check(p.get(1)==null&&p.direction(1)==1&&p.get(2)!=null)
     }
-    test("all twenty-four authored layouts are deterministic supported and equivalent"){
+    test("all authored layouts are deterministic supported and equivalent"){
         val kinds=mutableSetOf<Int>();val unique=mutableSetOf<List<Pair<Int,Int>>>()
         for(i in BoardLayouts.patterns.indices){
             val a=BoardLayouts.cells(i,0);val b=BoardLayouts.cells(i,1)
@@ -785,7 +800,7 @@ fun main() {
             check(reachable)
             println("  BOARD "+BoardLayouts.names[i]+" cells="+a.size+" supplies="+a.filter{Item.valid(it.supply)}.joinToString{Item.values()[it.supply].title})
         }
-        check(unique.size==24&&kinds.size==ITEM_TYPES)
+        check(unique.size==BoardLayouts.patterns.size&&kinds.size==ITEM_TYPES)
     }
     test("Heal and Pump independent with no-benefit guards and caps"){
         val e=Engine(71,practice=true);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
@@ -798,17 +813,18 @@ fun main() {
         b.hp=100;b.heals=1;b.reload=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
         check(!canUseItem(s,0,2)&&!canUseItem(s,0,3))
         e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=3),Input()));check(b.pumps==1)
-        val q=Boat(200f);for(k in 0 until ITEM_CAP)check(q.collect(k));check(q.charges==5&&!q.collect(4)&&!q.collect(99))
-        for(k in 0 until ITEM_CAP)check(q.spend(k));check(q.charges==0&&!q.spend(3))
+        val q=Boat(200f);for(k in 0 until ITEM_TYPES){repeat(Item.capacity(k)){check(q.collect(k))};check(!q.collect(k))};check(q.charges==14&&!q.collect(4)&&!q.collect(99))
+        for(k in 0 until ITEM_TYPES)repeat(Item.capacity(k)){check(q.spend(k))};check(q.charges==0&&!q.spend(3))
     }
-    test("Shield absorbs one physical hit, cannot stack and expires after eleven seconds"){
+    test("Shield absorbs two physical hits, cannot stack and expires after eleven seconds"){
         val e=Engine(72);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
         b.shields=2;e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=4),Input()))
         check(b.shields==1&&b.shieldTime==SHIELD_SECONDS)
         b.reload=0f;check(!canUseItem(s,0,4))
         s.shots+=Shot(1,b.x,b.water-17f,0f,0f,0,age=.5f)
         e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=4),Input()))
-        check(b.hp==100&&b.shieldTime==0f&&b.shields==1&&s.bursts.any{it.kind==14})
+        check(b.hp==100&&b.shieldHits==1&&b.shieldTime>0f&&b.shields==1&&s.bursts.any{it.kind==14})
+        b.invuln=0f;s.shots+=Shot(1,b.x,b.water-17f,0f,0f,0,age=.5f);e.step(FlightPhysics.DT,listOf(Input(),Input()));check(b.hp==100&&b.shieldHits==0&&b.shieldTime==0f)
         b.reload=0f;b.invuln=0f;e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=4),Input()))
         check(b.shields==0&&b.shieldTime>0f)
         repeat(665){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.shieldTime==0f)
@@ -857,10 +873,10 @@ fun main() {
     }
     test("lightning chain is bounded and confined to matching colors and arena"){
         val e=Engine(92);val st=e.state;st.cells.clear()
-        for(i in 0..10){st.cells+=Cell(0,0,i,2);st.cells+=Cell(1,0,i,2)}
+        for(i in 0..10){st.cells+=Cell(0,0,i,2);st.cells+=Cell(1,0,i,2)};for(i in 0..2)st.cells+=Cell(0,1,i,2)
         val hit=st.cells.first();check(e.lightningChain(hit).size==LIGHTNING_LIMIT)
         e.impact(Shot(0,hit.x,hit.y,0f,0f,1,lightning=true),hit)
-        check(st.cells.count{it.side==0}==3&&st.cells.count{it.side==1}==11)
+        check(st.cells.count{it.side==0}<=2&&st.cells.count{it.side==1}==11)
     }
     test("standard water remains unchanged without events across all difficulties"){
         for(p in MatchPacing.values()){
@@ -999,13 +1015,13 @@ fun main() {
                         aim=if(target==null)90f else (atan2(boat.water-target.y,target.x-boat.x)*180f/PI.toFloat()).coerceIn(12f,168f)
                         zap=target!=null&&canUseItem(st,0,5);bomb=!zap&&target!=null&&canUseItem(st,0,0);fire++;next=st.time+2.6f}
                 }
-                val crate=if(boat.charges<ITEM_CAP)st.debris.filter{it.side==0&&it.crate&&it.waterAge<CRATE_FLOAT&&it.y>boat.water-170f}.minByOrNull{abs(it.x-boat.x)}else null
+                val crate=st.debris.filter{it.side==0&&it.crate&&boat.room(it.item)&&it.waterAge<CRATE_FLOAT&&it.y>boat.water-170f}.minByOrNull{abs(it.x-boat.x)}
                 val dir=if(crate!=null){if(abs(crate.x-boat.x)<23f)0 else if(crate.x>boat.x)1 else -1}else if(st.time%8f<2f)1 else if(st.time%8f in 4f..6f)-1 else 0
                 e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f,special=special,weapon=weapon,bombSelected=bomb,lightningSelected=zap),e.cpu(FlightPhysics.DT,BotDifficulty.EASY)));ticks++
             }
             val sec=ticks/60f;totalSeconds+=sec;totalShots+=e.totalLaunches[1]
             if(st.winner!=-1){complete++;elapsed+=sec};roundTimes+=e.roundDurations
-            println("PACEMATCH seed=$seed complete="+(st.winner!=-1)+" seconds=$sec rounds="+e.roundDurations.joinToString("/")+" deaths="+e.deaths.joinToString("/")+" shots="+e.totalLaunches.joinToString("/")+" water="+e.waterTotals[1].joinToString("/")+" marks="+e.marked[0].joinToString("/")+" releases="+e.releases[0].joinToString("/")+" collects="+e.pickups[0].joinToString("/")+" uses="+e.itemUses[0].joinToString("/")+" expired="+e.expirations[0].joinToString("/")+" firstRelease="+e.firstRelease[0].joinToString("/")+" longestGap="+e.longestReleaseGap[0].joinToString("/"))
+            println("PACEMATCH seed=$seed complete="+(st.winner!=-1)+" seconds=$sec rounds="+e.roundDurations.joinToString("/")+" deaths="+e.deaths.joinToString("/")+" shots="+e.totalLaunches.joinToString("/")+" water="+e.waterTotals[1].joinToString("/")+" marks="+e.marked[0].joinToString("/")+" releases="+e.releases[0].joinToString("/")+" collects="+e.pickups[0].joinToString("/")+" uses="+e.itemUses[0].joinToString("/")+" expired="+e.expirations[0].joinToString("/")+" firstRelease="+e.firstRelease[0].joinToString("/")+" longestGap="+e.longestReleaseGap[0].joinToString("/")+" score="+st.boats.joinToString("/") { it.arcade.total.toString() }+" rewards="+st.boats.joinToString("/") { it.arcade.rewards.toString() }+" combo="+st.boats.joinToString("/") { it.arcade.bestCombo.toString() }+" full="+st.boats.joinToString("/") { it.fullRejections.toString() })
         }
         println("PACERESULT completed=$complete/3 matchSeconds="+elapsed.sorted().joinToString("/")+" roundSeconds="+roundTimes.sorted().joinToString("/")+" cpuShotsPerMinute="+(totalShots*60/totalSeconds))
         check(totalShots>0)

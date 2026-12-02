@@ -142,7 +142,7 @@ internal class TacticalBot(private val rng:Random) {
             for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=CRATE_FLOAT))continue
                 val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,FallingMotion.gravity(d.crate));if(t>1.6f)continue
                 val at=(b.x+dir*BOAT_SPEED*t).coerceIn(lo,hi);val distance=abs(at-d.x)
-                if(d.crate&&b.charges<ITEM_CAP){
+                if(d.crate&&b.room(d.item)){
                     val toward=(d.x-b.x)*dir>0f
                     val reachable=if(toward)(abs(d.x-b.x)-BOAT_SPEED*t).coerceAtLeast(0f)else distance
                     value+=(38f-reachable*.24f).coerceAtLeast(0f)/(1f+t)
@@ -175,7 +175,7 @@ internal class TacticalBot(private val rng:Random) {
             val f=Ballistics.trace(state,1,angle,power,delay=.65f+abs(angle-aim)/82f)
             val c=f.cell
             val value=when{
-                f.side==1&&c!=null&&c.color==b.ammo->12f+state.cells.count{it.side==1&&it.color==c.color&&abs(it.x-c.x)<55f&&abs(it.y-c.y)<55f}*1.1f+(if(c.supply>=0&&b.items(c.supply)<2&&b.charges<ITEM_CAP)7f else 0f)
+                f.side==1&&c!=null&&c.color==b.ammo->12f+state.cells.count{it.side==1&&it.color==c.color&&abs(it.x-c.x)<55f&&abs(it.y-c.y)<55f}*1.1f+(if(c.supply>=0&&b.items(c.supply)<2&&b.room(c.supply))7f else 0f)
                 f.side==1&&c!=null->4f
                 attack&&f.side==0&&f.kind==HitKind.BOAT->23f
                 attack&&f.side==0&&c!=null&&c.color!=b.ammo->20f
@@ -202,10 +202,10 @@ internal class TacticalBot(private val rng:Random) {
         if(state.time>=easyMoveUntil)move=0
         if(move!=0)return Input(move,aim,false,fire,.5f,special,weapon)
         // Collection decisions run even while a projectile is in flight.
-        fun useful(d:Debris)=Item.valid(d.item)&&b.items(d.item)<2
+        fun useful(d:Debris)=b.room(d.item)&&b.items(d.item)<2&&when(d.item){2->b.hp<90||b.heals==0;3->b.water<425f||b.pumps==0;4->b.shields==0;else->true}
         fun safe(d:Debris)=state.hazards.none{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.7f&&abs(it.x-d.x)<60f&&it.y>b.water-260f}
         for(d in state.debris)if(d.id!=0&&d.side==1&&d.crate&&d.waterAge<CRATE_FLOAT&&abs(d.x-b.x)<230f&&useful(d)&&safe(d))stats.opportunities.add(d.id)
-        if(easyCrateId==0&&state.time>=easyNextCollect&&b.charges<ITEM_CAP){
+        if(easyCrateId==0&&state.time>=easyNextCollect){
             easyNextCollect=state.time+ .65f+rng.nextFloat()*.45f
             val candidate=state.debris.filter{it.id!=0&&it.side==1&&it.crate&&it.waterAge<CRATE_FLOAT&&abs(it.x-b.x)<230f&&useful(it)&&safe(it)&&it.y>b.water-210f}.minByOrNull{abs(it.x-b.x)}
             if(candidate!=null&&rng.nextFloat()<.82f){
@@ -214,7 +214,7 @@ internal class TacticalBot(private val rng:Random) {
         }
         if(easyCrateId!=0){
             val d=state.debris.firstOrNull{it.id==easyCrateId}
-            if(d==null||d.waterAge>=CRATE_FLOAT||!safe(d)||b.charges>=ITEM_CAP||state.time>=easyCollectUntil){
+            if(d==null||d.waterAge>=CRATE_FLOAT||!safe(d)||!useful(d)||state.time>=easyCollectUntil){
                 if(b.pickupSerial==easyPickupSeen)stats.abandoned++
                 easyCrateId=0;easyNextCollect=state.time+1.1f;easyNext=max(easyNext,state.time+.15f)
             }else{
