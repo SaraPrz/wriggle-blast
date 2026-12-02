@@ -40,7 +40,7 @@ def build(job):
     with tempfile.TemporaryDirectory() as tmp:
         f=pathlib.Path(tmp)/"source"
         fetch(url,f)
-        filt=f"lowpass=f={cutoff},loudnorm=I=-20:TP=-3:LRA=8,afade=t=out:st={max(.03,duration-.09)}:d=.09"
+        filt=f"lowpass=f={cutoff},loudnorm=I=-20:TP=-3:LRA=8,afade=t=out:st={max(.03,duration-.09):.3f}:d=0.090"
         if i in (15,18): filt="asetrate=36000,aresample=44100,"+filt
         run(["ffmpeg","-v","error","-y","-i",str(f),"-t",str(duration),"-af",filt,"-ac","1","-ar","44100","-c:a","libvorbis","-q:a","4",str(OUT/f"fx_{i}.ogg")])
         run(["ffmpeg","-v","error","-i",str(OUT/f"fx_{i}.ogg"),"-f","null","-"])
