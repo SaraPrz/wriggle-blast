@@ -13,6 +13,7 @@ internal object FlightPhysics {
     const val DT=1f/60f
     fun launchSpeed(power:Float):Float {val q=if(power.isFinite())power.coerceIn(0f,1f)else .5f;return 160f+440f*q}
     fun waterAfter(water:Float,time:Float,dt:Float,practice:Boolean)=if(practice)water else (water-dt*(.32f+time/90f)).coerceAtLeast(112f)
+    fun surgeStep(remaining:Float,dt:Float):Float = if(abs(remaining)<.05f)remaining else remaining*(1f-exp(-dt*5f))
     fun advance(p:Shot,dt:Float,gateOpen:Boolean){
         val old=p.x;p.age+=dt;p.vy+=G*dt;p.x+=p.vx*dt;p.y+=p.vy*dt
         if(p.x<5f||p.x>995f){p.x=p.x.coerceIn(5f,995f);p.vx*= -.75f}

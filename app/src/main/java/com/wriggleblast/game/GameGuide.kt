@@ -72,14 +72,14 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 art.supply(c,117f,157f,0);text(c,"Catch labeled supplies as they fall or float.",153f,163f,21f,gold)
                 text(c,"Store 5 items total. Each power has its own count.",100f,199f,21f)
                 val names=arrayOf("BOMB","TIDE","HEAL")
-                val descriptions=arrayOf("Blast a larger group of gems.","Raise your rival's water level.","Restore 30 HP and lower your own water.")
+                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level.","Restore health and lower your water.")
                 for(i in 0..2){
                     val y=245f+i*66f
                     art.button(c,96f,y-22f,114f,53f,"",arrayOf(0xffb67d45.toInt(),0xff278dab.toInt(),0xff55996a.toInt())[i])
                     art.ability(c,153f,y+4f,i,true)
                     text(c,names[i],234f,y,22f,gold);text(c,descriptions[i],362f,y,20f)
                 }
-                text(c,"Items float for 3 seconds, then sink.",100f,438f,19f)
+                text(c,"Items float for 4.5 seconds, then sink.",100f,438f,19f)
             }
             else->{
                 art.badgePortrait(c,0,180f,242f,61f);art.badgePortrait(c,1,334f,242f,61f)

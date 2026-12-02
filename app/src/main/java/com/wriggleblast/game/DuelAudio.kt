@@ -18,13 +18,13 @@ internal class DuelAudio(context:Context) {
         const val SHOT=0; const val HIT=1; const val SPLASH=2; const val PICKUP=3
         const val BLAST=4; const val WIN=5; const val TAP=6; const val COUNT=7
         const val GO=8; const val LOSE=9; const val POWER=10; const val GEM=11
-        const val GATE=12; const val HURT=13; const val CHARGE=14
+        const val GATE=12; const val HURT=13; const val CHARGE=14; const val SURGE=15; const val REPAIR=16; const val RECOLOR=17
     }
     private val prefs=context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private val effectsAttributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val musicAttributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private val pool=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(effectsAttributes).build()
-    private val ids=IntArray(15)
+    private val ids=IntArray(18)
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val main=Handler(Looper.getMainLooper())
     private var released=false
@@ -91,7 +91,7 @@ internal class DuelAudio(context:Context) {
     }
     private fun makeEffect(file:File,kind:Int){
         val sr=22050
-        val duration=when(kind){SHOT->.24f;HIT->.18f;SPLASH->.38f;PICKUP->.36f;BLAST->.63f;WIN->1.05f;TAP->.085f;COUNT->.16f;GO->.38f;LOSE->.85f;POWER->.44f;GEM->.25f;GATE->.37f;HURT->.28f;else->.18f}
+        val duration=when(kind){SHOT->.24f;HIT->.18f;SPLASH->.38f;PICKUP->.36f;BLAST->.63f;WIN->1.05f;TAP->.085f;COUNT->.16f;GO->.38f;LOSE->.85f;POWER->.44f;GEM->.25f;GATE->.37f;HURT->.28f;SURGE->.72f;REPAIR->.49f;RECOLOR->.21f;else->.18f}
         val n=(sr*duration).toInt();val random=Random(124+kind);var low=0f;var phase=0f
         wave(file,sr,n){i->
             val t=i.toFloat()/sr;val a=t/duration;val noise=random.nextFloat()*2f-1f;low=low*.89f+noise*.11f
@@ -118,6 +118,9 @@ internal class DuelAudio(context:Context) {
                 GEM->(osc(660f)*.35f+osc(990f)*.22f+osc(1485f)*.14f)*env
                 GATE->(osc(180f)*.26f+low*.95f+noise*.10f)*env
                 HURT->(osc(105f)*.50f+low*1.05f)*env
+                SURGE->(low*1.5f+noise*.12f+osc(125f+90f*a)*.12f)*sin(PI.toFloat()*a)
+                REPAIR->melody(floatArrayOf(440f,554.37f,659.25f,880f))*.85f
+                RECOLOR->(osc(470f+150f*a)*.38f+osc(940f)*.12f)*env
                 else->{phase+=2f*PI.toFloat()*(360f+420f*a)/sr;sin(phase)*.34f*env}
             }
         }

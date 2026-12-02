@@ -19,15 +19,15 @@ fun main() {
         val e=Engine(5);e.state.shots+=Shot(0,498f,280f,300f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().vx<0);e.state.shots.clear();e.state.time=6f;e.state.shots+=Shot(0,498f,280f,300f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().x>500)
     }
     test("falling crate collected and bomb spends inventory"){
-        val e=Engine(5);val b=e.state.boats[0];e.state.debris+=Debris(0,b.x,b.water-20,0f,1,true);e.step(.016f,listOf(Input(),Input()));check(b.charges==1);e.step(.016f,listOf(Input(special=1),Input()));check(b.charges==0&&e.state.shots.single().bomb)
+        val e=Engine(5);val b=e.state.boats[0];e.state.debris+=Debris(0,b.x,b.water-20,0f,1,true);e.step(.016f,listOf(Input(),Input()));check(b.charges==1);e.step(.016f,listOf(Input(armedBomb=true),Input()));check(b.charges==1&&b.bombSelected&&e.state.shots.isEmpty());e.step(.016f,listOf(Input(fire=1,bombSelected=true,power=.61f),Input()));check(b.charges==0&&e.state.shots.single().bomb&&!b.bombSelected)
     }
     test("direct damage and winner"){
         val e=Engine(7);val b=e.state.boats[1];b.hp=20;b.lives=1;e.state.shots+=Shot(0,b.x,b.water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()));check(b.lives==0&&e.state.winner==0)
     }
     test("tide and repair weapons spend charges"){
         val e=Engine(11);val b=e.state.boats[0];b.tides=1;b.heals=1;b.hp=40;val rival=e.state.boats[1];val w=rival.water
-        e.step(.016f,listOf(Input(special=1,weapon=1),Input()));check(rival.water<w-34f&&b.charges==1)
-        repeat(60){e.step(.016f,listOf(Input(special=1),Input()))}
+        e.step(.016f,listOf(Input(special=1,weapon=1),Input()));check(rival.water>w-2f&&rival.waterSurge< -34f&&b.charges==1)
+        repeat(60){e.step(.016f,listOf(Input(special=1),Input()))};check(rival.water<w-34f)
         e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==70&&b.charges==0)
     }
     test("supply crates float, remain collectible, then sink and disappear"){
@@ -38,8 +38,8 @@ fun main() {
         b.x=crate.x;e.step(1f/60,listOf(Input(),Input()))
         check(crate !in s.debris&&b.charges==1)
         val missed=Debris(0,120f,b.water-1f,60f,1,true);s.debris+=missed
-        repeat(200){e.step(1f/60,listOf(Input(),Input()))}
-        check(missed in s.debris&&missed.waterAge>=3f&&missed.y>b.water)
+        repeat(290){e.step(1f/60,listOf(Input(),Input()))}
+        check(missed in s.debris&&missed.waterAge>=CRATE_FLOAT&&missed.y>b.water)
         repeat(100){e.step(1f/60,listOf(Input(),Input()))};check(missed !in s.debris)
     }
     test("missed gems sink and increase water only once"){
@@ -137,10 +137,10 @@ fun main() {
         try{
             until{h.status.startsWith("Waiting")};c.start();h.localReady=true;c.localReady=true;until{h.bothReady&&c.bothReady}
             c.local=Input(aim=120f,releaseAim=90f,fire=1,power=.9f);until{h.remote.fire==1}
-            e.step(1f/60,listOf(Input(special=1,weapon=0,aim=90f),h.remote));h.publish(e.state)
+            e.step(1f/60,listOf(Input(fire=1,bombSelected=true,aim=90f),h.remote));h.publish(e.state)
             until{c.latest?.shots?.size==2};check(c.latest==e.state&&e.state.boats[0].bombs==0&&e.state.boats[1].tides==1)
             c.local=c.local.copy(fire=2,special=1,weapon=1);until{h.remote.fire==2}
-            e.step(1f/60,listOf(Input(special=1,weapon=0),h.remote));h.publish(e.state)
+            e.step(1f/60,listOf(Input(fire=1,bombSelected=true),h.remote));h.publish(e.state)
             check(e.state.shots.count{it.owner==1}<=1&&e.state.boats[1].tides==1)
             c.close();until{!h.connected};check(h.remote==Input()&&!h.remoteReady&&!h.remotePaused)
         }finally{c.close();h.close()}
@@ -252,6 +252,63 @@ fun main() {
         val actual=e.state.shots.single()
         check(abs(actual.vx-expected.vx)<.001f&&abs(actual.vy-(expected.vy+G*FlightPhysics.DT))<.001f)
         check(!canFire(e.state,0));p.clear();check(p.direction(0)==0)
+    }
+    test("bomb selection cancellation and authoritative release are independent of inventory use"){
+        val e=Engine(50);val b=e.state.boats[0];b.bombs=2;val ammo=b.ammo
+        e.step(FlightPhysics.DT,listOf(Input(armedBomb=true),Input()));check(b.bombSelected&&b.bombs==2&&e.state.shots.isEmpty())
+        e.step(FlightPhysics.DT,listOf(Input(),Input()));check(!b.bombSelected&&b.bombs==2)
+        val g=DragShot(108f);g.begin(780f,520f);g.update(780f,450f);g.present();check(!g.requestRelease(780f,520f))
+        e.step(FlightPhysics.DT,listOf(Input(armedBomb=true),Input()));check(b.bombs==2)
+        g.begin(780f,520f);check(g.requestRelease(745f,441f));g.present();val q=checkNotNull(g.consumeRelease())
+        val expected=FlightPhysics.create(0,b.x,b.water,q.aim,q.power,GRAY,true)
+        val command=Input(fire=1,releaseAim=q.aim,aim=q.aim,power=q.power,bombSelected=true)
+        e.step(FlightPhysics.DT,listOf(command,Input()));val actual=e.state.shots.single()
+        check(actual.bomb&&b.bombs==1&&b.ammo==ammo&&b.useSerial==1&&!b.bombSelected)
+        check(abs(actual.vx-expected.vx)<.001f&&abs(actual.vy-expected.vy-G*FlightPhysics.DT)<.001f)
+        repeat(10){e.step(FlightPhysics.DT,listOf(command,Input()))};check(b.bombs==1)
+        e.step(FlightPhysics.DT,listOf(command.copy(fire=2),Input()));check(b.bombs==1&&b.useSerial==1)
+    }
+    test("full inventory leaves falling and floating crates available"){
+        val e=Engine(51);val b=e.state.boats[0];b.bombs=5
+        val d=Debris(0,b.x,b.water-20f,20f,1,true,item=1);e.state.debris+=d
+        repeat(30){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(d in e.state.debris&&d.waterAge>=0f&&b.charges==5&&b.pickupSerial==0)
+        check(b.spend(0));e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(d !in e.state.debris&&b.tides==1&&b.pickupSerial==1)
+    }
+    test("repair rejects no-benefit use and tide smoothly changes synchronized water"){
+        val e=Engine(52);val b=e.state.boats[0];val rival=e.state.boats[1];b.heals=2;b.tides=1;b.water=455f
+        check(!canRepair(e.state,0));e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=2),Input()))
+        check(b.heals==2&&b.useSerial==0)
+        b.hp=55;e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=2),Input()))
+        check(b.heals==1&&b.hp==85&&b.lastUse==2)
+        repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=2),Input()))}
+        val start=rival.water;e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=1),Input()))
+        check(rival.water>start-1f&&rival.waterSurge< -34f&&b.tides==0)
+        var prior=rival.water
+        repeat(120){
+            e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=1),Input()))
+            check(prior-rival.water<4f&&rival.water<=prior);prior=rival.water
+        }
+        check(rival.water<start-34f&&abs(rival.waterSurge)<.1f&&b.useSerial==2)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,e.state)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==e.state)
+    }
+    test("bomb trajectory matches during an in-progress water surge"){
+        val e=Engine(53,practice=true);val s=e.state;s.debris.clear();s.boats[0].waterSurge=-35f
+        val points=mutableListOf<FlightPoint>()
+        val predicted=Ballistics.trace(s,0,65f,.7f,points=points,bomb=true)
+        val actual=mutableListOf<FlightPoint>();e.flightObserver={actual+=FlightPoint(it.x,it.y)}
+        val input=listOf(Input(fire=1,aim=65f,releaseAim=65f,power=.7f,bombSelected=true),Input())
+        var steps=0;do{e.step(FlightPhysics.DT,input);steps++}while(s.shots.isNotEmpty()&&steps<370)
+        check(points.size==actual.size+1)
+        for(k in actual.indices)check(kotlin.math.hypot(points[k+1].x-actual[k].x,points[k+1].y-actual[k].y)<=.05f)
+        val hit=checkNotNull(e.lastImpact[0]);check(hit.kind==predicted.kind&&kotlin.math.hypot(hit.x-predicted.x,hit.y-predicted.y)<=.05f)
+    }
+    test("large matches reward one supply and recolors emit a distinct event"){
+        val e=Engine(54);val s=e.state;s.cells.clear();for(i in 0..4)s.cells+=Cell(0,0,i,1)
+        e.impact(Shot(0,50f,65f,0f,0f,1),s.cells.first());check(s.debris.count{it.crate}==1)
+        val c=Cell(0,0,1,2);s.cells+=c;e.impact(Shot(0,c.x,c.y,0f,0f,3),c);check(c.color==3&&s.bursts.any{it.kind==1})
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)

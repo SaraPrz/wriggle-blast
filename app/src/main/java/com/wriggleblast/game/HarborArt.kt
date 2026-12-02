@@ -178,15 +178,43 @@ internal class HarborArt(private val context:android.content.Context) {
         }
     }}}
     fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.11f;val bm=tiles[col.coerceIn(0,5)];bitmapRect.set(x-s,y-s,x+s,y+s);solid(Color.WHITE);c.drawBitmap(bm,null,bitmapRect,p)}
+    private val matchRing=gemPath(0f,0f,20.7f)
+    val colorNames=arrayOf("RED","GREEN","GOLD","BLUE","VIOLET","GRAY")
     fun liveGem(c:Canvas,cell:Cell,t:Float,ammo:Int){
         gem(c,cell.x,cell.y,cell.color)
-        val pulse=.5f+.5f*sin(t*2.1f+cell.col*.91f+cell.row*1.8f)
-        if(cell.color==ammo&&pulse>.79f){val x=cell.x-7;val y=cell.y-12;val r=1.4f+pulse*1.4f;line(c,x-r,y,x+r,y,alpha(Color.WHITE,pulse*.8f),1.1f);line(c,x,y-r,x,y+r,alpha(Color.WHITE,pulse*.8f),1.1f)}
+        if(cell.color==ammo&&ammo!=GRAY){
+            c.save();c.translate(cell.x,cell.y)
+            solid(0xff172332.toInt());p.style=Paint.Style.STROKE;p.strokeWidth=5f;c.drawPath(matchRing,p)
+            p.color=0xfffff6d2.toInt();p.strokeWidth=2.6f;c.drawPath(matchRing,p);p.style=Paint.Style.FILL
+            c.restore()
+        }
     }
-    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f,lean:Float=0f,hitPulse:Float=0f){
+    fun loadedAmmo(c:Canvas,x:Float,y:Float,ammo:Int,next:Int,bomb:Boolean,pulse:Float=0f){
+        panel(c,x,y,185f,52f,10f)
+        if(bomb){ability(c,x+23f,y+25f,0,true);label(c,"BOMB",x+72f,y+30f,18f,0xffffda8b.toInt(),true,true)}
+        else{gem(c,x+25f,y+26f,ammo,18f+2f*pulse);label(c,colorNames[ammo.coerceIn(0,5)],x+77f,y+30f,17f,Color.WHITE,true,true)}
+        label(c,"NOW",x+77f,y+13f,10f,cream,true,true)
+        line(c,x+118f,y+8f,x+118f,y+44f,0xff658496.toInt(),1.5f)
+        gem(c,x+151f,y+29f,if(bomb)ammo else next,11f)
+        label(c,"NEXT",x+151f,y+12f,10f,cream,true,true)
+    }
+    fun effect(c:Canvas,b:Burst){
+        when(b.kind){
+            0->explosion(c,b)
+            1->{val f=(b.ttl/.38f).coerceIn(0f,1f);val col=gems[b.color.coerceIn(0,5)];solid(alpha(col,f*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=4f*f;c.drawCircle(b.x,b.y,10f+12f*(1-f),p);p.style=Paint.Style.FILL;dot(c,b.x,b.y,7f*f,alpha(Color.WHITE,f*.7f))}
+            2->{val f=(b.ttl/.55f).coerceIn(0f,1f);val radius=12f+(1-f)*BOMB_RADIUS;solid(alpha(0xffffcd78.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=5f*f;c.drawCircle(b.x,b.y,radius,p);p.style=Paint.Style.FILL;glowSpot(c,b.x,b.y,32f+35f*(1-f),alpha(0xffffa657.toInt(),f*.7f))}
+            3->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
+            4,5,6->{val f=(b.ttl/.7f).coerceIn(0f,1f);val col=when(b.kind){4->0xff77e4ff.toInt();5->0xff9aef9a.toInt();else->itemColor(b.color)}
+                solid(alpha(col,f*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=3f*f;c.drawOval(b.x-18f-(1-f)*34f,b.y-7f-(1-f)*12f,b.x+18f+(1-f)*34f,b.y+7f+(1-f)*12f,p);p.style=Paint.Style.FILL
+                if(b.kind==5)for(j in 0..2){val xx=b.x+(j-1)*19f;val yy=b.y-20f-(1-f)*34f-j*7f;line(c,xx-5f,yy,xx+5f,yy,alpha(col,f),3f);line(c,xx,yy-5f,xx,yy+5f,alpha(col,f),3f)}
+            }
+        }
+    }
+
+    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f,lean:Float=0f,hitPulse:Float=0f,bomb:Boolean=false){
         c.save();c.translate(x,y);c.scale(zoom,zoom)
         oval(c,-38f,8f,76f,11f,0x4423425c)
-        c.save();val bob=sin(time*3.4f+side)*1.7f;val impact=hitPulse*sin(hitPulse*PI).toFloat();c.translate(0f,bob-5f*impact);c.rotate(sin(time*3.4f+side)*2.5f-lean*6f+impact*8f)
+        c.save();val bob=sin(time*2.7f+side)*1.15f;val impact=hitPulse*sin(hitPulse*PI).toFloat();c.translate(0f,bob-2.5f*impact);c.rotate(sin(time*2.7f+side)*1.2f-lean*5f+impact*5f,0f,-24f)
         // Independently cached character-and-hull artwork, with the live cannon pivot kept separate.
         val blinking=(time+side*1.31f)%4.7f in 4.5f..4.69f
         image(c,if(blinking||hit)blinkCaptains[side] else captains[side],-47f,-72f,47f,15.7f,if(hit)220 else 255)
@@ -194,11 +222,11 @@ internal class HarborArt(private val context:android.content.Context) {
         c.save();c.translate(0f,-FlightPhysics.PIVOT);c.rotate(-aim)
         val kick=if(charge>0f)0f else recoil*4f
         image(c,cannon,-8f-kick,-11f,FlightPhysics.MUZZLE-kick,11f)
-        val ammoColor=gems[ammo.coerceIn(0,5)]
-        line(c,7f,-3.3f,26f,-3.3f,navy,8f);line(c,7f,-3.3f,26f,-3.3f,ammoColor,5.6f)
-        glowSpot(c,29f,0f,10f,alpha(ammoColor,.7f))
+        val ammoColor=if(bomb)0xffffbb65.toInt()else gems[ammo.coerceIn(0,5)]
+        line(c,7f,-3.3f,26f,-3.3f,navy,8f);line(c,7f,-3.3f,26f,-3.3f,ammoColor,7f)
+        dot(c,22f,0f,8f,navy);if(bomb)ability(c,22f,0f,0,true)else gem(c,22f,0f,ammo,7.5f)
         dot(c,FlightPhysics.MUZZLE-kick,0f,6f,navy);dot(c,FlightPhysics.MUZZLE-kick,0f,4.8f,ammoColor);dot(c,FlightPhysics.MUZZLE-kick-1.5f,-1.7f,1.3f,Color.WHITE)
-        if(charge>0f){glowSpot(c,FlightPhysics.MUZZLE,0f,7f+charge*9f,alpha(gems[ammo.coerceIn(0,5)],.65f));dot(c,FlightPhysics.MUZZLE,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
+        if(charge>0f){glowSpot(c,FlightPhysics.MUZZLE,0f,7f+charge*9f,alpha(ammoColor,.65f));dot(c,FlightPhysics.MUZZLE,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
     }
@@ -230,8 +258,8 @@ internal class HarborArt(private val context:android.content.Context) {
         label(c,itemName(kind),x,y-21f,12f,itemColor(kind),true,true)
     }
     fun floatingItem(c:Canvas,d:Debris,water:Float,time:Float){
-        val sinking=d.waterAge>=0f&&(!d.crate||d.waterAge>=3f)
-        val age=(d.waterAge-(if(d.crate)3f else 0f)).coerceAtLeast(0f)
+        val sinking=d.waterAge>=0f&&(!d.crate||d.waterAge>=CRATE_FLOAT)
+        val age=(d.waterAge-(if(d.crate)CRATE_FLOAT else 0f)).coerceAtLeast(0f)
         val fade=if(sinking)(1f-age/1.15f).coerceIn(0f,1f)else 1f
         c.save()
         if(sinking)c.saveLayerAlpha(RectF(d.x-27f,d.y-28f,d.x+27f,d.y+28f),(fade*205f).toInt())
@@ -240,7 +268,7 @@ internal class HarborArt(private val context:android.content.Context) {
         if(sinking)c.restore()
         c.restore()
         if(d.waterAge>=0f){
-            if(d.crate&&!sinking){val remain=(1f-d.waterAge/3f).coerceIn(0f,1f)
+            if(d.crate&&!sinking){val remain=(1f-d.waterAge/CRATE_FLOAT).coerceIn(0f,1f)
                 rect(c,d.x-14f,d.y-24f,28f,4f,navy,2f);rect(c,d.x-13f,d.y-23f,26f*remain,2f,gold,1f)}
             val f=if(sinking)fade else .9f
             line(c,d.x-18f,water+2f,d.x-7f,water+2f,alpha(0xffddfff7.toInt(),f*.8f),1.5f)
@@ -274,6 +302,7 @@ internal class HarborArt(private val context:android.content.Context) {
         else{val col=gems[color.coerceIn(0,5)];c.save();c.translate(x,y);c.rotate((x+y)*3f)
             path(c,poly(-size*a,-size*.7f*a,size*a,-size*.4f*a,size*.3f*a,size*a),alpha(col,a),alpha(Color.WHITE,a*.6f),.7f);c.restore()}
     }
+    fun blastArea(c:Canvas,x:Float,y:Float){solid(0x33ffb65c);c.drawCircle(x,y,BOMB_RADIUS,p);p.color=0xffffc875.toInt();p.style=Paint.Style.STROKE;p.strokeWidth=2.2f;c.drawCircle(x,y,BOMB_RADIUS,p);p.style=Paint.Style.FILL}
     fun aimImpact(c:Canvas,x:Float,y:Float,col:Int){
         solid(0xff102034.toInt());p.style=Paint.Style.STROKE;p.strokeWidth=6f;c.drawCircle(x,y,14f,p)
         solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawCircle(x,y,14f,p);p.style=Paint.Style.FILL
@@ -339,18 +368,18 @@ internal class HarborArt(private val context:android.content.Context) {
     fun banner(c:Canvas,text:String,sub:String){
         panel(c,307f,214f,386f,100f,16f);label(c,text,500f,246f,24f,gold,true,true);label(c,sub,500f,294f,38f,warmWhite,true,true)
     }
-    fun hud(c:Canvas,s:Int,b:Boat,cpu:Boolean){
+    fun hud(c:Canvas,s:Int,b:Boat,cpu:Boolean,health:Float=b.hp.toFloat(),ammoPulse:Float=0f,bomb:Boolean=b.bombSelected){
         val x=s*500f;val team=if(s==0)0xffd25445.toInt()else 0xff338cbd.toInt()
         panel(c,x+5,4f,490f,39f,9f)
         gradient(8f,38f,glow(team,.20f),shade(team,.63f));c.drawRoundRect(x+9,8f,x+112,39f,6f,6f,p);p.shader=null
         badgePortrait(c,s,x+26,23f,15f);label(c,if(cpu)"CPU"else if(s==0)"COCO"else "FINLEY",x+74,28f,14f,warmWhite,true,true)
         rect(c,x+122,10f,135f,20f,0xff101f36.toInt(),8f)
         val healthColor=if(b.hp<28)0xffee7357.toInt()else if(b.hp<60)0xffffca59.toInt()else 0xff87d96b.toInt()
-        if(b.hp>0){gradient(12f,28f,glow(healthColor,.36f),shade(healthColor,.70f));c.drawRoundRect(x+124,12f,x+124+131*b.hp/100f,28f,6f,6f,p);p.shader=null}
+        if(health>0){gradient(12f,28f,glow(healthColor,.36f),shade(healthColor,.70f));c.drawRoundRect(x+124,12f,x+124+131*health/100f,28f,6f,6f,p);p.shader=null}
         label(c,"${b.hp} HP",x+189,25f,12f,warmWhite,true,true)
         for(i in 0..1){val xx=x+269+i*18;val col=if(i<b.lives)0xffef8b79.toInt()else 0xff415365.toInt();val h=Path().apply{moveTo(xx,17f);cubicTo(xx-7,9f,xx-13,17f,xx,28f);cubicTo(xx+13,17f,xx+7,9f,xx,17f);close()};path(c,h,col,0xff21334b.toInt(),1f)}
-        gem(c,x+326,22f,b.ammo,14f);gem(c,x+365,22f,b.next,10f)
-        label(c,"NOW",x+326,39f,7.2f,cream);label(c,"NEXT",x+365,39f,7.2f,cream)
+        rect(c,x+304,7f,44f,32f,0xff385269.toInt(),6f);if(bomb)ability(c,x+326,20f,0,true)else gem(c,x+326,20f,b.ammo,15.5f+ammoPulse);gem(c,x+365,20f,if(bomb)b.ammo else b.next,9f)
+        label(c,if(bomb)"BOMB"else "NOW",x+326,39f,9f,cream);label(c,"NEXT",x+365,39f,8f,cream)
         for(i in 0..2){val xx=x+402+i*31f;ability(c,xx,15f,i,b.items(i)>0);label(c,b.items(i).toString(),xx,35f,12f,warmWhite,true,true)}
     }
     fun meter(c:Canvas,x:Float,y:Float,w:Float,amount:Float){rect(c,x,y,w,8f,ink,4f);val a=amount.coerceIn(0f,1f);if(a>0f){solid(Color.WHITE);p.shader=LinearGradient(x,y,x+w,y,intArrayOf(0xff76db6a.toInt(),0xffffc94a.toInt(),0xffee5149.toInt()),null,Shader.TileMode.CLAMP);c.drawRoundRect(x+1,y+1,x+1+(w-2)*a,y+7,3f,3f,p);p.shader=null}}
