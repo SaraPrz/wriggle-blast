@@ -4,7 +4,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 enum class BotDifficulty(val pause:Float,val aimRate:Float,val error:Float,val greed:Float) {
-    EASY(.85f,78f,9f,.65f), NORMAL(.48f,120f,4f,1f), HARD(.28f,160f,1.8f,1.25f)
+    EASY(.85f,78f,9f,.65f), NORMAL(.35f,120f,4f,1f), HARD(.24f,160f,1.8f,1.25f)
 }
 internal enum class HitKind { CELL, BOAT, WATER, LOST }
 internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null)
@@ -18,6 +18,8 @@ internal object Ballistics {
         val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb)
         val dt=FlightPhysics.DT
         var time=state.time+delay
+        var anchor=Ceiling.anchor(state.ceiling);var forecastCells:List<Cell> = state.cells
+        var expanded:MutableList<Cell>?=null
         var w0=state.boats[0].water;var w1=state.boats[1].water
         var surge0=state.boats[0].waterSurge;var surge1=state.boats[1].waterSurge
         val x0=if(owner==0)origin else state.boats[0].x
@@ -27,12 +29,14 @@ internal object Ballistics {
             time+=dt
             w0=FlightPhysics.waterAfter(w0,time,dt,state.practice);w1=FlightPhysics.waterAfter(w1,time,dt,state.practice)
             val d0=FlightPhysics.surgeStep(surge0,dt);val d1=FlightPhysics.surgeStep(surge1,dt);w0=(w0+d0).coerceIn(112f,455f);w1=(w1+d1).coerceIn(112f,455f);surge0-=d0;surge1-=d1
-            FlightPhysics.advance(p,dt,time%10f>=5f)
+            val descent=Ceiling.distance(time,state.practice);val nextAnchor=Ceiling.anchor(descent)
+            if(nextAnchor<anchor){val list=expanded?:state.cells.toMutableList().also{expanded=it;forecastCells=it};while(anchor>nextAnchor){anchor-=2;Ceiling.pair(list,anchor,descent,state.round)}}
+            FlightPhysics.advance(p,dt,FlightPhysics.gateOpen(time))
             if(i%pointStride.coerceAtLeast(1)==0)points?.add(FlightPoint(p.x,p.y))
-            val kind=FlightPhysics.collision(p,state.cells,x0,x1,w0,w1)
+            val kind=FlightPhysics.collision(p,forecastCells,x0,x1,w0,w1,descent)
             if(kind!=null){
-                val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,state.cells)else null
-                return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,cell?.copy())
+                val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,forecastCells,descent)else null
+                return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,cell?.copy(descent=descent))
             }
         }
         return Forecast(HitKind.LOST,owner,p.x,p.y,p.age)
@@ -64,7 +68,7 @@ internal class TacticalBot(private val rng:Random) {
     // Spread the 65 forecasts over simulation ticks instead of blocking the UI for all of them.
     private fun incrementalChoice(state:State,level:BotDifficulty):ShotPlan?{
         val b=state.boats[1]
-        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>100f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchState=State(state.boats.map{it.copy()}.toMutableList(),state.cells.map{it.copy()}.toMutableList(),time=state.time);val snapshot=checkNotNull(searchState);searchGroups=snapshot.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,snapshot.cells)}}
+        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>100f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchState=State(state.boats.map{it.copy()}.toMutableList(),state.cells.map{it.copy()}.toMutableList(),time=state.time,round=state.round,practice=state.practice);val snapshot=checkNotNull(searchState);searchGroups=snapshot.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,snapshot.cells)}}
         val snapshot=checkNotNull(searchState)
         repeat(4){
             if(searchIndex<65){
@@ -91,12 +95,12 @@ internal class TacticalBot(private val rng:Random) {
             HitKind.WATER -> if(f.side==side)-16f else 2f
             HitKind.LOST -> -20f
             HitKind.CELL -> {
-                val c=f.cell!!;val n=groups[c]?:1
+                val c=f.cell!!;val n=groups.entries.firstOrNull{it.key.side==c.side&&it.key.row==c.row&&it.key.col==c.col}?.value?:1
                 val nearby=state.cells.count{it.side==c.side&&abs(it.x-c.x)<55f&&abs(it.y-c.y)<55f}
                 val pressure=((c.y+65f-b.water)*.15f).coerceIn(0f,16f)
                 when{
                     c.side==side && bomb -> 8f+nearby*2.6f+pressure
-                    c.side==side && c.color==b.ammo -> 11f+n*3.1f+pressure+if(c.row<=1)4f else 0f
+                    c.side==side && c.color==b.ammo -> 11f+n*3.1f+pressure+if(c.row<=Ceiling.anchor(state.ceiling)+1)4f else 0f
                     c.side==side -> 1.5f+nearby*.8f+if(c.color==GRAY)2f else 0f
                     bomb || c.color==b.ammo -> -4f // usually helps the rival clear their ceiling
                     else -> (7f+nearby*1.1f)*difficulty.greed
@@ -117,7 +121,7 @@ internal class TacticalBot(private val rng:Random) {
         }
         return checkNotNull(best)
     }
-    private fun interceptTime(y:Float,vy:Float,water:Float,gravity:Float=155f):Float{
+    private fun interceptTime(y:Float,vy:Float,water:Float,gravity:Float=FallingMotion.BLOCK_GRAVITY):Float{
         val d=(water-17f-y).coerceAtLeast(0f)
         return ((-vy+sqrt(vy*vy+2*gravity*d))/gravity).coerceAtLeast(0f)
     }
@@ -130,7 +134,7 @@ internal class TacticalBot(private val rng:Random) {
             if(dir==previous&&dir!=0)value+=2f
             if(dir!=0&&previous!=0&&dir!=previous)value-=4f
             for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=CRATE_FLOAT))continue
-                val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,if(d.crate)72f else 155f);if(t>1.6f)continue
+                val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,FallingMotion.gravity(d.crate));if(t>1.6f)continue
                 val at=(b.x+dir*BOAT_SPEED*t).coerceIn(lo,hi);val distance=abs(at-d.x)
                 if(d.crate&&b.charges<ITEM_CAP){
                     val toward=(d.x-b.x)*dir>0f

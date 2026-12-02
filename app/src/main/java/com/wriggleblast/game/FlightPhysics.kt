@@ -14,6 +14,7 @@ internal object FlightPhysics {
     fun launchSpeed(power:Float):Float {val q=if(power.isFinite())power.coerceIn(0f,1f)else .5f;return 160f+440f*q}
     fun waterAfter(water:Float,time:Float,dt:Float,practice:Boolean)=if(practice)water else (water-dt*(.32f+time/90f)).coerceAtLeast(112f)
     fun surgeStep(remaining:Float,dt:Float):Float = if(abs(remaining)<.05f)remaining else remaining*(1f-exp(-dt*5f))
+    fun gateOpen(time:Float)=time%10f>=4f
     fun advance(p:Shot,dt:Float,gateOpen:Boolean){
         val old=p.x;p.age+=dt;p.vy+=G*dt;p.x+=p.vx*dt;p.y+=p.vy*dt
         if(p.x<5f||p.x>995f){p.x=p.x.coerceIn(5f,995f);p.vx*= -.75f}
@@ -21,16 +22,16 @@ internal object FlightPhysics {
             p.x=if(old<500f)497f else 503f;p.vx*= -.8f
         }
     }
-    fun hitCell(p:Shot,cells:List<Cell>):Cell?{
+    fun hitCell(p:Shot,cells:List<Cell>,descent:Float?=null):Cell?{
         val rr=(TILE_RADIUS+6f)*(TILE_RADIUS+6f)
         // Reject distant columns/rows before doing any distance calculations.
-        for(i in cells.indices){val c=cells[i];val dy=c.y-p.y;if(abs(dy)>=25f)continue;val dx=c.x-p.x;if(dx*dx+dy*dy<rr)return c}
+        for(i in cells.indices){val c=cells[i];val y=if(descent==null)c.y else 65f+c.row*32f+descent;if(y>=Ceiling.BOTTOM||p.y<43f)continue;val dy=y-p.y;if(abs(dy)>=25f)continue;val dx=c.x-p.x;if(dx*dx+dy*dy<rr)return c}
         return null
     }
     fun hitBoat(p:Shot,x:Float,water:Float)=p.age>.18f&&abs(p.x-x)<28f&&abs(p.y-(water-17f))<23f
     fun expired(p:Shot)=p.age>=6f||p.y< -700f
-    fun collision(p:Shot,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float):HitKind? {
-        if(hitCell(p,cells)!=null)return HitKind.CELL
+    fun collision(p:Shot,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float,descent:Float?=null):HitKind? {
+        if(hitCell(p,cells,descent)!=null)return HitKind.CELL
         val right=p.x>=500f;val x=if(right)x1 else x0;val water=if(right)w1 else w0
         return when{hitBoat(p,x,water)->HitKind.BOAT;p.y>=water->HitKind.WATER;expired(p)->HitKind.LOST;else->null}
     }

@@ -11,6 +11,10 @@ internal class LanMotion {
     private val fromShotX=FloatArray(2)
     private val fromShotY=FloatArray(2)
     private val smoothShot=BooleanArray(2)
+    private data class DebrisPose(val x:Float,val y:Float,val angle:Float)
+    private var fromDebris=HashMap<Int,DebrisPose>()
+    private var nextDebris=HashMap<Int,DebrisPose>()
+    private val oldDebris=HashMap<Int,Debris>()
     private fun fraction(now:Long)=((now-startAt)/40_000_000f).coerceIn(0f,1f)
     private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
     fun observe(next:State,now:Long){
@@ -29,10 +33,18 @@ internal class LanMotion {
                 fromShotY[s]=if(smoothShot[s])mix(fromShotY[s],prior!!.y,fraction(now))else shot.y
             }
         }
+        oldDebris.clear();if(old!=null&&old.round==next.round)for(d in old.debris)if(d.id!=0)oldDebris[d.id]=d
+        nextDebris.clear()
+        for(d in next.debris){val prior=oldDebris[d.id]?:continue
+            if(kotlin.math.abs(prior.x-d.x)<60f&&kotlin.math.abs(prior.y-d.y)<60f)nextDebris[d.id]=DebrisPose(debrisX(prior,now),debrisY(prior,now),debrisAngle(prior,now))}
+        val tmp=fromDebris;fromDebris=nextDebris;nextDebris=tmp
         target=next;startAt=now
     }
     fun boatX(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].x else mix(fromX[side],state.boats[side].x,fraction(now))
     fun water(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].water else mix(fromWater[side],state.boats[side].water,fraction(now))
+    fun debrisX(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.x,d.x,fraction(now))}?:d.x
+    fun debrisY(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.y,d.y,fraction(now))}?:d.y
+    fun debrisAngle(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.angle,d.angle,fraction(now))}?:d.angle
     fun shotX(shot:Shot,now:Long)=if(smoothShot[shot.owner])mix(fromShotX[shot.owner],shot.x,fraction(now))else shot.x
     fun shotY(shot:Shot,now:Long)=if(smoothShot[shot.owner])mix(fromShotY[shot.owner],shot.y,fraction(now))else shot.y
 }

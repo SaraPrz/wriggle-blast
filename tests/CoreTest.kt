@@ -49,7 +49,7 @@ fun main() {
         check(gem.waterAge>=0f&&gem in s.debris)
         val water=b.water
         repeat(20){e.step(1f/60,listOf(Input(),Input()))}
-        check(gem.y>b.water&&water-b.water<1f)
+        check(gem.y>b.water&&abs(water-b.water-b.waterSurge-1.8f)<.3f)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
         repeat(100){e.step(1f/60,listOf(Input(),Input()))}
@@ -327,6 +327,102 @@ fun main() {
             e.step(FlightPhysics.DT,listOf(Input(),h.remote));h.publish(e.state);until{c.latest?.boats?.get(1)?.seenSpecial==1}
             check(c.latest!!.boats[1].tides==0&&c.latest!!.boats[0].waterSurge<0f)
         }finally{c.close();h.close()}
+    }
+    test("ceiling moves continuously and new rows enter above the rail"){
+        val e=Engine(301);val s=e.state;val cell=s.cells.first();val base=cell.y
+        s.time=11.9f
+        var prev=cell.y
+        repeat(150){
+            e.step(FlightPhysics.DT,listOf(Input(),Input()))
+            check(cell.y>=prev&&cell.y-prev<.12f);prev=cell.y
+        }
+        check(cell.y>base&&s.cells.any{it.row<0}&&s.cells.all{it.descent==s.ceiling})
+        check(Ceiling.warning(10f,false)&&!Ceiling.warning(10f,true))
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
+    }
+    test("trajectory agrees during ceiling descent and scheduled row entry"){
+        var cases=0
+        for(time in listOf(11.7f,12.5f,32.4f,33.5f))for(angle in listOf(60f,90f,120f))for(power in listOf(.55f,.85f,1f)){
+            val e=Engine(302);val s=e.state
+            // Advance the same authoritative schedule rather than changing only the clock.
+            repeat((time*60).toInt()){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+            if(s.winner!=-1)continue
+            val points=mutableListOf<FlightPoint>()
+            val f=Ballistics.trace(s,0,angle,power,points=points)
+            val actual=mutableListOf<FlightPoint>();e.flightObserver={actual+=FlightPoint(it.x,it.y)}
+            val input=listOf(Input(fire=1,aim=angle,releaseAim=angle,power=power),Input())
+            var steps=0;do{e.step(FlightPhysics.DT,input);steps++}while(s.shots.isNotEmpty()&&steps<370)
+            val hit=checkNotNull(e.lastImpact[0])
+            // Detached debris can displace water; in that dynamic world a later miss is not guaranteed.
+            if(f.kind==HitKind.CELL&&hit.kind==HitKind.CELL){
+                check(points.size==actual.size+1)
+                for(i in actual.indices)check(kotlin.math.hypot(points[i+1].x-actual[i].x,points[i+1].y-actual[i].y)<=.05f)
+                check(kotlin.math.hypot(f.x-hit.x,f.y-hit.y)<=.05f);cases++
+            }
+        }
+        check(cases>=12);println("  $cases moving-ceiling cell trajectories verified")
+    }
+    test("physical debris accelerates, lands and damps without sinusoidal rotation"){
+        val d=Debris(0,200f,260f,0f,1,true,vx=12f,spin=42f)
+        val g=Debris(0,200f,260f,0f,1,false,vx=8f,spin=100f)
+        repeat(30){FallingMotion.fall(d,FlightPhysics.DT);FallingMotion.fall(g,FlightPhysics.DT)}
+        check(g.y>d.y&&g.vy>d.vy&&d.angle>0f&&g.angle>d.angle)
+        FallingMotion.land(d,440f);val spin=abs(d.spin)
+        repeat(120){FallingMotion.float(d,440f,FlightPhysics.DT)}
+        check(abs(d.y-436f)<.2f&&abs(d.angle)<1f&&abs(d.spin)<spin)
+        check(d.waterAge<CRATE_FLOAT)
+    }
+    test("captain springs settle and aim pose remains immediate"){
+        val c=CaptainMotion()
+        c.step(1f/60,1f,false);check(c.pose==1&&c.tilt<0f)
+        c.trigger(3);check(c.pose==3&&c.recoil==1f)
+        repeat(60){c.step(1f/60,0f,false)}
+        check(abs(c.tilt)<.2f&&abs(c.heave)<.2f&&c.recoil<.01f&&c.pose==0)
+        c.trigger(4);check(c.pose==4)
+        c.step(1f/60,0f,true);check(c.pose==2)
+        c.trigger(5);check(c.pose==5);c.trigger(6);check(c.pose==6)
+    }
+    test("reload pacing preserves one projectile and item opportunity cost"){
+        val e=Engine(303);val s=e.state
+        val b=s.boats[0];b.tides=1
+        e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f),Input()))
+        repeat(36){e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f),Input()))}
+        check(b.reload==0f&&s.shots.isNotEmpty()&&!canFire(s,0))
+        s.shots.clear();check(canFire(s,0))
+        e.step(FlightPhysics.DT,listOf(Input(fire=1,special=1,weapon=1),Input()))
+        check(b.reload>=.84f&&b.tides==0)
+        println("  normal minimum reload ${RELOAD_SECONDS}s vs .85s previously; items ${ITEM_RELOAD_SECONDS}s")
+    }
+    test("small matches accumulate supply credit and rotate item rewards"){
+        val e=Engine(304);val s=e.state;val items=mutableListOf<Int>()
+        repeat(12){s.cells.clear();s.cells+=Cell(0,0,5,1);e.impact(Shot(0,235f,65f,0f,0f,1),s.cells.first())
+            for(d in s.debris)if(d.crate)items+=d.item;s.debris.clear()}
+        check(items.size==3&&items.toSet().size==3)
+    }
+    test("practice fixture supports a large connected match and physical detachment"){
+        val e=Engine(42,practice=true);val s=e.state;s.debris.clear()
+        val c=s.cells.first{it.side==0&&it.color==0}
+        e.impact(Shot(0,c.x,c.y,0f,0f,0),c)
+        check(s.boats[0].matchCount==10&&s.boats[0].detachedCount==6)
+        check(s.debris.count{!it.crate}==6&&s.debris.any{it.crate})
+        check(s.bursts.count{it.kind==7}==10)
+    }
+    test("LAN motion interpolates identified debris without changing authoritative positions"){
+        val a=Engine(305).state;val b=Engine(305).state
+        val d=Debris(0,200f,200f,100f,1,angle=12f,id=7)
+        a.debris+=d;b.debris+=d.copy(x=204f,y=208f,angle=16f)
+        val l=LanMotion();l.observe(a,1_000_000_000L);l.observe(b,1_040_000_000L)
+        val q=b.debris.single();check(abs(l.debrisY(q,1_060_000_000L)-204f)<.001f&&abs(l.debrisAngle(q,1_060_000_000L)-14f)<.001f)
+        check(q.y==208f&&q.angle==16f&&d.y==200f)
+    }
+    test("same seed and commands produce identical motion snapshots"){
+        val a=Engine(306);val b=Engine(306)
+        repeat(60*35){k->
+            val i=listOf(Input(move=if(k%120<60)1 else -1,fire=k/180,aim=82f,power=.85f),Input())
+            a.step(FlightPhysics.DT,i);b.step(FlightPhysics.DT,i)
+            check(a.state==b.state)
+        }
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)

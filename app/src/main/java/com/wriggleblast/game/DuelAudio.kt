@@ -18,13 +18,13 @@ internal class DuelAudio(context:Context) {
         const val SHOT=0; const val HIT=1; const val SPLASH=2; const val PICKUP=3
         const val BLAST=4; const val WIN=5; const val TAP=6; const val COUNT=7
         const val GO=8; const val LOSE=9; const val POWER=10; const val GEM=11
-        const val GATE=12; const val HURT=13; const val CHARGE=14; const val SURGE=15; const val REPAIR=16; const val RECOLOR=17
+        const val GATE=12; const val HURT=13; const val CHARGE=14; const val SURGE=15; const val REPAIR=16; const val RECOLOR=17; const val BOMB_LAUNCH=18; const val DROP=19
     }
     private val prefs=context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private val effectsAttributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val musicAttributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private val pool=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(effectsAttributes).build()
-    private val ids=IntArray(18)
+    private val ids=IntArray(20)
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val main=Handler(Looper.getMainLooper())
     private var released=false
@@ -32,7 +32,7 @@ internal class DuelAudio(context:Context) {
     private var inMatch=false
     private var music:MediaPlayer?=null
     private var musicReady=false
-    private val folder=File(context.cacheDir,"wriggle-audio-v4")
+    private val folder=File(context.cacheDir,"wriggle-audio-v5")
     init {
         folder.mkdirs()
         pool.setOnLoadCompleteListener{_,id,status->if(status==0)ready.add(id)}
@@ -91,7 +91,7 @@ internal class DuelAudio(context:Context) {
     }
     private fun makeEffect(file:File,kind:Int){
         val sr=22050
-        val duration=when(kind){SHOT->.24f;HIT->.18f;SPLASH->.38f;PICKUP->.36f;BLAST->.63f;WIN->1.05f;TAP->.085f;COUNT->.16f;GO->.38f;LOSE->.85f;POWER->.44f;GEM->.25f;GATE->.37f;HURT->.28f;SURGE->.72f;REPAIR->.49f;RECOLOR->.21f;else->.18f}
+        val duration=when(kind){SHOT->.24f;HIT->.18f;SPLASH->.38f;PICKUP->.36f;BLAST->.63f;WIN->1.05f;TAP->.085f;COUNT->.16f;GO->.38f;LOSE->.85f;POWER->.44f;GEM->.25f;GATE->.37f;HURT->.28f;SURGE->.72f;REPAIR->.49f;RECOLOR->.21f;BOMB_LAUNCH->.32f;DROP->.38f;else->.18f}
         val n=(sr*duration).toInt();val random=Random(124+kind);var low=0f;var phase=0f
         wave(file,sr,n){i->
             val t=i.toFloat()/sr;val a=t/duration;val noise=random.nextFloat()*2f-1f;low=low*.89f+noise*.11f
@@ -104,23 +104,25 @@ internal class DuelAudio(context:Context) {
                 return (sin(2f*PI.toFloat()*note*lt)*.52f+sin(2f*PI.toFloat()*note*2f*lt)*.17f)*en
             }
             when(kind){
-                SHOT->{phase+=2f*PI.toFloat()*(470f-350f*a)/sr;(sin(phase)*.36f+low*1.1f+noise*.23f)*env}
+                SHOT->{phase+=2f*PI.toFloat()*(160f-95f*a)/sr;val snap=exp(-t*82f);(sin(phase)*.48f+low*.9f+noise*.15f)*env+(osc(1450f)*.10f+noise*.14f)*snap}
                 HIT->(osc(170f)*.35f+low*.65f+osc(480f)*.15f)*env
-                SPLASH->(low*1.9f+noise*.20f+osc(340f)*.08f)*env
-                PICKUP->melody(floatArrayOf(523.25f,659.25f,880f,1046.5f))*.8f
-                BLAST->(low*1.8f+osc(65f)*.55f+noise*.17f)*env
+                SPLASH->{val spray=exp(-t*17f)*min(1f,t*160f);val bubble=osc(130f+110f*a)*sin(PI.toFloat()*a)*.12f;low*1.4f*env+noise*.22f*spray+bubble}
+                PICKUP->(osc(660f)*.26f*exp(-t*11f)+osc(990f)*.14f*exp(-t*8f)+low*.4f*exp(-t*30f))*min(1f,t*180f)
+                BLAST->{phase+=2f*PI.toFloat()*(84f-42f*a)/sr;(low*1.5f+sin(phase)*.53f)*env+noise*.22f*exp(-t*29f)*min(1f,t*240f)}
                 WIN->melody(floatArrayOf(523.25f,659.25f,783.99f,1046.5f,1318.5f))
                 TAP->(osc(820f)*.38f+osc(1230f)*.12f+noise*.09f)*env
                 COUNT->(osc(523.25f)*.45f+osc(1046.5f)*.15f)*env
                 GO->melody(floatArrayOf(659.25f,987.77f,1318.5f))
                 LOSE->melody(floatArrayOf(392f,349.23f,293.66f,196f))*.78f
-                POWER->melody(floatArrayOf(392f,587.33f,783.99f,1174.66f))
-                GEM->(osc(660f)*.35f+osc(990f)*.22f+osc(1485f)*.14f)*env
+                POWER->(osc(310f)*.24f+low*.45f)*env
+                GEM->{val chime=(osc(540f)*.22f+osc(810f)*.16f+osc(1082f)*.10f)*exp(-t*9f);(chime+low*.48f*exp(-t*32f))*min(1f,t*170f)}
                 GATE->(osc(180f)*.26f+low*.95f+noise*.10f)*env
                 HURT->(osc(105f)*.50f+low*1.05f)*env
                 SURGE->(low*1.5f+noise*.12f+osc(125f+90f*a)*.12f)*sin(PI.toFloat()*a)
-                REPAIR->melody(floatArrayOf(440f,554.37f,659.25f,880f))*.85f
-                RECOLOR->(osc(470f+150f*a)*.38f+osc(940f)*.12f)*env
+                REPAIR->((osc(330f)+osc(495f)*.55f+osc(660f)*.35f)*.24f*sin(PI.toFloat()*a)+low*.45f*exp(-t*18f))*min(1f,t*120f)
+                RECOLOR->(osc(470f+150f*a)*.22f+low*.65f)*env
+                BOMB_LAUNCH->{phase+=2f*PI.toFloat()*(114f-58f*a)/sr;(sin(phase)*.56f+low*.9f)*env+noise*.16f*exp(-t*45f)}
+                DROP->{val click=exp(-((t%.085f)*65f));(low*.85f+osc(180f)*.16f)*click*(1-a)*min(1f,t*220f)}
                 else->{phase+=2f*PI.toFloat()*(360f+420f*a)/sr;sin(phase)*.34f*env}
             }
         }

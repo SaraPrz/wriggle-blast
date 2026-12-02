@@ -62,7 +62,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.panel(c,97f,433f,186f,42f);art.label(c,"COCO",190f,460f,23f,0xffffdf9b.toInt(),true,true);art.panel(c,373f,433f,186f,42f);art.label(c,"FINLEY",466f,460f,23f,0xffffdf9b.toInt(),true,true)
         art.panel(c,648f,78f,319f,402f,22f);art.label(c,"CHOOSE A DUEL",807f,113f,24f,0xffffe8bb.toInt(),true,true)
         for(i in buttons.indices)art.button(c,672f,130f+i*66,270f,53f,buttons[i].first,colors[i])
-        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.label(c,"HARBOR SHOWDOWN  •  0.12",808f,532f,18f,0xffe6f5eb.toInt(),true,true)
+        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.button(c,612f,506f,145f,40f,if(prefs.getBoolean("haptics",false))"HAPTIC ON"else "HAPTIC OFF",0xff347e9f.toInt());art.label(c,"0.13 PLAYTEST",858f,532f,16f,0xffe6f5eb.toInt(),true,true)
         c.restore();postInvalidateDelayed(33)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
@@ -72,6 +72,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
                 if(x in 48f..226f){audio?.play(DuelAudio.TAP);help()}
                 else if(x in 236f..412f){prefs.edit().putBoolean("sound",!prefs.getBoolean("sound",true)).apply();audio?.refresh();audio?.play(DuelAudio.TAP)}
                 else if(x in 422f..602f){prefs.edit().putBoolean("music",!prefs.getBoolean("music",true)).apply();audio?.refresh();audio?.play(DuelAudio.TAP)}
+                else if(x in 612f..757f){val enabled=!prefs.getBoolean("haptics",false);prefs.edit().putBoolean("haptics",enabled).apply();if(enabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)}
             }
             performClick()
         };return true
@@ -155,33 +156,36 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val pickupKind=IntArray(2)
     private val previewPoints=Array(2){mutableListOf<FlightPoint>()}
     private var diagnostics=false
-    private var matchFlash=0f
-    private var matchSize=0
+    private val captains=Array(2){CaptainMotion()}
+    private val launchSeen=IntArray(2)
+    private fun haptic(s:Int){if(owns(s)&&prefs.getBoolean("haptics",false))performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)}
     private var visualTime=0f
     private var visualDt=0f
     private var visualPrev=0L
     private var bannerKey=""
     private var bannerAge=0f
     private val sparks=ArrayList<VisualSpark>()
-    private val seenBursts=mutableMapOf<String,Float>()
+    private val seenBursts=HashMap<Int,Float>()
+    private val currentBursts=HashSet<Int>()
     private data class VisualSpark(var x:Float,var y:Float,var vx:Float,var vy:Float,var life:Float,val total:Float,val color:Int,val size:Float,val water:Boolean)
     private fun updateVisuals(){
         val now=System.nanoTime()
         visualDt=if(visualPrev==0L||paused||frozen())0f else ((now-visualPrev)/1e9).toFloat().coerceIn(0f,.05f)
         visualPrev=now;visualTime+=visualDt
         for(s in 0..1){val b=state.boats[s];if(lastAmmo[s]!=b.ammo){lastAmmo[s]=b.ammo;ammoPulse[s]=1f};ammoPulse[s]=(ammoPulse[s]-visualDt*3f).coerceAtLeast(0f);displayedHealth[s]+=(b.hp-displayedHealth[s])*(1f-exp(-visualDt*12f));useNotice[s]=(useNotice[s]-visualDt).coerceAtLeast(0f);impactNotice[s]=(impactNotice[s]-visualDt).coerceAtLeast(0f)}
-        matchFlash=(matchFlash-visualDt*1.6f).coerceAtLeast(0f)
+        for(s in 0..1){val b=state.boats[s];captains[s].step(visualDt,b.velocityX/BOAT_SPEED,if(owns(s))gestures[s].active else b.charge>0f)}
         for(s in 0..1){hitPulse[s]=(hitPulse[s]-visualDt*1.65f).coerceAtLeast(0f);pickupPulse[s]=(pickupPulse[s]-visualDt*1.25f).coerceAtLeast(0f)}
         if(frozen())return
         val iter=sparks.iterator()
         while(iter.hasNext()){val p=iter.next();p.life-=visualDt;if(p.life<=0f){iter.remove();continue};p.vy+=visualDt*if(p.water)180f else 105f;p.x+=p.vx*visualDt;p.y+=p.vy*visualDt;p.vx*=exp(-visualDt*.8f)}
-        val current=mutableSetOf<String>()
-        for(b in state.bursts.take(24)){
-            val key="${b.x.toInt()}:${b.y.toInt()}:${b.color}:${b.kind}";current.add(key)
+        currentBursts.clear()
+        for(b in state.bursts.take(18)){
+            if(b.kind==7||b.kind==1)continue
+            val key=b.id;currentBursts.add(key)
             val previous=seenBursts[key]
             if(previous==null||b.ttl>previous+.07f){
                 val water=b.kind==3||b.kind==4
-                for(i in 0..4){if(sparks.size>=96)break
+                for(i in 0..2){if(sparks.size>=64)break
                     val angle=i*PI/4+b.x*.04;val speed=40f+(i%4)*19f
                     val vx=cos(angle).toFloat()*speed;val vy=if(water)-38f-abs(sin(angle).toFloat())*100f else sin(angle).toFloat()*speed-24f
                     val life=.43f+(i%3)*.10f;sparks+=VisualSpark(b.x,b.y,vx,vy,life,life,b.color,2.4f+i%3,water)
@@ -189,7 +193,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             }
             seenBursts[key]=b.ttl
         }
-        seenBursts.keys.retainAll(current)
+        seenBursts.keys.retainAll(currentBursts)
         val key=when{state.winner!=-1->"win:${state.winner}";state.roundWinner!=-1->"round:${state.roundWinner}";state.countdown>0f->"count:${ceil(state.countdown).toInt()}";else->""}
         if(key!=bannerKey){bannerKey=key;bannerAge=0f}else bannerAge+=visualDt
     }
@@ -219,7 +223,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val now=System.nanoTime()
         if(lastRound!=state.round){
             lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2)
-            lastCharges=IntArray(2);lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false
+            lastCharges=IntArray(2);launchSeen.fill(0);for(s in 0..1)captains[s]=CaptainMotion();lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false
         }
         val count=ceil(state.countdown).toInt().coerceIn(0,3)
         if(count!=lastCount){
@@ -230,13 +234,15 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(state.gateOpen!=lastGate){sound?.play(DuelAudio.GATE,.34f);lastGate=state.gateOpen}
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
-            if(state.shots.any{it.owner==s&&it.age<.075f}&&now-lastShotAt[s]>190_000_000L){
-                sound?.play(DuelAudio.SHOT,.55f,if(s==0)1.03f else .94f,pan);lastShotAt[s]=now
+            if(b.launchSerial!=launchSeen[s]){
+                launchSeen[s]=b.launchSerial;captains[s].trigger(3)
+                val shot=state.shots.firstOrNull{it.owner==s}
+                sound?.play(if(shot?.bomb==true)DuelAudio.BOMB_LAUNCH else DuelAudio.SHOT,.61f,.96f+(b.launchSerial%4)*.025f,pan);lastShotAt[s]=now;haptic(s)
             }
-            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.play(DuelAudio.PICKUP,.7f,rate=.9f+.12f*b.lastPickup,pan=pan);pickupPulse[s]=1f}
-            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;sound?.play(when(b.lastUse){0->DuelAudio.POWER;1->DuelAudio.SURGE;else->DuelAudio.REPAIR},.60f,pan=pan)}
-            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";else->"DIRECT HIT"};sound?.play(when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;else->DuelAudio.HIT},.64f,pan=pan);lastSoundAt=now}
-            if(b.hp<lastHealth[s]||b.lives<lastLives[s]){sound?.play(DuelAudio.HURT,.68f,pan=pan);shake=max(shake,1.8f);hitPulse[s]=1f;damageAmount[s]=if(b.lives<lastLives[s])lastHealth[s] else lastHealth[s]-b.hp}
+            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.play(DuelAudio.PICKUP,.7f,rate=.9f+.12f*b.lastPickup,pan=pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
+            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};sound?.play(when(b.lastUse){0->DuelAudio.POWER;1->DuelAudio.SURGE;else->DuelAudio.REPAIR},.60f,pan=pan)}
+            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";else->"DIRECT HIT"};sound?.play(when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;else->DuelAudio.HIT},.64f,pan=pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s);if(b.detachedCount>0)sound?.play(DuelAudio.DROP,.38f,pan=pan)};lastSoundAt=now}
+            if(b.hp<lastHealth[s]||b.lives<lastLives[s]){sound?.play(DuelAudio.HURT,.68f,pan=pan);captains[s].trigger(4);haptic(s);hitPulse[s]=1f;damageAmount[s]=if(b.lives<lastLives[s])lastHealth[s] else lastHealth[s]-b.hp}
             lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
         val bursts=state.bursts.size
@@ -244,6 +250,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val result=if(state.winner!=-1)state.winner else state.roundWinner
         if((state.winner!=-1&&lastWinner==-1)||(state.roundWinner!=-1&&lastRoundWinner==-1)){
             val local=if(mode=="guest")1 else 0
+            if(result in 0..1)captains[result].trigger(6)
             sound?.play(if(result==local||mode=="split"||result==2)DuelAudio.WIN else DuelAudio.LOSE,.78f)
         }
         lastWinner=state.winner;lastRoundWinner=state.roundWinner
@@ -340,27 +347,28 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         art.arenaAtmosphere(c,visualTime)
         if(visualRound!=state.round){visualRound=state.round;sparks.clear();seenBursts.clear();for(s in 0..1){lastBoatX[s]=state.boats[s].x;visualVelocity[s]=0f;visualRecoil[s]=0f;hitPulse[s]=0f;pickupPulse[s]=0f}}
         val now=System.nanoTime()
-        for(s in 0..1)art.water(c,s*500f,500f,if(mode=="guest"&&!gestures[s].active)lanMotion.water(s,state,now)else state.boats[s].water,visualTime,state.boats[s].waterSurge)
+        val interpolate=mode=="guest"&&!gestures.any{it.active}
+        for(s in 0..1)art.water(c,s*500f,500f,if(interpolate)lanMotion.water(s,state,now)else state.boats[s].water,visualTime,state.boats[s].waterSurge)
+        c.save()
+        c.save();c.clipRect(0f,43f,1000f,474f)
+        for(cell in state.cells)if(cell.y>=22f)art.liveGem(c,cell,visualTime,if(bomb(cell.side))-1 else state.boats[cell.side].ammo)
+        c.restore()
         for(s in 0..1)art.wood(c,s*500f+5,43f,480f,7f)
-        c.save();if(shake>.1f&&!gestures.any{it.active})c.translate(sin(visualTime*67f)*shake,cos(visualTime*59f)*shake*.35f)
-        state.cells.forEach{art.liveGem(c,it,visualTime,if(bomb(it.side))-1 else state.boats[it.side].ammo)}
         art.barrier(c,state.gateOpen,state.time)
         for(s in 0..1){
             val b=state.boats[s];val a=if(owns(s))controls[s].aim else b.aim
-            val authoritative=owns(s)&&gestures[s].active
-            val bx=if(mode=="guest"&&!authoritative)lanMotion.boatX(s,state,now)else b.x;val wy=if(mode=="guest"&&!authoritative)lanMotion.water(s,state,now)else b.water
+            val bx=if(interpolate)lanMotion.boatX(s,state,now)else b.x;val wy=if(interpolate)lanMotion.water(s,state,now)else b.water
             if(b.lives>0){
-                val v=((bx-lastBoatX[s])/(BOAT_SPEED*visualDt.coerceAtLeast(.008f))).coerceIn(-1f,1f)
-                val blend=1f-exp(-visualDt*12f);visualVelocity[s]+=(v-visualVelocity[s])*blend;lastBoatX[s]=bx
-                val recent=state.shots.firstOrNull{it.owner==s&&it.age<.10f};if(recent!=null)visualRecoil[s]=max(visualRecoil[s],1f-recent.age*5f) else visualRecoil[s]*=exp(-visualDt*8.5f)
-                art.wake(c,bx,wy,visualTime,visualVelocity[s])
-                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=visualRecoil[s],lean=visualVelocity[s],hitPulse=hitPulse[s],bomb=bomb(s))
+                val motion=captains[s]
+                art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
+                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s])
             }
         }
-        state.shots.forEach{shot->if(mode=="guest"){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}
-        state.debris.forEach{art.floatingItem(c,it,state.boats[it.side].water,visualTime)}
-        var effectCount=0;for(b in state.bursts)if(b.kind!=0&&(b.kind in 2..6||effectCount++<18))art.effect(c,b)
+        state.shots.forEach{shot->if(interpolate){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}
+        for(d in state.debris){val water=if(interpolate)lanMotion.water(d.side,state,now)else state.boats[d.side].water
+            if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
+        var effectCount=0;for(b in state.bursts)if(b.kind!=0&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
         for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b)
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
         c.restore()
@@ -371,6 +379,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         art.button(c,548f,44f,78f,32f,"Ⅱ",0xff365e83.toInt())
         if(mode=="practice"){art.button(c,635f,44f,96f,32f,"RESET",0xff527b97.toInt());art.button(c,737f,44f,116f,32f,if(diagnostics)"TRACE ON"else "TRACE OFF",0xff527b97.toInt());if(diagnostics)drawDiagnostics(c)}
         if(mode=="cpu")art.label(c,difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
+        if(Ceiling.warning(state.time,state.practice)){art.label(c,"CEILING DESCENDS IN "+ceil(Ceiling.START-state.time).toInt().coerceAtLeast(1),215f,61f,15f,0xffffdda1.toInt(),true,true)}
         for(s in 0..1)if(useNotice[s]>0f){val who=if(s==0)"COCO"else "FINLEY";val target=if(s==0)"FINLEY"else "COCO";val msg=when(usedKind[s]){0->"$who · BOMB";1->"$who → $target: TIDE";else->"$who · REPAIRED"};art.label(c,msg,250f+500f*s,94f,16f,Color.WHITE,true,true)}
         // Foreground guide is not hidden by gems, effects or arena HUD.
         if(screen()=="play")for(s in 0..1)if(owns(s)&&gestures[s].active)trajectory(c,s)

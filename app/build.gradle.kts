@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.wriggleblast.game"
     compileSdk = 35
-    defaultConfig { applicationId = "com.wriggleblast.game.v2preview"; minSdk = 24; targetSdk = 35; versionCode = 19; versionName = "0.12.0-playtest" }
+    defaultConfig { applicationId = "com.wriggleblast.game.v2preview"; minSdk = 24; targetSdk = 35; versionCode = 20; versionName = "0.13.0-playtest" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
