@@ -90,5 +90,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.9.0-playtest-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.9.0 — controls and performance playtest" --notes "Playtest: independent aim, movement and firing, exact release angle/power, shared flight physics, vsync-driven fixed-step simulation, reduced render allocations and shake, LAN interpolation, frame timing logs. Existing signing identity and package preserved. Both LAN phones require v0.9. Device performance remains unverified unless emulator results are attached." --prerelease
+          tag="v0.10.0-playtest-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.10.0 — aiming and power playtest" --notes "Gameplay acceptance iteration: shared launch/collision timing, full 0-100% power, charging-only trajectory, larger two-thumb controls, fine angle taps, tuned movement and feedback, stationary practice arena with reset and optional impact diagnostics. Controlled trajectory integration tests. Same signing certificate; both LAN phones require v0.10. Real-device game feel and frame rate remain to be verified." --prerelease

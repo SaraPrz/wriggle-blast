@@ -13,22 +13,25 @@ internal data class ShotPlan(val aim:Float,val power:Float,val score:Float,val h
 
 /** Forecast uses the same discrete gravity, wall and gate rules as the authoritative engine. */
 internal object Ballistics {
-    fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null):Forecast {
+    fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null,pointStride:Int=1):Forecast {
         val b=state.boats[owner]
         val p=FlightPhysics.create(owner,origin,b.water,aim,power,b.ammo)
-        val dt=1f/60f
+        val dt=FlightPhysics.DT
+        var time=state.time+delay
+        var w0=state.boats[0].water;var w1=state.boats[1].water
+        val x0=if(owner==0)origin else state.boats[0].x
+        val x1=if(owner==1)origin else state.boats[1].x
+        points?.add(FlightPoint(p.x,p.y))
         for(i in 1..361){
-            val age=i*dt
-            FlightPhysics.advance(p,dt,(state.time+delay+age)%10f>=5f)
-            val side=if(p.x<500f)0 else 1;val target=state.boats[side]
-            if(i%5==0)points?.add(FlightPoint(p.x,p.y))
-            val cell=FlightPhysics.hitCell(p,state.cells)
-            if(cell!=null)return Forecast(HitKind.CELL,cell.side,p.x,p.y,p.age,cell)
-            val bx=if(side==owner)origin else target.x
-            val water=(target.water-age*(.32f+state.time/90f)-age*age/180f).coerceAtLeast(112f)
-            if(FlightPhysics.hitBoat(p,bx,water))return Forecast(HitKind.BOAT,side,p.x,p.y,p.age)
-            if(p.y>=water)return Forecast(HitKind.WATER,side,p.x,p.y,p.age)
-            if(FlightPhysics.expired(p))break
+            time+=dt
+            w0=FlightPhysics.waterAfter(w0,time,dt,state.practice);w1=FlightPhysics.waterAfter(w1,time,dt,state.practice)
+            FlightPhysics.advance(p,dt,time%10f>=5f)
+            if(i%pointStride.coerceAtLeast(1)==0)points?.add(FlightPoint(p.x,p.y))
+            val kind=FlightPhysics.collision(p,state.cells,x0,x1,w0,w1)
+            if(kind!=null){
+                val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,state.cells)else null
+                return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,cell)
+            }
         }
         return Forecast(HitKind.LOST,owner,p.x,p.y,p.age)
     }
@@ -54,7 +57,7 @@ internal class TacticalBot(private val rng:Random) {
     private var searchAmmo=-1
     private var searchX=0f
     private var searchState:State?=null
-    private val searchPowers=floatArrayOf(.42f,.58f,.72f,.87f,1f)
+    private val searchPowers=floatArrayOf(.15f,.35f,.55f,.78f,1f)
     private fun resetSearch(){searchIndex=0;searchBest=null;searchGroups=emptyMap();searchAmmo=-1;searchState=null}
     // Spread the 65 forecasts over simulation ticks instead of blocking the UI for all of them.
     private fun incrementalChoice(state:State,level:BotDifficulty):ShotPlan?{
@@ -102,7 +105,7 @@ internal class TacticalBot(private val rng:Random) {
     internal fun choose(state:State,side:Int=1,level:BotDifficulty=BotDifficulty.NORMAL):ShotPlan{
         difficulty=level
         val b=state.boats[side];val groups=state.cells.filter{it.side==side&&it.color==b.ammo}.associateWith{group(it,state.cells)}
-        val powers=floatArrayOf(.42f,.58f,.72f,.87f,1f)
+        val powers=floatArrayOf(.15f,.35f,.55f,.78f,1f)
         var best:ShotPlan?=null
         for(a in 18..162 step 12)for(p in powers){
             val af=a.toFloat()
@@ -126,16 +129,16 @@ internal class TacticalBot(private val rng:Random) {
             if(dir!=0&&previous!=0&&dir!=previous)value-=4f
             for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=3f))continue
                 val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,if(d.crate)72f else 155f);if(t>1.6f)continue
-                val at=(b.x+dir*220f*t).coerceIn(lo,hi);val distance=abs(at-d.x)
+                val at=(b.x+dir*BOAT_SPEED*t).coerceIn(lo,hi);val distance=abs(at-d.x)
                 if(d.crate&&b.charges<ITEM_CAP){
                     val toward=(d.x-b.x)*dir>0f
-                    val reachable=if(toward)(abs(d.x-b.x)-220f*t).coerceAtLeast(0f)else distance
+                    val reachable=if(toward)(abs(d.x-b.x)-BOAT_SPEED*t).coerceAtLeast(0f)else distance
                     value+=(38f-reachable*.24f).coerceAtLeast(0f)/(1f+t)
                 }
                 else if(!d.crate&&distance<46f){value-=55f/(.25f+t)}
             }
             for(s in state.shots){if(s.owner==side)continue
-                for(k in 1..8){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*G*t*t;val at=(b.x+dir*220f*t).coerceIn(lo,hi)
+                for(k in 1..8){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*G*t*t;val at=(b.x+dir*BOAT_SPEED*t).coerceIn(lo,hi)
                     if(abs(xx-at)<38f&&abs(yy-(b.water-17f))<35f){value-=40f;break}
                 }
             }
@@ -179,10 +182,10 @@ internal class TacticalBot(private val rng:Random) {
         val delta=p.aim-aim;val turn=min(level.aimRate,max(18f,abs(delta)*7f))*dt;aim+=delta.coerceIn(-turn,turn)
         aimWait-=dt
         if(abs(delta)<2.5f&&aimWait<=0f)charge+=dt
-        if(charge>=(p.power-.42f).coerceAtLeast(.10f)/.90f+.10f&&canFire(state,1)){
+        if(charge>=p.power*ManualAim.CHARGE_SECONDS+.10f&&canFire(state,1)){
             val error=(rng.nextFloat()*2f-1f)*level.error
             val shotAim=(aim+error).coerceIn(12f,168f)
-            val power=(p.power+(rng.nextFloat()*2f-1f)*level.error*.007f).coerceIn(.25f,1f)
+            val power=(p.power+(rng.nextFloat()*2f-1f)*level.error*.007f).coerceIn(0f,1f)
             val bomb=if(b.bombs>0&&p.hit.kind==HitKind.CELL&&p.hit.side==1&&p.hit.cell?.color!=b.ammo){
                 val hit=Ballistics.trace(state,1,shotAim,.75f)
                 hit.kind==HitKind.CELL&&hit.side==1&&score(state,1,hit,emptyMap(),true)>p.score+5f
@@ -191,6 +194,6 @@ internal class TacticalBot(private val rng:Random) {
             plan=null;charge=0f;pause=level.pause+rng.nextFloat()*.28f
             return Input(move,shotAim,false,fire,power,special,weapon)
         }
-        return Input(move,aim,abs(delta)<4f&&aimWait<=0f,fire,p.power,special,weapon)
+        return Input(move,aim,abs(delta)<4f&&aimWait<=0f,fire,ManualAim.charge(charge),special,weapon)
     }
 }

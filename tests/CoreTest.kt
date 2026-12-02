@@ -93,7 +93,7 @@ fun main() {
         check(ManualAim.drag(90f,-1000f,440f)==168f)
         check(ManualAim.drag(90f,1000f,440f)==12f)
         check(ManualAim.direct(250f,416f,250f,440f,77f)==77f)
-        check(abs(ManualAim.charge(.5f)-.84f)<.0001f)
+        check(ManualAim.charge(0f)==0f);check(abs(ManualAim.charge(.675f)-.5f)<.0001f);check(ManualAim.charge(1.35f)==1f)
         check(ManualAim.charge(10f)==1f)
     }
     test("fixed clock bounds catch-up and resets after pause"){
@@ -144,6 +144,59 @@ fun main() {
             check(e.state.shots.count{it.owner==1}<=1&&e.state.boats[1].tides==1)
             c.close();until{!h.connected};check(h.remote==Input()&&!h.remoteReady&&!h.remotePaused)
         }finally{c.close();h.close()}
+    }
+    test("full-range charge gives distinct short, medium and high arcs"){
+        val e=Engine(10,practice=true);val s=e.state;s.cells.clear()
+        val apex=mutableListOf<Float>()
+        for(power in listOf(0f,.5f,1f)){
+            val points=mutableListOf<FlightPoint>()
+            Ballistics.trace(s,0,90f,power,points=points)
+            apex+=points.minOf{it.y}
+        }
+        check(apex[0]>300f&&apex[1] in 80f..220f&&apex[2]<80f)
+        check(apex[0]>apex[1]&&apex[1]>apex[2])
+    }
+    test("forecast and engine flight agree over angles powers origins and gate transitions"){
+        var cases=0;var worst=0f;var bounced=0;var crossed=0
+        for(side in 0..1)for(x in listOf(38f,250f,462f))for(angle in listOf(12f,34f,60f,90f,120f,146f,168f))for(power in listOf(0f,.25f,.5f,.75f,1f))for(time in listOf(0f,4.95f,6f,9.95f)){
+            val e=Engine(11,practice=true);val s=e.state;s.cells.clear();s.time=time
+            s.boats[side].x=x+500f*side
+            val points=mutableListOf<FlightPoint>()
+            val f=Ballistics.trace(s,side,angle,power,points=points)
+            val actual=mutableListOf<FlightPoint>()
+            var lastV=0f
+            e.flightObserver={q->if(q.owner==side){actual+=FlightPoint(q.x,q.y);if(lastV*q.vx<0)bounced++;lastV=q.vx;if((side==0&&q.x>=500f)||(side==1&&q.x<500f))crossed++}}
+            val inputs=MutableList(2){Input()};inputs[side]=Input(aim=angle,releaseAim=angle,fire=1,power=power)
+            var steps=0
+            do{e.step(FlightPhysics.DT,inputs);steps++}while(s.shots.any{it.owner==side}&&steps<370)
+            val hit=checkNotNull(e.lastImpact[side])
+            check(hit.kind==f.kind&&hit.side==f.side){"kind mismatch $side $x $angle $power $time: $f vs $hit"}
+            check(points.size==actual.size+1){"length mismatch ${points.size} ${actual.size}"}
+            for(i in actual.indices){val error=kotlin.math.hypot(points[i+1].x-actual[i].x,points[i+1].y-actual[i].y);worst=maxOf(worst,error);check(error<=.05f)}
+            check(kotlin.math.hypot(hit.x-f.x,hit.y-f.y)<=.05f);cases++
+        }
+        check(bounced>0&&crossed>0)
+        println("  $cases controlled trajectories, maximum error $worst units; bounce/cross cases observed")
+    }
+    test("forecast agrees with real board collision and normal rising water"){
+        for(power in listOf(.5f,.75f,1f))for(angle in listOf(45f,70f,90f,110f,135f)){
+            val e=Engine(22);val s=e.state;val points=mutableListOf<FlightPoint>()
+            val f=Ballistics.trace(s,0,angle,power,points=points)
+            val actual=mutableListOf<FlightPoint>();e.flightObserver={actual+=FlightPoint(it.x,it.y)}
+            val i=listOf(Input(aim=angle,fire=1,power=power),Input())
+            var steps=0;do{e.step(FlightPhysics.DT,i);steps++}while(s.shots.isNotEmpty()&&steps<370)
+            val hit=checkNotNull(e.lastImpact[0]);check(hit.kind==f.kind&&hit.cell==f.cell)
+            check(points.size==actual.size+1)
+            for(k in actual.indices)check(kotlin.math.hypot(points[k+1].x-actual[k].x,points[k+1].y-actual[k].y)<=.05f)
+        }
+    }
+    test("practice has stationary water and board pressure disabled"){
+        val e=Engine(42,bestOf=3,practice=true);val s=e.state;val cells=s.cells.map{it.copy()};val water=s.boats.map{it.water}
+        repeat(60*90){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(s.cells==cells&&s.boats.map{it.water}==water&&s.winner==-1&&s.countdown==0f)
+        val f=listOf(Input(fire=1,aim=90f,power=0f),Input());e.step(FlightPhysics.DT,f)
+        repeat(360){e.step(FlightPhysics.DT,f)}
+        check(s.boats.map{it.water}==water&&e.lastImpact[0]!=null&&e.lastPrediction[0]!=null)
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
@@ -203,7 +256,7 @@ fun main() {
     }
     test("bot visibly charges before firing and uses repair when hurt"){
         val e=Engine(42);val b=e.state.boats[1];b.hp=40;b.heals=1;var charged=false;var fired=false
-        repeat(600){val i=e.cpu(1f/60);charged=charged||i.charging;fired=fired||i.fire>0;e.step(1f/60,listOf(Input(),i))}
+        repeat(900){val i=e.cpu(1f/60);charged=charged||i.charging;fired=fired||i.fire>0;e.step(1f/60,listOf(Input(),i))}
         check(charged&&fired);check(b.charges==0||b.hp>40)
     }
     test("local discovery advertises and finds a waiting host"){

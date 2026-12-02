@@ -5,9 +5,14 @@ import kotlin.math.*
 /** Single flight integrator for the authoritative game and the visual/AI forecast. */
 internal object FlightPhysics {
     fun create(owner:Int,x:Float,water:Float,aim:Float,power:Float,color:Int,bomb:Boolean=false):Shot{
-        val a=aim*PI.toFloat()/180f;val v=190f+430f*(if(power.isFinite())power.coerceIn(0f,1f)else .5f)
-        return Shot(owner,x+cos(a)*32f,water-24f-sin(a)*32f,cos(a)*v,-sin(a)*v,color,bomb)
+        val a=aim*PI.toFloat()/180f;val v=launchSpeed(power)
+        return Shot(owner,x+cos(a)*MUZZLE,water-PIVOT-sin(a)*MUZZLE,cos(a)*v,-sin(a)*v,color,bomb)
     }
+    const val MUZZLE=35f
+    const val PIVOT=24f
+    const val DT=1f/60f
+    fun launchSpeed(power:Float):Float {val q=if(power.isFinite())power.coerceIn(0f,1f)else .5f;return 160f+440f*q}
+    fun waterAfter(water:Float,time:Float,dt:Float,practice:Boolean)=if(practice)water else (water-dt*(.32f+time/90f)).coerceAtLeast(112f)
     fun advance(p:Shot,dt:Float,gateOpen:Boolean){
         val old=p.x;p.age+=dt;p.vy+=G*dt;p.x+=p.vx*dt;p.y+=p.vy*dt
         if(p.x<5f||p.x>995f){p.x=p.x.coerceIn(5f,995f);p.vx*= -.75f}
@@ -22,19 +27,26 @@ internal object FlightPhysics {
         return null
     }
     fun hitBoat(p:Shot,x:Float,water:Float)=p.age>.18f&&abs(p.x-x)<28f&&abs(p.y-(water-17f))<23f
-    fun expired(p:Shot)=p.age>6f||p.y< -700f
+    fun expired(p:Shot)=p.age>=6f||p.y< -700f
+    fun collision(p:Shot,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float):HitKind? {
+        if(hitCell(p,cells)!=null)return HitKind.CELL
+        val right=p.x>=500f;val x=if(right)x1 else x0;val water=if(right)w1 else w0
+        return when{hitBoat(p,x,water)->HitKind.BOAT;p.y>=water->HitKind.WATER;expired(p)->HitKind.LOST;else->null}
+    }
 }
 
 /** Independent touch roles. Drag starts from current angle, not a guessed target. */
 internal object ManualAim {
     fun drag(initial:Float,dx:Float,width:Float):Float{
-        val adjusted=if(abs(dx)<=3f)0f else dx-kotlin.math.sign(dx)*3f
-        return (initial-adjusted*(156f/width.coerceAtLeast(280f))).coerceIn(12f,168f)
+        val adjusted=if(abs(dx)<=2f)0f else dx-sign(dx)*2f
+        return (initial-adjusted*(120f/width.coerceAtLeast(100f))).coerceIn(12f,168f)
     }
     fun direct(x:Float,y:Float,boatX:Float,water:Float,previous:Float):Float{
         val dx=x-boatX;val dy=water-24f-y
         if(hypot(dx,dy)<20f)return previous
         return (atan2(dy,dx)*180f/PI.toFloat()).coerceIn(12f,168f)
     }
-    fun charge(seconds:Float)= (.68f+seconds.coerceAtLeast(0f)*.32f).coerceAtMost(1f)
+    const val CHARGE_SECONDS=1.35f
+    fun charge(seconds:Float)=(seconds/CHARGE_SECONDS).coerceIn(0f,1f)
+    fun aimAt(fraction:Float)=(168f-156f*fraction.coerceIn(0f,1f))
 }

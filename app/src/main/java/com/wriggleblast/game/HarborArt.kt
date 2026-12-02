@@ -191,13 +191,14 @@ internal class HarborArt(private val context:android.content.Context) {
         val blinking=(time+side*1.31f)%4.7f in 4.5f..4.69f
         image(c,if(blinking||hit)blinkCaptains[side] else captains[side],-47f,-72f,47f,15.7f,if(hit)220 else 255)
         c.restore()
-        c.save();c.translate(0f,-24f);c.rotate(-aim)
-        image(c,cannon,-8f-recoil*6,-11f,35f-recoil*6,11f)
+        c.save();c.translate(0f,-FlightPhysics.PIVOT);c.rotate(-aim)
+        val kick=if(charge>0f)0f else recoil*4f
+        image(c,cannon,-8f-kick,-11f,FlightPhysics.MUZZLE-kick,11f)
         val ammoColor=gems[ammo.coerceIn(0,5)]
         line(c,7f,-3.3f,26f,-3.3f,navy,8f);line(c,7f,-3.3f,26f,-3.3f,ammoColor,5.6f)
         glowSpot(c,29f,0f,10f,alpha(ammoColor,.7f))
-        dot(c,30f,0f,6f,navy);dot(c,30f,0f,4.8f,ammoColor);dot(c,28.5f,-1.7f,1.3f,Color.WHITE)
-        if(charge>0f){glowSpot(c,34f,0f,7f+charge*9f,alpha(gems[ammo.coerceIn(0,5)],.65f));dot(c,34f,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
+        dot(c,FlightPhysics.MUZZLE-kick,0f,6f,navy);dot(c,FlightPhysics.MUZZLE-kick,0f,4.8f,ammoColor);dot(c,FlightPhysics.MUZZLE-kick-1.5f,-1.7f,1.3f,Color.WHITE)
+        if(charge>0f){glowSpot(c,FlightPhysics.MUZZLE,0f,7f+charge*9f,alpha(gems[ammo.coerceIn(0,5)],.65f));dot(c,FlightPhysics.MUZZLE,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
     }
@@ -279,8 +280,8 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun projectile(c:Canvas,s:Shot){
         val color=if(s.bomb)0xffeec060.toInt()else gems[s.color.coerceIn(0,5)]
-        for(i in 9 downTo 1){
-            val f=i/9f;val dt=.0065f*i;val x=s.x-s.vx*dt;val y=s.y-s.vy*dt+.5f*G*dt*dt
+        for(i in 6 downTo 1){
+            val f=i/6f;val dt=min(s.age,.010f*i);val x=s.x-s.vx*dt;val y=s.y-s.vy*dt+.5f*G*dt*dt
             dot(c,x,y,1.8f+(1-f)*4.1f,alpha(color,(1-f)*.65f))
             if(i%3==0)dot(c,x,y,1.4f,alpha(Color.WHITE,(1-f)*.5f))
         }
@@ -297,7 +298,7 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun explosion(c:Canvas,b:Burst){
         val a=(b.ttl/.38f).coerceIn(0f,1f);val t=1-a;val col=gems[b.color.coerceIn(0,5)]
-        if(a>.45f)glowSpot(c,b.x,b.y,10f+t*40f,alpha(col,a*.8f))
+        if(a>.45f)glowSpot(c,b.x,b.y,10f+t*30f,alpha(col,a*.68f))
         for(i in 0..5){val ang=i*PI/3+b.x*.013;val d=4+t*19;val x=b.x+cos(ang).toFloat()*d;val y=b.y+sin(ang).toFloat()*d
             dot(c,x,y,3+t*9,alpha(0xff415265.toInt(),a*t*.46f))}
         for(i in 0..11){val ang=i*PI/6+b.x*.021;val dx=cos(ang).toFloat();val dy=sin(ang).toFloat();val d=6+t*(24+i%4*8);val x=b.x+dx*d;val y=b.y+dy*d+t*t*12f

@@ -48,12 +48,12 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 for(i in 0..5)art.dot(c,207f+i*16f,304f-i*17f+i*i*.9f,3.2f,white)
                 art.target(c,287f,244f,gold)
                 text(c,"Aim",434f,268f,24f,gold)
-                text(c,"Drag AIM sideways to turn the cannon.",434f,297f)
-                text(c,"Aim and move while holding FIRE.",434f,324f,20f)
+                text(c,"Drag AIM; tap either end to fine-tune.",434f,297f)
+                text(c,"Release AIM: the angle stays set.",434f,324f,20f)
                 art.button(c,100f,375f,290f,65f,"FIRE",0xffc54543.toInt())
                 text(c,"Shoot",434f,374f,24f,gold)
-                text(c,"Hold FIRE for more power.",434f,402f)
-                text(c,"Release to fire. Slide off to cancel.",434f,430f,19f)
+                text(c,"Hold FIRE: power rises from 0 to 100%.",434f,402f,20f)
+                text(c,"Follow the dots. Release FIRE to shoot.",434f,430f,19f)
             }
             1->{
                 art.gem(c,151f,204f,0,25f);art.gem(c,197f,204f,0,25f);art.gem(c,243f,204f,0,25f);art.gem(c,289f,204f,1,25f)
