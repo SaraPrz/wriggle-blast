@@ -384,7 +384,7 @@ fun main() {
         c.trigger(5);check(c.pose==5);c.trigger(6);check(c.pose==6)
     }
     test("reload pacing preserves one projectile and item opportunity cost"){
-        val e=Engine(303);val s=e.state
+        val e=Engine(303,practice=true);val s=e.state;s.cells.clear();s.debris.clear()
         val b=s.boats[0];b.tides=1
         e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f),Input()))
         repeat(36){e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f),Input()))}
