@@ -16,13 +16,13 @@ fun main() {
         val e=Engine(3);val b=e.state.boats[0];val next=b.next;repeat(20){e.step(1f/60,listOf(Input(move=1,charging=true),Input()))};check(b.x>300&&b.charge>.2);e.step(1f/60,listOf(Input(fire=1,power=.8f),Input()));check(e.state.shots.size==1&&b.ammo==next&&b.charge==0f);repeat(30){e.step(1f/60,listOf(Input(fire=1),Input()))};check(b.water<440)
     }
     test("closed gate reflects, open gate permits crossing"){
-        val e=Engine(5);e.state.cells.clear();e.state.shots+=Shot(0,492f,280f,300f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().vx<0);e.state.shots.clear();e.state.time=6f;e.state.shots+=Shot(0,492f,MovingGate.center(6f),600f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().x>500)
+        val e=Engine(5);e.state.cells.clear();e.state.time=10.6f;e.state.shots+=Shot(0,492f,280f,300f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().vx<0);e.state.shots.clear();e.state.time=6f;e.state.shots+=Shot(0,492f,MovingGate.center(6f),600f,0f,1);e.step(.016f,listOf(Input(),Input()));check(e.state.shots.single().x>500)
     }
     test("falling crate collected and bomb spends inventory"){
         val e=Engine(5);val b=e.state.boats[0];e.state.debris+=Debris(0,b.x,b.water-20,0f,1,true);e.step(.016f,listOf(Input(),Input()));check(b.charges==1);e.step(.016f,listOf(Input(armedBomb=true),Input()));check(b.charges==1&&b.bombSelected&&e.state.shots.isEmpty());e.step(.016f,listOf(Input(fire=1,bombSelected=true,power=.61f),Input()));check(b.charges==0&&e.state.shots.single().bomb&&!b.bombSelected)
     }
     test("direct damage and winner"){
-        val e=Engine(7);val b=e.state.boats[1];b.hp=20;b.lives=1;e.state.shots+=Shot(0,b.x,b.water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()));check(b.lives==0&&e.state.winner==0)
+        val e=Engine(7);val b=e.state.boats[1];b.hp=20;b.lives=1;e.state.shots+=Shot(0,b.x,b.water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()));check(b.lives==0&&b.phase==LifePhase.SINKING&&e.state.winner==-1);repeat(160){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.phase==LifePhase.ELIMINATED&&e.state.winner==0)
     }
     test("tide and repair weapons spend charges"){
         val e=Engine(11);val b=e.state.boats[0];b.tides=1;b.heals=1;b.hp=40;val rival=e.state.boats[1];val w=rival.water
@@ -158,7 +158,7 @@ fun main() {
     }
     test("forecast and engine flight agree over angles powers origins and gate transitions"){
         var cases=0;var worst=0f;var bounced=0;var crossed=0
-        for(side in 0..1)for(x in listOf(38f,250f,462f))for(angle in listOf(12f,34f,60f,90f,120f,146f,168f))for(power in listOf(0f,.25f,.5f,.75f,1f))for(time in listOf(0f,4.95f,6f,9.95f)){
+        for(side in 0..1)for(x in listOf(38f,250f,462f))for(angle in listOf(12f,34f,60f,90f,120f,146f,168f))for(power in listOf(0f,.25f,.5f,.75f,1f))for(time in listOf(0f,9.95f,10.55f,11.55f)){
             val e=Engine(11,practice=true);val s=e.state;s.cells.clear();s.time=time
             s.boats[side].x=x+500f*side
             val points=mutableListOf<FlightPoint>()
@@ -489,10 +489,10 @@ fun main() {
             val start=500f-dir*8f
             val q=Shot(0,start,center,dir*600f,0f,0);FlightPhysics.advance(q,dt,time);check(q.vx*dir>0&&q.dividerHits==0)
             val bad=Shot(0,start,MovingGate.top(time)+2f,dir*600f,0f,0);FlightPhysics.advance(bad,dt,time);check(bad.vx*dir<0&&bad.dividerHits==1)
-            val closed=Shot(0,start,MovingGate.center(.5f),dir*600f,0f,0);FlightPhysics.advance(closed,dt,.5f);check(closed.vx*dir<0)
+            val closed=Shot(0,start,MovingGate.center(10.6f),dir*600f,0f,0);FlightPhysics.advance(closed,dt,10.6f);check(closed.vx*dir<0)
             val high=Shot(0,start,-80f,dir*600f,0f,0);FlightPhysics.advance(high,dt,.5f);check(high.vx*dir>0)
         }
-        check(abs(MovingGate.center(2f)-MovingGate.center(8f))>60f)
+        check(MovingGate.center(2f)==MovingGate.center(8f)&&MovingGate.half(2f)==MovingGate.half(8f));check(abs(MovingGate.center(2f)-MovingGate.center(12f))>60f)
     }
     test("outer escapes terminate without reflection and release the slot"){
         val e=Engine(910,practice=true);val s=e.state;s.cells.clear();s.debris.clear()
@@ -505,12 +505,12 @@ fun main() {
     test("hazards warn, fall with distinct masses, bounce and clean up"){
         val e=Engine(911,pacing=MatchPacing.EASY);val s=e.state
         check(e.spawnHazard(0,HazardKind.ANVIL));check(!e.spawnHazard(0,HazardKind.SAFE))
-        val h=s.hazards.single();check(h.warning>=1.8f);val y=h.y
+        val h=s.hazards.single();check(h.warning>=1.25f);val y=h.y
         repeat(60){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(h.y==y)
         val a=Hazard(1,0,HazardKind.ANVIL,200f);val d=Hazard(2,0,HazardKind.DUCK,200f);val tire=Hazard(3,0,HazardKind.TIRE,200f)
         repeat(60){HazardMotion.step(a,440f,FlightPhysics.DT);HazardMotion.step(d,440f,FlightPhysics.DT)}
         check(a.y>d.y&&a.vy>d.vy)
-        repeat(360){HazardMotion.step(tire,440f,FlightPhysics.DT)}
+        repeat(180){HazardMotion.step(tire,440f,FlightPhysics.DT)}
         check(tire.bounced&&tire.waterAge>0f&&!HazardMotion.expired(tire))
         repeat(360){HazardMotion.step(tire,440f,FlightPhysics.DT)}
         check(HazardMotion.expired(tire))
@@ -528,7 +528,7 @@ fun main() {
         val e=Engine(924);val s=e.state;s.cells.clear()
         s.shots+=Shot(0,2f,200f,-600f,0f,0)
         e.step(FlightPhysics.DT,listOf(Input(),Input()))
-        check(s.shots.isEmpty()&&s.hazards.single().side==0&&s.hazards.single().warning>1f)
+        check(s.shots.isEmpty()&&s.hazards.single().side==0&&s.hazards.single().warning>0f)
         s.shots+=Shot(0,2f,200f,-600f,0f,0)
         e.step(FlightPhysics.DT,listOf(Input(),Input()))
         check(s.hazards.size==1&&canFire(s,0))
@@ -563,6 +563,100 @@ fun main() {
             println("  ACTIVE "+level+" seconds="+exposure+" launches="+shots+" matches="+matches+" enemyImpacts="+attacks+" damage="+damage+" items="+items)
             check(shots>0&&matches>0)
         }
+    }
+    test("gate holds position, closes fully, relocates, then reopens"){
+        val c=MovingGate.center(0f);val h=MovingGate.half(0f)
+        repeat(600){k->val time=k/60f;check(MovingGate.open(time)&&MovingGate.center(time)==c&&MovingGate.half(time)==h)}
+        check(MovingGate.phase(10.2f)==1&&MovingGate.center(10.2f)==c&&MovingGate.half(10.2f)<h)
+        check(MovingGate.phase(10.9f)==2&&MovingGate.half(10.9f)==0f&&MovingGate.center(10.9f)!=c)
+        check(!MovingGate.passes(MovingGate.center(10.9f),10.9f))
+        check(MovingGate.phase(11.6f)==3&&MovingGate.center(11.6f)==MovingGate.center(12f))
+        check(MovingGate.open(12f)&&MovingGate.center(12f)==MovingGate.center(20f))
+        check(MovingGate.center(24f)>MovingGate.center(12f)+100f)
+    }
+    test("hazard measured fall times and swept collision at normal and high water"){
+        for(kind in HazardKind.values()){
+            for(w in listOf(440f,180f,112f)){
+                val obj=Hazard(3,0,kind,250f);var n=0
+                while(obj.waterAge<0f&&!obj.bounced&&n<360){HazardMotion.step(obj,w,FlightPhysics.DT);n++}
+                val seconds=n/60f;println("  FALL "+kind+" water="+w+" seconds="+seconds+" warning="+HazardMotion.warning(kind,MatchPacing.DUEL))
+                if(w==440f)check(seconds in (if(kind.damage>0)1f..1.5f else 1.5f..2.1f))
+                if(kind.damage>0)check(seconds+HazardMotion.warning(kind,MatchPacing.DUEL)>.95f)
+            }
+        }
+        val fast=Hazard(1,0,HazardKind.ANVIL,250f,y=460f,vy=420f)
+        check(HazardMotion.intersectsBoat(fast,390f,250f,440f,250f,440f))
+        check(!HazardMotion.intersectsBoat(fast,390f,390f,440f,400f,440f))
+    }
+    test("fatal hit commits one life, disables input and respawns only after sinking"){
+        val e=Engine(930);val s=e.state;val b=s.boats[0];b.hp=10;b.heals=1;b.bombs=1
+        val x=b.x
+        s.shots+=Shot(1,x,b.water-17f,0f,0f,0,age=.5f)
+        e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(b.phase==LifePhase.SINKING&&b.lives==1&&b.hp==0&&!canFire(s,0))
+        repeat(100){k->
+            s.shots+=Shot(1,x,b.water-17f,0f,0f,0,age=.5f)
+            e.step(FlightPhysics.DT,listOf(Input(move=1,fire=k+1,special=k+1,weapon=2,bombSelected=true),Input()))
+            check(b.lives==1&&b.hp==0&&b.x==x&&b.heals==1&&b.bombs==1)
+            s.shots.clear()
+        }
+        val age=b.lifeTime;e.discardInputs(listOf(Input(fire=100,special=100),Input()));check(b.lifeTime==age)
+        repeat(60){e.step(FlightPhysics.DT,listOf(Input(fire=100,special=100),Input()))}
+        check(b.active&&b.lives==1&&b.hp==100&&b.respawnSerial==1&&b.invuln>1f&&s.shots.none{it.owner==0})
+    }
+    test("simultaneous final hits draw and outcome waits for sinking"){
+        val e=Engine(931);val s=e.state
+        for(side in 0..1){val b=s.boats[side];b.lives=1;b.hp=10;s.shots+=Shot(1-side,b.x,b.water-17f,0f,0f,0,age=.5f)}
+        e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(s.finalizing&&s.winner==-1&&s.boats.all{it.phase==LifePhase.SINKING})
+        val time=s.time
+        repeat(120){e.step(FlightPhysics.DT,listOf(Input(move=1,fire=1),Input(move=-1,fire=1)))}
+        check(s.time==time&&s.winner==-1&&s.boats.all{it.phase==LifePhase.SUBMERGED})
+        repeat(40){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(s.winner==2&&s.p1Wins==0&&s.p2Wins==0&&s.boats.all{it.phase==LifePhase.ELIMINATED})
+    }
+    test("practice sinking and elimination remain non-scoring and repeatable"){
+        val e=Engine(932,practice=true);val s=e.state
+        check(e.previewSink(false)&&!e.previewSink(true))
+        repeat(160){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(s.boats[0].active&&s.boats[0].respawnSerial==1)
+        check(e.previewSink(true));repeat(160){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(s.boats[0].phase==LifePhase.ELIMINATED&&s.winner==-1&&s.p1Wins==0&&s.p2Wins==0)
+        check(e.previewSink(false))
+    }
+    test("sinking snapshot preserves phase clock and gate on LAN"){
+        val e=Engine(933);val s=e.state;s.time=10.7f
+        val b=s.boats[1];b.hp=10;b.lives=1;s.shots+=Shot(0,b.x,b.water-17f,0f,0f,0,age=.5f)
+        e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        repeat(60){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
+        val other=Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))
+        check(other==s&&other.boats[1].phase==LifePhase.SINKING&&other.finalizing&&MovingGate.center(other.time)==MovingGate.center(s.time))
+    }
+    test("Easy pursues a specific crate during flight and later uses collected Heal"){
+        var collected=0;var used=0;var movedInFlight=0
+        for(seed in 950..957){
+            val e=Engine(seed,pacing=MatchPacing.EASY);e.arenaEventsEnabled=false;val s=e.state;s.time=4f
+            val b=s.boats[1];b.x=680f;b.hp=40;b.heals=0
+            s.debris+=Debris(1,850f,436f,0f,0,true,.1f,2,id=555)
+            s.shots+=Shot(1,750f,-150f,0f,0f,0,age=.2f)
+            var moving=false;var healing=false
+            repeat(60*14){
+                val input=e.cpu(FlightPhysics.DT,BotDifficulty.EASY)
+                if(input.move==1&&s.shots.any{it.owner==1}&&b.pickupSerial==0)moving=true
+                e.step(FlightPhysics.DT,listOf(Input(),input))
+                if(b.lastUse==2&&b.useSerial>0)healing=true
+            }
+            if(b.pickupSerial>0)collected++
+            if(healing)used++
+            if(moving)movedInFlight++
+        }
+        println("  COLLECTION pickups="+collected+"/8 healUses="+used+"/8 movedDuringFlight="+movedInFlight+"/8")
+        check(collected>=3&&used>=2&&movedInFlight>=2)
+    }
+    test("per-side pointer cancellation leaves other player untouched"){
+        val p=TouchRoles();check(p.claim(1,0,"shoot")&&p.claim(2,1,"move",1))
+        p.clearSide(0);check(p.get(1)==null&&p.direction(1)==1&&p.get(2)!=null)
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
@@ -632,7 +726,7 @@ fun main() {
     test("best of three completes two wins and resets round state"){
         val e=Engine(91,bestOf=3)
         val s=e.state
-        fun kill(){s.boats[1].lives=1;s.boats[1].hp=10;s.shots+=Shot(0,s.boats[1].x,s.boats[1].water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()))}
+        fun kill(){s.boats[1].lives=1;s.boats[1].hp=10;s.shots+=Shot(0,s.boats[1].x,s.boats[1].water-20,0f,0f,1,age=.3f);e.step(.016f,listOf(Input(),Input()));check(s.roundWinner==-1&&s.winner==-1);repeat(160){e.step(FlightPhysics.DT,listOf(Input(),Input()))}}
         repeat(200){e.step(1f/60,listOf(Input(),Input()))}
         kill();check(s.roundWinner==0&&s.winner==-1&&s.p1Wins==1)
         repeat(330){e.step(1f/60,listOf(Input(),Input()))}

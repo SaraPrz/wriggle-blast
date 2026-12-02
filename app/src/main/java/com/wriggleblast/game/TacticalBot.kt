@@ -33,7 +33,7 @@ internal object Ballistics {
             if(nextAnchor<anchor){val list=expanded?:state.cells.toMutableList().also{expanded=it;forecastCells=it};while(anchor>nextAnchor){anchor-=2;Ceiling.pair(list,anchor,descent,state.round)}}
             FlightPhysics.advance(p,dt,time)
             if(i%pointStride.coerceAtLeast(1)==0)points?.add(FlightPoint(p.x,p.y))
-            val kind=FlightPhysics.collision(p,forecastCells,x0,x1,w0,w1,descent)
+            val kind=FlightPhysics.collision(p,forecastCells,x0,x1,w0,w1,descent,state.boats[0].active,state.boats[1].active)
             if(kind!=null){
                 val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,forecastCells,descent)else null
                 return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,cell?.copy(descent=descent))
@@ -158,7 +158,10 @@ internal class TacticalBot(private val rng:Random) {
         }
         return best
     }
-    fun idle():Input {resetSearch();plan=null;charge=0f;pause=.45f;move=0;committedMove=0f;return Input(0,aim,false,fire,.5f,special,weapon)}
+    fun idle():Input {easyCrateId=0;easyCollectUntil=0f;resetSearch();plan=null;charge=0f;pause=.45f;move=0;committedMove=0f;return Input(0,aim,false,fire,.5f,special,weapon)}
+    private var easyCrateId=0
+    private var easyCollectUntil=0f
+    private var easyNextCollect=0f
     private var easyBomb=false
     private var easyOffenseAt=14f
     private fun easyChoice(state:State):ShotPlan? {
@@ -181,26 +184,44 @@ internal class TacticalBot(private val rng:Random) {
     }
     private fun easyUpdate(state:State,dt:Float):Input{
         val b=state.boats[1]
-        if(easyRound!=state.round){easyRound=state.round;easyNext=3.5f;easyOffenseAt=14f;plan=null;move=0;charge=0f;easyMoveUntil=0f;easyBomb=false}
+        if(easyRound!=state.round){easyRound=state.round;easyNext=3.5f;easyOffenseAt=14f;plan=null;move=0;charge=0f;easyMoveUntil=0f;easyBomb=false;easyCrateId=0;easyNextCollect=3.5f}
         if(state.time<3.5f)return Input(0,aim,false,fire,.5f,special,weapon)
         moveClock-=dt
         if(moveClock<=0f){
             moveClock=.32f
             val danger=state.hazards.firstOrNull{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<60f&&it.warning<.65f&&it.y>b.water-155f}
             val debris=state.debris.firstOrNull{it.side==1&&!it.crate&&it.waterAge<0f&&abs(it.x-b.x)<47f&&it.y>b.water-115f}
-            if(danger!=null||debris!=null){val xx=danger?.x?:debris!!.x;move=if(b.x<xx)-1 else 1;if(b.x<550f)move=1;if(b.x>950f)move=-1;easyMoveUntil=state.time+.36f;plan=null;charge=0f;easyNext=max(easyNext,state.time+.35f)}
+            if(danger!=null||debris!=null){easyCrateId=0;val xx=danger?.x?:debris!!.x;move=if(b.x<xx)-1 else 1;if(b.x<550f)move=1;if(b.x>950f)move=-1;easyMoveUntil=state.time+.36f;plan=null;charge=0f;easyNext=max(easyNext,state.time+.35f)}
         }
         if(state.time>=easyMoveUntil)move=0
         if(move!=0)return Input(move,aim,false,fire,.5f,special,weapon)
+        // Collection decisions run even while a projectile is in flight.
+        fun useful(d:Debris)=when(d.item){0->b.bombs<2;1->b.tides<2;else->b.heals<2&&(b.hp<95||b.water<365f)}
+        fun safe(d:Debris)=state.hazards.none{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.7f&&abs(it.x-d.x)<60f&&it.y>b.water-210f}
+        if(easyCrateId==0&&state.time>=easyNextCollect&&b.charges<ITEM_CAP){
+            easyNextCollect=state.time+1.15f+rng.nextFloat()*.7f
+            val candidate=state.debris.filter{it.id!=0&&it.side==1&&it.crate&&it.waterAge<CRATE_FLOAT&&abs(it.x-b.x)<185f&&useful(it)&&safe(it)&&it.y>b.water-210f}.minByOrNull{abs(it.x-b.x)}
+            if(candidate!=null&&rng.nextFloat()<.60f){
+                easyCrateId=candidate.id;easyCollectUntil=state.time+3.4f;plan=null;charge=0f
+            }
+        }
+        if(easyCrateId!=0){
+            val d=state.debris.firstOrNull{it.id==easyCrateId}
+            if(d==null||d.waterAge>=CRATE_FLOAT||!safe(d)||b.charges>=ITEM_CAP||state.time>=easyCollectUntil){
+                easyCrateId=0;easyNextCollect=state.time+2f;easyNext=max(easyNext,state.time+.15f)
+            }else{
+                val target=(d.x+d.vx*.35f).coerceIn(530f,970f)
+                val dir=if(abs(target-b.x)<19f)0 else if(target>b.x)1 else -1
+                return Input(dir,aim,false,fire,.5f,special,weapon)
+            }
+        }
         if(plan==null&&state.time>=easyNext&&canFire(state,1)){
             val enemy=state.boats[0]
-            if(b.hp<58&&canUseItem(state,1,2)&&rng.nextFloat()<.65f){special++;weapon=2;easyNext=state.time+2.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            if((b.hp<=65||b.water<280f)&&canUseItem(state,1,2)&&rng.nextFloat()<.65f){special++;weapon=2;easyNext=state.time+2.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(enemy.water<340f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.18f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            val target=state.debris.firstOrNull{it.side==1&&it.crate&&abs(it.x-b.x) in 28f..135f&&it.waterAge<CRATE_FLOAT&&b.charges<ITEM_CAP}
-            if(target!=null&&rng.nextFloat()<.55f){move=if(target.x>b.x)1 else -1;easyMoveUntil=state.time+.32f;easyNext=state.time+.65f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(rng.nextFloat()<.08f){easyNext=state.time+.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             plan=easyChoice(state);aimWait=.22f+rng.nextFloat()*.32f;charge=0f
-            easyBomb=plan?.let{it.hit.side==1&&it.hit.cell?.color!=b.ammo&&canUseItem(state,1,0)&&rng.nextFloat()<.55f}?:false
+            easyBomb=plan?.let{it.hit.side==1&&it.hit.cell?.color!=b.ammo&&state.cells.count{c->abs(c.x-it.hit.x)<60f&&abs(c.y-it.hit.y)<60f}>=3&&canUseItem(state,1,0)&&rng.nextFloat()<.55f}?:false
             if(plan==null)easyNext=state.time+.85f
         }
         val q=plan?:return Input(0,aim,false,fire,.5f,special,weapon)

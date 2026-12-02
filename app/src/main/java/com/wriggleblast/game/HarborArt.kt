@@ -145,17 +145,17 @@ internal class HarborArt(private val context:android.content.Context) {
             var y=top+12f;while(y<bottom-5f){dot(c,500f,y,2.4f,0xff72533b.toInt());y+=27f}
         }
         val hi=MovingGate.top(time);val lo=MovingGate.bottom(time)
-        if(open){
+        if(MovingGate.half(time)>0.01f){
             column(MovingGate.TOP,hi);column(lo,MovingGate.BOTTOM)
-            for(y in listOf(hi,lo)){rect(c,486f,y-3f,28f,6f,0xff192e3c.toInt(),3f);rect(c,489f,y-2f,22f,4f,0xffb7f4b4.toInt(),2f)}
+            for(y in listOf(hi,lo)){rect(c,486f,y-3f,28f,6f,0xff192e3c.toInt(),3f);rect(c,489f,y-2f,22f,4f,if(open)0xffb7f4b4.toInt()else 0xffffbd72.toInt(),2f)}
             var y=hi+12f;while(y<lo-6f){line(c,500f,y,500f,y+4f,0x55c7ffdb,1.5f);y+=14f}
         }else{
             column(MovingGate.TOP,MovingGate.BOTTOM)
-            rect(c,490f,hi,20f,lo-hi,0xff8a563e.toInt(),3f)
-            line(c,491f,hi,509f,hi,0xffffbd72.toInt(),4f);line(c,491f,lo,509f,lo,0xffffbd72.toInt(),4f)
+            rect(c,485f,hi-13f,30f,26f,0xff523c32.toInt(),5f)
+            rect(c,488f,hi-10f,24f,20f,0xffb98756.toInt(),4f)
+            line(c,492f,hi,508f,hi,0xffffbd72.toInt(),4f)
         }
-        val remaining=ceil((if(open)12f else 2f)-time%12f).toInt().coerceAtLeast(1)
-        panel(c,469f,hi-26f,62f,23f,7f);label(c,(if(open)"OPEN "else "GATE ")+remaining,500f,hi-10f,11f,if(open)0xffb3f5b0.toInt()else cream)
+        // The aperture and amber shutter carriage communicate the state without countdown labels.
     }
     private val hazardSprites by lazy { Array(HazardKind.values().size){kind->
         Bitmap.createBitmap(120,120,Bitmap.Config.ARGB_8888).also{bitmap->
@@ -292,14 +292,14 @@ internal class HarborArt(private val context:android.content.Context) {
         val tilt=motion?.tilt?:0f;val heave=motion?.heave?:sin(time*2.1f+side)*.8f
         val pose=motion?.pose?:0;val reaction=motion?.reaction?:0f
         val blink=(time+side*1.31f)%4.7f in 4.5f..4.69f
-        val sprite=if(blink||pose==4||pose==3)blinkCaptains[side]else captains[side]
+        val sprite=if(blink||pose==4||pose==3||pose==7)blinkCaptains[side]else captains[side]
         // The hull is a cropped layer of the original illustration. The upper body is
         // a second clipped layer, with independent weight shift and pose deformation.
         c.save();c.translate(0f,heave);c.rotate(tilt,0f,-9f)
         c.save();c.clipRect(-50f,-23f,50f,20f)
         image(c,sprite,-47f,-72f,47f,15.7f);c.restore()
         c.save();c.clipRect(-50f,-78f,50f,-23f)
-        val stretch=when(pose){2->-.025f;3->-.07f*reaction;4->-.10f*reaction;5,6->.065f*reaction;else->0f}
+        val stretch=when(pose){2->-.025f;3->-.07f*reaction;4->-.10f*reaction;7->-.065f*reaction;5,6->.065f*reaction;else->0f}
         c.rotate((motion?.bodyLean?:-lean*2f)+if(pose==4)reaction*4f else 0f,0f,-23f)
         c.scale(1f-stretch*.4f,1f+stretch,0f,-23f)
         image(c,sprite,-47f,-72f,47f,15.7f)
@@ -315,6 +315,31 @@ internal class HarborArt(private val context:android.content.Context) {
         if(charge>0f){glowSpot(c,FlightPhysics.MUZZLE,0f,7f+charge*9f,alpha(ammoColor,.65f));dot(c,FlightPhysics.MUZZLE,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
+    }
+    fun sinking(c:Canvas,side:Int,b:Boat,time:Float,motion:CaptainMotion){
+        if(b.phase==LifePhase.ELIMINATED||b.phase==LifePhase.ALIVE)return
+        val age=b.lifeTime
+        val progress=(age/SinkingMotion.DURATION).coerceIn(0f,1f)
+        if(b.phase==LifePhase.SINKING){
+            c.save()
+            c.clipRect(side*500f,43f,(side+1)*500f,b.water+1f)
+            c.translate(b.x,b.water+SinkingMotion.depth(age))
+            c.rotate(SinkingMotion.tilt(age,b.deathCause),0f,-8f)
+            character(c,side,0f,0f,if(b.deathCause==2)90f else b.aim,b.ammo,time,hit=true,motion=motion)
+            c.restore()
+        }
+        // Surface ripples are independent of the submerged sprite.
+        val fade=1f-progress
+        for(i in 0..2){
+            val spread=24f+age*18f+i*12f
+            solid(alpha(0xffcbfff3.toInt(),fade*.48f));p.style=Paint.Style.STROKE;p.strokeWidth=2f
+            c.drawOval(b.x-spread,b.water-4f-i*2f,b.x+spread,b.water+4f+i*3f,p);p.style=Paint.Style.FILL
+        }
+        for(i in 0..4){
+            val u=(age*1.7f+i*.21f)%1f;val bx=b.x+(i-2)*9f+sin(age*4f+i)*3f
+            dot(c,bx,b.water+27f*(1f-u),2f+(i%3)*.65f,alpha(0xffddfff8.toInt(),fade*(1f-u)*.7f))
+        }
+        if(age<.55f)label(c,"!",b.x,b.water-86f-age*12f,25f,alpha(cream,1f-age/.55f),true,true)
     }
     fun boatFeedback(c:Canvas,x:Float,y:Float,hit:Float,pickup:Float,damage:Int,item:Int=0){
         if(hit>0f){

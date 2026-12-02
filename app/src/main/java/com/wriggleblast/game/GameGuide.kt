@@ -87,7 +87,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"Win 2 rounds",440f,164f,25f,gold)
                 text(c,"You have 2 lives each round.",440f,197f)
                 text(c,"Pressure is slower on Easy; both sides are equal.",440f,229f)
-                text(c,"Time the moving gate. Dodge falling hazards!",440f,261f,20f)
+                text(c,"Attack while the gate is open. Dodge hazards!",440f,261f,20f)
                 text(c,"Play with a friend",100f,333f,25f,gold)
                 text(c,"Connect both phones to the same Wi-Fi or hotspot.",100f,366f,20f)
                 text(c,"One taps HOST LAN; the other taps JOIN LAN.",100f,396f,20f)

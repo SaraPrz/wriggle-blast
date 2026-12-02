@@ -17,19 +17,25 @@ internal object FlightPhysics {
     fun gateOpen(time:Float)=MovingGate.open(time)
     fun advance(p:Shot,dt:Float,time:Float){
         val ox=p.x;val oy=p.y;p.age+=dt;p.vy+=G*dt;p.x+=p.vx*dt;p.y+=p.vy*dt
-        val right=p.vx>0f
-        val edge=if(right)MovingGate.X-MovingGate.RADIUS else MovingGate.X+MovingGate.RADIUS
-        if(abs(p.vx)>.001f&&((right&&ox<=edge&&p.x>=edge)||(!right&&ox>=edge&&p.x<=edge))){
-            val u=((edge-ox)/(p.x-ox)).coerceIn(0f,1f)
-            val crossingY=oy+(p.y-oy)*u;val crossingTime=time-dt*(1f-u)
-            if(!MovingGate.passes(crossingY,crossingTime)){
-                p.vx*=-.8f;p.x=edge+p.vx*dt*(1f-u);p.dividerHits++
+        val dx=p.x-ox;val dy=p.y-oy
+        val left=MovingGate.X-MovingGate.CONTACT;val right=MovingGate.X+MovingGate.CONTACT
+        if(abs(dx)>.00001f){
+            val u=(left-ox)/dx;val v=(right-ox)/dx
+            val enter=max(0f,min(u,v));val exit=min(1f,max(u,v))
+            if(enter<=exit){
+                // Sample the overlapping swept interval, including both moving edges.
+                for(k in 0..4){
+                    val q=enter+(exit-enter)*k/4f
+                    if(!MovingGate.passes(oy+dy*q,time-dt*(1f-q))){
+                        val fromLeft=ox<MovingGate.X||(ox==MovingGate.X&&dx>0f)
+                        p.vx=if(fromLeft)-abs(p.vx)*.8f else abs(p.vx)*.8f
+                        p.x=(if(fromLeft)left else right)+p.vx*dt*(1f-q)
+                        p.dividerHits++;break
+                    }
+                }
             }
-        }
-        // A closing/moving aperture may touch a projectile while it traverses the divider.
-        if(abs(p.x-MovingGate.X)<MovingGate.RADIUS&&!MovingGate.passes(p.y,time)){
-            p.x=if(ox<MovingGate.X)MovingGate.X-MovingGate.RADIUS else MovingGate.X+MovingGate.RADIUS
-            p.vx=if(ox<MovingGate.X)-abs(p.vx)*.8f else abs(p.vx)*.8f;p.dividerHits++
+        }else if(ox in left..right&&!MovingGate.passes(p.y,time)){
+            p.x=if(ox<MovingGate.X)left else right;p.dividerHits++
         }
     }
     fun hitCell(p:Shot,cells:List<Cell>,descent:Float?=null):Cell?{
@@ -40,11 +46,11 @@ internal object FlightPhysics {
     }
     fun hitBoat(p:Shot,x:Float,water:Float)=p.age>.18f&&abs(p.x-x)<28f&&abs(p.y-(water-17f))<23f
     fun expired(p:Shot)=p.age>=6f||p.y< -700f
-    fun collision(p:Shot,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float,descent:Float?=null):HitKind? {
+    fun collision(p:Shot,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float,descent:Float?=null,alive0:Boolean=true,alive1:Boolean=true):HitKind? {
         if(p.x< -MovingGate.RADIUS||p.x>WIDTH+MovingGate.RADIUS)return HitKind.ESCAPED
         if(hitCell(p,cells,descent)!=null)return HitKind.CELL
         val right=p.x>=500f;val x=if(right)x1 else x0;val water=if(right)w1 else w0
-        return when{hitBoat(p,x,water)->HitKind.BOAT;p.y>=water->HitKind.WATER;expired(p)->HitKind.LOST;else->null}
+        return when{(if(right)alive1 else alive0)&&hitBoat(p,x,water)->HitKind.BOAT;p.y>=water->HitKind.WATER;expired(p)->HitKind.LOST;else->null}
     }
 }
 

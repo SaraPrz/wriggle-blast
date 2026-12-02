@@ -87,7 +87,7 @@ internal class CaptainMotion {
     var pose=0;private set // idle, move, aim, fire, hurt, repair, cheer
     private var tiltV=0f;private var heaveV=0f;private var previousSpeed=0f
     private var eventLeft=0f
-    fun trigger(kind:Int){pose=kind;eventLeft=when(kind){3->.24f;4->.48f;5->.7f;6->.65f;else->.15f};reaction=1f
+    fun trigger(kind:Int){pose=kind;eventLeft=when(kind){3->.24f;4->.48f;5->.7f;6->.65f;7->SinkingMotion.DURATION;else->.15f};reaction=1f
         if(kind==3){recoil=1f;heaveV+=15f}
         if(kind==4)heaveV+=22f
         if(kind==5||kind==6)heaveV-=13f
@@ -111,19 +111,54 @@ internal object MovingGate {
     const val TOP=43f
     const val BOTTOM=474f
     const val RADIUS=6f
-    fun center(time:Float)=258f+69f*sin(time*2f*PI.toFloat()/11f)
-    fun half(time:Float)=58f+13f*sin(time*2f*PI.toFloat()/17f+.6f)
+    const val WALL_HALF=8f
+    const val CONTACT=RADIUS+WALL_HALF
+    const val OPEN_SECONDS=10f
+    const val CLOSING=.4f
+    const val RELOCATING=1f
+    const val OPENING=.4f
+    const val CYCLE=OPEN_SECONDS+CLOSING+RELOCATING+OPENING
+    private val positions=floatArrayOf(258f,178f,338f)
+    private fun index(time:Float)=floor(time.coerceAtLeast(0f)/CYCLE).toInt()%positions.size
+    private fun elapsed(time:Float)=time.coerceAtLeast(0f)%CYCLE
+    private fun ease(x:Float):Float{val t=x.coerceIn(0f,1f);return t*t*(3f-2f*t)}
+    fun phase(time:Float):Int{
+        val t=elapsed(time)
+        return when{t<OPEN_SECONDS->0;t<OPEN_SECONDS+CLOSING->1;t<OPEN_SECONDS+CLOSING+RELOCATING->2;else->3}
+    }
+    fun center(time:Float):Float{
+        val n=index(time);val old=positions[n];val next=positions[(n+1)%positions.size]
+        return old+(next-old)*ease((elapsed(time)-OPEN_SECONDS-CLOSING)/RELOCATING)
+    }
+    fun half(time:Float):Float{
+        val t=elapsed(time)
+        return when(phase(time)){0->58f;1->58f*(1f-ease((t-OPEN_SECONDS)/CLOSING));2->0f;else->58f*ease((t-OPEN_SECONDS-CLOSING-RELOCATING)/OPENING)}
+    }
     fun top(time:Float)=center(time)-half(time)
     fun bottom(time:Float)=center(time)+half(time)
-    fun open(time:Float)=time%12f>=2f
-    fun passes(y:Float,time:Float)=y+RADIUS<TOP||y-RADIUS>BOTTOM||(open(time)&&y-RADIUS>=top(time)&&y+RADIUS<=bottom(time))
+    fun open(time:Float)=phase(time)==0
+    fun passes(y:Float,time:Float)=y+RADIUS<TOP||y-RADIUS>BOTTOM||(half(time)>=RADIUS&&y-RADIUS>=top(time)&&y+RADIUS<=bottom(time))
+}
+
+enum class LifePhase { ALIVE, SINKING, SUBMERGED, ELIMINATED }
+internal object SinkingMotion {
+    const val SUBMERGE=1.95f
+    const val DURATION=2.55f
+    fun depth(age:Float):Float{
+        val t=(age/SUBMERGE).coerceIn(0f,1f)
+        return 106f*t*t*(2f-t)
+    }
+    fun tilt(age:Float,cause:Int):Float{
+        val t=(age/SUBMERGE).coerceIn(0f,1f)
+        return (if(cause==2)-1f else 1f)*(32f*t+sin(t*PI.toFloat()*3f)*5f*(1f-t))
+    }
 }
 
 enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val damage:Int,val floatTime:Float,val spin:Float){
-    ANVIL(230f,210f,25f,22,0f,75f),
-    SAFE(180f,175f,26f,18,0f,42f),
-    TIRE(130f,125f,21f,0,4f,115f),
-    DUCK(90f,95f,19f,0,5f,28f)
+    ANVIL(1000f,420f,25f,22,0f,75f),
+    SAFE(850f,380f,26f,18,0f,42f),
+    TIRE(650f,300f,21f,0,4f,115f),
+    DUCK(520f,240f,19f,0,5f,28f)
 }
 data class Hazard(val id:Int,val side:Int,val kind:HazardKind,val x:Float,var y:Float=25f,var vy:Float=0f,var angle:Float=0f,var spin:Float=0f,var warning:Float=0f,var waterAge:Float=-1f,var contacted:Boolean=false,var bounced:Boolean=false)
 internal object HazardMotion {
@@ -144,6 +179,19 @@ internal object HazardMotion {
                 h.spin+=-h.angle*12f*dt;h.spin*=exp(-dt*4f);h.angle+=h.spin*dt
             }else{h.y=water+(h.waterAge-h.kind.floatTime)*55f;h.spin*=exp(-dt*4f);h.angle+=h.spin*dt}
         }
+    }
+    fun warning(kind:HazardKind,pacing:MatchPacing)=if(kind.damage==0).3f else if(pacing==MatchPacing.EASY)1.3f else .95f
+    // Relative swept segment against boat bounds, including the boat's movement during the tick.
+    fun intersectsBoat(h:Hazard,oldY:Float,oldX:Float,oldWater:Float,x:Float,water:Float):Boolean{
+        var enter=0f;var exit=1f
+        fun axis(a:Float,b:Float,lo:Float,hi:Float):Boolean{
+            val d=b-a
+            if(abs(d)<.00001f)return a in lo..hi
+            val u=(lo-a)/d;val v=(hi-a)/d
+            enter=max(enter,min(u,v));exit=min(exit,max(u,v));return enter<=exit
+        }
+        val w=h.kind.radius+24f
+        return axis(h.x-oldX,h.x-x,-w,w)&&axis(oldY-oldWater,h.y-water,-40f,12f)
     }
     fun expired(h:Hazard)=h.waterAge>=h.kind.floatTime+1.25f||h.y>HEIGHT+40f
 }

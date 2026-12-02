@@ -14,6 +14,7 @@ internal class TouchRoles {
     fun move(id:Int,direction:Int):Boolean {val p=claims[id]?:return false;if(p.role!="move")return false;p.direction=direction.coerceIn(-1,1);return true}
     fun direction(side:Int)=claims.values.firstOrNull{it.side==side&&it.role=="move"}?.direction?:0
     fun release(id:Int)=claims.remove(id)
+    fun clearSide(side:Int){claims.entries.removeAll{it.value.side==side}}
     fun clear(){claims.clear()}
 }
 
