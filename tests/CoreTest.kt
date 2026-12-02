@@ -20,7 +20,7 @@ fun main() {
             check(CompactDock.item(split,side,start+360f,449f,false)==-1)
             if(split)check(start>=side*500f&&start+360f<=(side+1)*500f)
         }
-        val roles=TouchRoles();check(roles.claim(1,0,"item5"));check(roles.claim(2,0,"move",1));check(roles.release(1)?.role=="item5"&&roles.direction(0)==1)
+        val roles=TouchRoles();check(roles.claim(1,0,"item5"));check(!roles.claim(3,0,"item0"));check(roles.claim(3,1,"item0"));check(roles.claim(2,0,"move",1));check(roles.release(1)?.role=="item5"&&roles.direction(0)==1)
     }
     test("Claude audio priority, variant and lifecycle rules"){
         check(PackAudioRules.priority(1)>PackAudioRules.priority(5))

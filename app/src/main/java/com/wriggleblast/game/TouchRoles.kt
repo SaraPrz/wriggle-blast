@@ -6,7 +6,7 @@ internal class TouchRoles {
     data class Claim(val side:Int,val role:String,var direction:Int=0)
     private val claims=linkedMapOf<Int,Claim>()
     fun claim(id:Int,side:Int,role:String,direction:Int=0):Boolean {
-        if(id in claims||side !in 0..1||claims.values.any{it.side==side&&it.role==role})return false
+        if(id in claims||side !in 0..1||claims.values.any{it.side==side&&(it.role==role||(it.role.startsWith("item")&&role.startsWith("item")))})return false
         claims[id]=Claim(side,role,direction);return true
     }
     fun get(id:Int)=claims[id]

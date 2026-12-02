@@ -262,13 +262,18 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val hitPulse=FloatArray(2)
     private val pickupPulse=FloatArray(2)
     private val damageAmount=IntArray(2)
+    private var lastSupplyAudioId=0
+    private val supplySplashSeen=HashSet<Int>()
+    private var lastHazardAudioId=0
+    private val reloadWasReady=BooleanArray(2){true}
+    private var ceilingWarned=false
     private fun impactSound(){
         sound?.setGamePaused(paused||frozen())
         if(paused||frozen())return
         sound?.captains(state.boats[0].characterId,state.boats[1].characterId)
         val now=System.nanoTime()
         if(lastRound!=state.round){
-            sound?.resetRoundAudio();lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
+            sound?.resetRoundAudio();lastSupplyAudioId=0;supplySplashSeen.clear();lastHazardAudioId=0;reloadWasReady.fill(true);ceilingWarned=false;lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
             lastCharges=IntArray(2);launchSeen.fill(0);for(s in 0..1)captains[s]=CaptainMotion();lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false
         }
         val count=ceil(state.countdown).toInt().coerceIn(0,3)
@@ -277,9 +282,15 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             else if(lastCount>0)sound?.play(DuelAudio.GO,.72f)
             lastCount=count
         }
+        val warning=Ceiling.warning(state.time,state.practice,state.pacing)
+        if(warning&&!ceilingWarned)sound?.packEvent("ceiling_warning",.55f)
+        ceilingWarned=warning
         if(state.gateOpen!=lastGate){sound?.event(if(state.gateOpen)"gate_open" else "gate_close",DuelAudio.GATE,.34f);lastGate=state.gateOpen}
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
+            val ready=canFire(state,s)
+            if(ready&&!reloadWasReady[s]&&owns(s)&&b.active&&state.countdown<=0f)sound?.packEvent("cannon_reload",.35f,pan)
+            reloadWasReady[s]=ready
             if(b.launchSerial!=launchSeen[s]){
                 launchSeen[s]=b.launchSerial;captains[s].trigger(3)
                 val shot=state.shots.firstOrNull{it.owner==s}
@@ -300,6 +311,17 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(b.respawnSerial!=lastRespawn[s]){lastRespawn[s]=b.respawnSerial;captains[s].trigger(6);sound?.play(DuelAudio.PICKUP,.32f,pan=pan)}
             lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
+        // Debris/hazard IDs are authoritative and monotonically assigned. A late LAN
+        // snapshot cannot replay an already consumed release or splash.
+        var newestSupply=lastSupplyAudioId;var newSupply=false;var newSupplySplash=false
+        val liveSupplies=HashSet<Int>()
+        for(crate in state.debris)if(crate.crate&&crate.id>0){liveSupplies.add(crate.id);if(crate.id>lastSupplyAudioId){newSupply=true;newestSupply=max(newestSupply,crate.id)};if(crate.waterAge>=0f&&supplySplashSeen.add(crate.id))newSupplySplash=true}
+        lastSupplyAudioId=newestSupply;supplySplashSeen.retainAll(liveSupplies)
+        if(newSupply)sound?.packEvent("supply_release",.48f)
+        if(newSupplySplash)sound?.packEvent("supply_splash",.44f)
+        var newestHazard=lastHazardAudioId
+        for(h in state.hazards)if(h.id>lastHazardAudioId){newestHazard=max(newestHazard,h.id);if(h.kind.damage>0&&h.waterAge<0f)sound?.packEvent(if(h.kind==HazardKind.ANVIL)"anvil_fall"else "safe_fall",.38f,if(h.side==0)-.5f else .5f)}
+        lastHazardAudioId=newestHazard
         val bursts=state.bursts.size
         var hazardSound=-1;var eventName="";var splash=false;var divider=false;var newest=lastAudioBurstId
         for(event in state.bursts){
@@ -324,8 +346,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val result=if(state.winner!=-1)state.winner else state.roundWinner
         if((state.winner!=-1&&lastWinner==-1)||(state.roundWinner!=-1&&lastRoundWinner==-1)){
             val local=if(mode=="guest")1 else 0
-            if(result in 0..1)captains[result].trigger(6)
-            sound?.event(if(result==2)"draw_jingle"else if(result==local||mode=="split")"victory_jingle"else "defeat_jingle",if(result==local||mode=="split"||result==2)DuelAudio.WIN else DuelAudio.LOSE,.78f)
+            if(result in 0..1){captains[result].trigger(6);val winner=state.boats[result];if(winner.active)sound?.voice(result,winner.characterId,"victory",if(result==0)-.5f else .5f)}
+            sound?.outcome(result,local,mode=="split",state.winner!=-1)
         }
         lastWinner=state.winner;lastRoundWinner=state.roundWinner
         lastCellCount=state.cells.size;lastShots=state.shots.size;lastBursts=bursts;shake*=exp(-visualDt*11.9f)
