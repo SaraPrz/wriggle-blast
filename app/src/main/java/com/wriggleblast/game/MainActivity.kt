@@ -551,7 +551,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val sample=gestures[s].present()?:return
         val points=previewPoints[s];points.clear()
         val isBomb=selectedBomb[s];val isZap=selectedLightning[s]
-        val hit=Ballistics.trace(state,s,sample.aim,sample.power,points=points,pointStride=2,bomb=isBomb)
+        val hit=Ballistics.trace(state,s,sample.aim,sample.power,points=points,pointStride=2,bomb=isBomb,lightning=isZap)
         // Spatial spacing, rather than a fixed time stride, keeps slow shots legible too.
         var lx=Float.NaN;var ly=Float.NaN
         for(pt in points){
@@ -565,10 +565,11 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
         if(hit.kind==HitKind.ESCAPED){val x=if(hit.x<0f)22f else 978f;val y=hit.y.coerceIn(65f,454f);art.aimImpact(c,x,y,0xffff9e83.toInt());art.label(c,if(hit.x<0f)"← OUT"else "OUT →",if(hit.x<0f)48f else 952f,y-20f,14f,Color.WHITE,true,true);art.target(c,state.boats[s].x,state.boats[s].water-12f,0xffffa66d.toInt())}
         else if(hit.kind!=HitKind.LOST){
-            val color=when{isBomb->0xffffbb65.toInt();hit.kind==HitKind.CELL&&hit.cell?.color==state.boats[s].ammo->0xffa8ff75.toInt();hit.kind==HitKind.WATER->0xffffb4a1.toInt();else->0xffffdf7b.toInt()}
+            val color=when{isZap&&hit.kind==HitKind.CELL->0xffa5f2ff.toInt();isBomb->0xffffbb65.toInt();hit.kind==HitKind.CELL&&hit.cell?.color==state.boats[s].ammo->0xffa8ff75.toInt();hit.kind==HitKind.WATER->0xffffb4a1.toInt();else->0xffffdf7b.toInt()}
             val x=hit.x.coerceIn(18f,982f);val y=hit.y.coerceIn(58f,462f)
             art.aimImpact(c,x,y,color)
             if(isBomb&&hit.kind==HitKind.CELL)art.blastArea(c,hit.cell!!.x,hit.cell.y)
+            if(isZap&&hit.kind==HitKind.CELL)art.lightningPreview(c,hit.lightningPath)
             if(hit.y!=y)art.label(c,if(hit.y<58f)"↑ IMPACT"else "↓ IMPACT",x,(y-19f).coerceAtLeast(56f),12f,Color.WHITE,true,true)
         }
     }

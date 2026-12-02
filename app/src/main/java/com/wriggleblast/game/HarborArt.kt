@@ -248,6 +248,19 @@ internal class HarborArt(private val context:android.content.Context) {
         else{c.rotate(r.age*80f);val star=Path();for(i in 0..9){val q=i*PI/5-PI/2;val rr=if(i%2==0)15f else 6.5f;val xx=cos(q).toFloat()*rr;val yy=sin(q).toFloat()*rr;if(i==0)star.moveTo(xx,yy)else star.lineTo(xx,yy)};star.close();path(c,star,0xffffd66b.toInt(),0xff604632.toInt(),2f);dot(c,-2f,-2f,3f,0xfffff5c5.toInt())}
         c.restore()
     }
+    fun lightningPreview(c:Canvas,targets:List<Cell>){
+        if(targets.isEmpty())return
+        // Preview only: no mutation, particle emitters, audio or score.
+        c.save();val side=targets.first().side;c.clipRect(side*500f,43f,(side+1)*500f,474f)
+        for(i in 1 until targets.size){val from=targets[i-1];val to=targets[i];line(c,from.x,from.y,to.x,to.y,0xff172d43.toInt(),6f);line(c,from.x,from.y,to.x,to.y,0xffa5f2ff.toInt(),3f)}
+        for((i,cell) in targets.withIndex()){
+            if(cell.y !in 43f..462f)continue
+            val ring=gemPath(cell.x,cell.y,21f);solid(0xff142333.toInt());p.style=Paint.Style.STROKE;p.strokeWidth=5f;c.drawPath(ring,p);p.color=0xffa5f2ff.toInt();p.strokeWidth=2.5f;c.drawPath(ring,p);p.style=Paint.Style.FILL
+            dot(c,cell.x,cell.y,9f,0xee173a50.toInt());label(c,(i+1).toString(),cell.x,cell.y+4f,11f,Color.WHITE,true,true)
+        }
+        c.restore()
+        val first=targets.first();label(c,"ZAP "+targets.size+" TARGETS",first.x.coerceIn(side*500f+82f,(side+1)*500f-82f),(first.y+32f).coerceIn(58f,454f),13f,0xffa5f2ff.toInt(),true,true)
+    }
     fun lightningArc(c:Canvas,a:LightningArc){
         val f=(1f-a.age/.42f).coerceIn(0f,1f);if(f<=0)return
         val dx=a.toX-a.x;val dy=a.toY-a.y;val length=hypot(dx,dy).coerceAtLeast(1f)

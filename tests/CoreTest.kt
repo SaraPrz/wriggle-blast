@@ -899,6 +899,23 @@ fun main() {
         e.impact(Shot(0,hit.x,hit.y,100f,0f,1,lightning=true),hit)
         check(st.cells.none{it.side==0}&&st.cells.count{it.side==1}==11&&st.rewards.isEmpty())
     }
+    test("Lightning forecast predicts actual directional targets without changing state"){
+        val e=Engine(119,practice=true);val st=e.state;st.cells.clear();st.debris.clear();e.arenaEventsEnabled=false
+        val b=st.boats[0];b.x=235f;b.lightning=1
+        // A vertical, mixed-color supported chain and a rival formation.
+        for(row in 0..4)st.cells+=Cell(0,row,5,row%COLORS)
+        for(row in 0..4)st.cells+=Cell(1,row,5,row%COLORS)
+        val before=st.cells.map{it.copy()}
+        val predicted=Ballistics.trace(st,0,90f,1f,lightning=true)
+        check(predicted.kind==HitKind.CELL&&predicted.lightningPath.size>=3&&predicted.lightningPath.all{it.side==0})
+        check(st.cells==before&&b.lightning==1&&st.shots.isEmpty()&&st.lightningArcs.isEmpty())
+        check(Ballistics.trace(st,0,90f,1f).lightningPath.isEmpty())
+        e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f,aim=90f,lightningSelected=true),Input()))
+        repeat(180){if(st.shots.isNotEmpty())e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(b.lightning==0&&b.impactKind==6&&b.matchCount==predicted.lightningPath.size)
+        check(predicted.lightningPath.none{p->st.cells.any{it.side==p.side&&it.row==p.row&&it.col==p.col}})
+        check(st.cells.filter{it.side==1}==before.filter{it.side==1}&&st.rewards.isEmpty())
+    }
     test("five stars retain full reward then redeem exactly once into usable bomb"){
         val e=Engine(923);val b=e.state.boats[0];e.state.cells.clear()
         for(k in 0 until ITEM_TYPES)repeat(Item.capacity(k)){check(b.collect(k))}

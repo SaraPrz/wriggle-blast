@@ -7,13 +7,13 @@ enum class BotDifficulty(val pause:Float,val aimRate:Float,val error:Float,val g
     EASY(2.4f,65f,10f,.25f), NORMAL(.65f,110f,5f,.8f), HARD(.24f,160f,1.8f,1.25f)
 }
 internal enum class HitKind { CELL, BOAT, WATER, LOST, ESCAPED }
-internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null)
+internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null,val lightningPath:List<Cell> = emptyList())
 internal data class FlightPoint(val x:Float,val y:Float)
 internal data class ShotPlan(val aim:Float,val power:Float,val score:Float,val hit:Forecast)
 
 /** Forecast uses the same discrete gravity, wall and gate rules as the authoritative engine. */
 internal object Ballistics {
-    fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null,pointStride:Int=1,bomb:Boolean=false):Forecast {
+    fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null,pointStride:Int=1,bomb:Boolean=false,lightning:Boolean=false):Forecast {
         val b=state.boats[owner]
         val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb)
         val dt=FlightPhysics.DT
@@ -37,7 +37,11 @@ internal object Ballistics {
             val kind=FlightPhysics.collision(p,forecastCells,x0,x1,w0,w1,descent,state.boats[0].active,state.boats[1].active)
             if(kind!=null){
                 val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,forecastCells,descent)else null
-                return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,cell?.copy(descent=descent))
+                val hit=cell?.copy(descent=descent)
+                // The forecast may include newly entering rows and projected ceiling descent.
+                // Use exactly those positions and the terminal velocity, including gate bounces.
+                val path=if(lightning&&hit!=null)LightningPath.plan(forecastCells.filter{65f+it.row*32f+descent<Ceiling.BOTTOM}.map{it.copy(descent=descent)},hit,p.vx,p.vy).keys.toList()else emptyList()
+                return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,hit,path)
             }
         }
         return Forecast(HitKind.LOST,owner,p.x,p.y,p.age)

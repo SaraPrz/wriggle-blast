@@ -17,11 +17,11 @@ const val G = 330f
 const val BOAT_SPEED=190f
 const val RELOAD_SECONDS = .55f
 const val ITEM_RELOAD_SECONDS = .85f
-const val ITEM_CAP = 14 // sum of independent limits, display only
+const val ITEM_CAP = 12 // sum of independent limits, display only
 const val ITEM_TYPES = 6
 const val SHIELD_SECONDS=11f
 const val LIGHTNING_LIMIT=12
-const val LIGHTNING_REACH=180f
+const val LIGHTNING_REACH=75f
 object Captains {
     val names=listOf("Pip","Boo","Mochi","Dizzy","Puck","Luna")
     fun valid(id:Int)=id in names.indices
@@ -63,6 +63,21 @@ data class ArcadeScore(var round:Int=0,var total:Int=0,var successful:Int=0,var 
     fun nextRound()=copy(round=0,combo=0,rewardAt=-100f,bonusAt=-100f)
 }
 data class Reward(val id:Int,val owner:Int,val kind:Int,var x:Float,var y:Float,var vx:Float=0f,var vy:Float=0f,var age:Float=0f,var floating:Float=-1f)
+/** Pure shared directional selection for actual impact and predictive HUD. */
+internal object LightningPath {
+    fun plan(cells:List<Cell>,hit:Cell,vx:Float,vy:Float):LinkedHashMap<Cell,Cell?>{
+        val found=linkedMapOf<Cell,Cell?>();found[hit]=null
+        val length=hypot(vx,vy);val dx=if(length>.01f)vx/length else 0f;val dy=if(length>.01f)vy/length else -1f
+        var from=hit
+        while(found.size<LIGHTNING_LIMIT){
+            val next=cells.filter{c->val x=c.x-from.x;val y=c.y-from.y
+                c.side==hit.side&&c !in found&&x*x+y*y<=LIGHTNING_REACH*LIGHTNING_REACH&&x*dx+y*dy>=-10f&&abs((c.x-hit.x)*dy-(c.y-hit.y)*dx)<=42f
+            }.minWithOrNull(compareBy<Cell>{abs((it.x-hit.x)*dy-(it.y-hit.y)*dx)*2f+hypot(it.x-from.x,it.y-from.y)}.thenBy{it.row}.thenBy{it.col})?:break
+            found[next]=from;from=next
+        }
+        return found
+    }
+}
 data class LightningArc(val id:Int,val x:Float,val y:Float,val toX:Float,val toY:Float,var age:Float)
 data class Cell(val side: Int, val row: Int, val col: Int, var color: Int, var descent:Float=0f,val supply:Int=-1) {
     val x: Float get() = side * 500 + 50 + col * 37 + Math.floorMod(row,2) * 18.5f
@@ -462,18 +477,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     }
     private fun recordImpact(side:Int,kind:Int,matched:Int=0,detached:Int=0){val b=state.boats[side];b.impactSerial++;b.impactKind=kind;b.matchCount=matched;b.detachedCount=detached;b.arcade.impact(matched,detached)}
     internal fun lightningChain(hit:Cell,vx:Float=1f,vy:Float=0f):Set<Cell> = lightningPlan(hit,vx,vy).keys
-    private fun lightningPlan(hit:Cell,vx:Float,vy:Float):LinkedHashMap<Cell,Cell?>{
-        val found=linkedMapOf<Cell,Cell?>();found[hit]=null
-        val length=hypot(vx,vy);val dx=if(length>.01f)vx/length else 0f;val dy=if(length>.01f)vy/length else -1f
-        var from=hit
-        while(found.size<LIGHTNING_LIMIT){
-            val next=state.cells.filter{c->val x=c.x-from.x;val y=c.y-from.y
-                c.side==hit.side&&c !in found&&x*x+y*y<=75f*75f&&x*dx+y*dy>=-10f&&abs((c.x-hit.x)*dy-(c.y-hit.y)*dx)<=42f
-            }.minWithOrNull(compareBy<Cell>{abs((it.x-hit.x)*dy-(it.y-hit.y)*dx)*2f+hypot(it.x-from.x,it.y-from.y)}.thenBy{it.row}.thenBy{it.col})?:break
-            found[next]=from;from=next
-        }
-        return found
-    }
+    private fun lightningPlan(hit:Cell,vx:Float,vy:Float)=LightningPath.plan(state.cells,hit,vx,vy)
     internal fun impact(p:Shot,hit:Cell) {
         burst(hit.x,hit.y,p.color,if(p.lightning)20 else if(p.bomb)2 else if(hit.color==p.color&&hit.color!=GRAY)0 else 1)
         val area=state.cells.filter { it.side==hit.side && (it.x-hit.x).pow(2)+(it.y-hit.y).pow(2)<(if(p.bomb) BOMB_RADIUS else 44f).pow(2) }
