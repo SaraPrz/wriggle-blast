@@ -104,3 +104,46 @@ internal class CaptainMotion {
         if(aiming)pose=2 else if(eventLeft==0f)pose=if(abs(speed)>.12f)1 else 0
     }
 }
+
+/** Deterministic aperture; crossing tests and artwork share these bounds. */
+internal object MovingGate {
+    const val X=500f
+    const val TOP=43f
+    const val BOTTOM=474f
+    const val RADIUS=6f
+    fun center(time:Float)=258f+69f*sin(time*2f*PI.toFloat()/11f)
+    fun half(time:Float)=58f+13f*sin(time*2f*PI.toFloat()/17f+.6f)
+    fun top(time:Float)=center(time)-half(time)
+    fun bottom(time:Float)=center(time)+half(time)
+    fun open(time:Float)=time%12f>=2f
+    fun passes(y:Float,time:Float)=y+RADIUS<TOP||y-RADIUS>BOTTOM||(open(time)&&y-RADIUS>=top(time)&&y+RADIUS<=bottom(time))
+}
+
+enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val damage:Int,val floatTime:Float,val spin:Float){
+    ANVIL(230f,210f,25f,22,0f,75f),
+    SAFE(180f,175f,26f,18,0f,42f),
+    TIRE(130f,125f,21f,0,4f,115f),
+    DUCK(90f,95f,19f,0,5f,28f)
+}
+data class Hazard(val id:Int,val side:Int,val kind:HazardKind,val x:Float,var y:Float=25f,var vy:Float=0f,var angle:Float=0f,var spin:Float=0f,var warning:Float=0f,var waterAge:Float=-1f,var contacted:Boolean=false,var bounced:Boolean=false)
+internal object HazardMotion {
+    fun step(h:Hazard,water:Float,dt:Float){
+        if(h.warning>0f){h.warning=(h.warning-dt).coerceAtLeast(0f);return}
+        if(h.waterAge<0f){
+            h.vy=(h.vy+h.kind.gravity*dt).coerceAtMost(h.kind.terminal)
+            h.y+=h.vy*dt;h.angle+=h.spin*dt
+            if(h.y>=water){
+                h.y=water
+                if(h.kind==HazardKind.TIRE&&!h.bounced){h.bounced=true;h.vy=-65f;h.spin*=.6f}
+                else {h.waterAge=0f;h.vy=0f;h.spin*=.25f}
+            }
+        }else{
+            h.waterAge+=dt
+            if(h.waterAge<h.kind.floatTime){
+                h.vy+=(water-5f-h.y)*35f*dt;h.vy*=exp(-dt*7f);h.y+=h.vy*dt
+                h.spin+=-h.angle*12f*dt;h.spin*=exp(-dt*4f);h.angle+=h.spin*dt
+            }else{h.y=water+(h.waterAge-h.kind.floatTime)*55f;h.spin*=exp(-dt*4f);h.angle+=h.spin*dt}
+        }
+    }
+    fun expired(h:Hazard)=h.waterAge>=h.kind.floatTime+1.25f||h.y>HEIGHT+40f
+}

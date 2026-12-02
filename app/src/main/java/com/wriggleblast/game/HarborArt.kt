@@ -138,21 +138,71 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun barrier(c:Canvas,open:Boolean,time:Float){
         fun column(top:Float,bottom:Float){
-            rect(c,489f,top,22f,bottom-top,0x5531393f,4f)
-            gradient(top,bottom,0xffcba578.toInt(),0xff7c513e.toInt());c.drawRoundRect(492f,top,508f,bottom,3f,3f,p);p.shader=null
-            line(c,495f,top+3,495f,bottom-3,0xffebc68c.toInt(),2f);line(c,505f,top+3,505f,bottom-3,0xff865439.toInt(),2f)
-            for(i in 0..5){val yy=top+i*28f;if(yy+10<bottom){rect(c,490f,yy,20f,8f,0xff594851.toInt(),2f);rect(c,492f,yy+1,16f,2f,0xffd6b17c.toInt(),1f);dot(c,500f,yy+5,1.8f,gold)}}
+            if(bottom<=top)return
+            rect(c,491f,top,18f,bottom-top,0xff624936.toInt(),3f)
+            rect(c,494f,top,12f,bottom-top,0xffc7a477.toInt(),3f)
+            line(c,496f,top,496f,bottom,0xffead3a1.toInt(),2f)
+            var y=top+12f;while(y<bottom-5f){dot(c,500f,y,2.4f,0xff72533b.toInt());y+=27f}
         }
-        column(42f,190f);column(365f,492f)
-        if(!open){
-            rect(c,492f,190f,16f,175f,0xff56404a.toInt(),2f)
-            for(i in 0..6){val yy=191+i*25f;gradient(yy,yy+23,0xffd6a165.toInt(),0xff855038.toInt());c.drawRoundRect(493f,yy,507f,min(365f,yy+23),2f,2f,p);p.shader=null;dot(c,500f,yy+7,2f,gold)}
-        } else {
-            for(y in listOf(202f,352f)){glowSpot(c,500f,y,14f,0x997dffba.toInt());dot(c,500f,y,4.2f,0xffd5ffd9.toInt())}
-            for(i in 0..10){val y=198+i*15f;val a=.22f+.16f*sin(time*4+i);line(c,500f,y,500f,y+4,alpha(0xffb3ffde.toInt(),a),1.4f)}
+        val hi=MovingGate.top(time);val lo=MovingGate.bottom(time)
+        if(open){
+            column(MovingGate.TOP,hi);column(lo,MovingGate.BOTTOM)
+            for(y in listOf(hi,lo)){rect(c,486f,y-3f,28f,6f,0xff192e3c.toInt(),3f);rect(c,489f,y-2f,22f,4f,0xffb7f4b4.toInt(),2f)}
+            var y=hi+12f;while(y<lo-6f){line(c,500f,y,500f,y+4f,0x55c7ffdb,1.5f);y+=14f}
+        }else{
+            column(MovingGate.TOP,MovingGate.BOTTOM)
+            rect(c,490f,hi,20f,lo-hi,0xff8a563e.toInt(),3f)
+            line(c,491f,hi,509f,hi,0xffffbd72.toInt(),4f);line(c,491f,lo,509f,lo,0xffffbd72.toInt(),4f)
         }
-        val remaining=ceil((if(open)10f else 5f)-time%10f).toInt().coerceIn(1,5)
-        panel(c,469f,165f,62f,23f,7f);label(c,(if(open)"OPEN " else "GATE ")+remaining,500f,180.8f,10.8f,if(open)0xffb3f5b0.toInt()else cream)
+        val remaining=ceil((if(open)12f else 2f)-time%12f).toInt().coerceAtLeast(1)
+        panel(c,469f,hi-26f,62f,23f,7f);label(c,(if(open)"OPEN "else "GATE ")+remaining,500f,hi-10f,11f,if(open)0xffb3f5b0.toInt()else cream)
+    }
+    private val hazardSprites by lazy { Array(HazardKind.values().size){kind->
+        Bitmap.createBitmap(120,120,Bitmap.Config.ARGB_8888).also{bitmap->
+            val c=Canvas(bitmap);c.translate(60f,60f);c.scale(1.7f,1.7f)
+            when(HazardKind.values()[kind]){
+                HazardKind.ANVIL->{
+                    path(c,poly(-32f,-19f,28f,-19f,32f,-12f,12f,-5f,7f,9f,22f,18f,22f,25f,-23f,25f,-23f,18f,-8f,9f,-13f,-5f,-27f,-10f),0xff657783.toInt(),ink,3f)
+                    path(c,poly(-30f,-19f,28f,-19f,19f,-13f,-24f,-13f),0xffc3d1d1.toInt(),ink,1.4f)
+                    line(c,-18f,18f,17f,18f,0xffa9b9be.toInt(),3f);dot(c,-3f,-3f,2.8f,ink)
+                }
+                HazardKind.SAFE->{
+                    rect(c,-29f,-31f,58f,62f,ink,8f);rect(c,-26f,-28f,52f,56f,0xff63817f.toInt(),6f)
+                    rect(c,-21f,-22f,42f,44f,0xffb4c6b6.toInt(),5f);rect(c,-18f,-19f,36f,38f,0xff627a74.toInt(),4f)
+                    for(x in listOf(-23f,23f))for(y in listOf(-25f,25f))dot(c,x,y,2.5f,0xffd5e0cb.toInt())
+                    dot(c,1f,0f,11f,ink);dot(c,1f,0f,8f,0xffd2c292.toInt());line(c,-5f,0f,7f,0f,ink,3f);line(c,1f,-6f,1f,6f,ink,3f)
+                    rect(c,13f,-7f,5f,15f,0xffdccca4.toInt(),2f)
+                }
+                HazardKind.TIRE->{
+                    dot(c,0f,0f,28f,ink);dot(c,0f,0f,25f,0xff46515d.toInt())
+                    for(i in 0..11){val v=i*PI/6;val x=cos(v).toFloat();val y=sin(v).toFloat();line(c,x*18,y*18,x*25,y*25,0xff1a2530.toInt(),3f)}
+                    dot(c,0f,0f,16f,0xff7c8790.toInt());dot(c,0f,0f,11f,ink);dot(c,0f,0f,8f,0xffb6d6d1.toInt())
+                }
+                HazardKind.DUCK->{
+                    ellipse(c,-29f,-3f,55f,30f,0xffffc83f.toInt())
+                    ellipse(c,-12f,-29f,34f,35f,0xffffdb56.toInt())
+                    path(c,poly(18f,-13f,34f,-8f,31f,-1f,18f,0f),0xffff8c41.toInt(),ink,1.8f)
+                    dot(c,10f,-17f,3.8f,ink);dot(c,11f,-18f,1.3f,Color.WHITE)
+                    oval(c,-21f,4f,24f,13f,0xffeda231.toInt());oval(c,-17f,5f,18f,6f,0xffffe28b.toInt())
+                    path(c,poly(-27f,4f,-35f,-5f,-25f,-2f),0xffffcd45.toInt(),ink,1.5f)
+                }
+            }
+        }
+    }}
+    fun hazard(c:Canvas,h:Hazard,water:Float,time:Float){
+        val dangerous=h.kind.damage>0
+        if(h.waterAge<0f){
+            val color=if(dangerous)0xffffb16e.toInt()else 0xffc9f8b5.toInt()
+            oval(c,h.x-29f,water-5f,58f,8f,if(dangerous)0x996c3330.toInt()else 0x55547965)
+            if(h.warning>0f){
+                rect(c,h.x-20f,82f,40f,25f,0xff233746.toInt(),5f)
+                label(c,"!",h.x,101f,22f,color,true,true);line(c,h.x,109f,h.x,122f,color,3f)
+                return
+            }
+        }
+        c.save();c.rotate(h.angle,h.x,h.y)
+        val r=h.kind.radius*1.25f;bitmapRect.set(h.x-r,h.y-r,h.x+r,h.y+r);solid(Color.WHITE);c.drawBitmap(hazardSprites[h.kind.ordinal],null,bitmapRect,p);c.restore()
+        if(h.waterAge>=0f&&h.waterAge<h.kind.floatTime)line(c,h.x-r,water+3f,h.x+r,water+3f,0x99dcfff5.toInt(),2f)
     }
     private fun gemPath(x:Float,y:Float,r:Float):Path=Path().apply{for(i in 0..5){val a=(i*60+30)*PI/180;val xx=x+cos(a).toFloat()*r;val yy=y+sin(a).toFloat()*r;if(i==0)moveTo(xx,yy)else lineTo(xx,yy)};close()}
     private val tiles by lazy{Array(gems.size){i->Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888).also{bm->
@@ -193,10 +243,10 @@ internal class HarborArt(private val context:android.content.Context) {
         if(cell.supply in 0..2){
             // A corner token leaves the central color symbol visible.
             val xx=11f;val yy=-11f
-            dot(c,xx,yy,10.4f,0xff142333.toInt())
-            dot(c,xx,yy,8.4f,itemColor(cell.supply))
-            dot(c,xx,yy,6.8f,0xff253849.toInt())
-            c.save();c.translate(xx,yy);c.scale(.49f,.49f);ability(c,0f,0f,cell.supply,true);c.restore()
+            dot(c,xx,yy,12.1f,0xff142333.toInt())
+            dot(c,xx,yy,10.1f,itemColor(cell.supply))
+            dot(c,xx,yy,8.1f,0xff253849.toInt())
+            c.save();c.translate(xx,yy);c.scale(.67f,.67f);ability(c,0f,0f,cell.supply,true);c.restore()
         }
         c.restore()
     }
@@ -226,6 +276,8 @@ internal class HarborArt(private val context:android.content.Context) {
             1->{val f=(b.ttl/.38f).coerceIn(0f,1f);val col=gems[b.color.coerceIn(0,5)];solid(alpha(col,f*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=4f*f;c.drawCircle(b.x,b.y,10f+12f*(1-f),p);p.style=Paint.Style.FILL;dot(c,b.x,b.y,7f*f,alpha(Color.WHITE,f*.7f))}
             2->{val f=(b.ttl/.55f).coerceIn(0f,1f);val radius=12f+(1-f)*BOMB_RADIUS;solid(alpha(0xffffcd78.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=5f*f;c.drawCircle(b.x,b.y,radius,p);p.style=Paint.Style.FILL;glowSpot(c,b.x,b.y,32f+35f*(1-f),alpha(0xffffa657.toInt(),f*.7f))}
             3->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
+            8->{val f=(b.ttl/.38f).coerceIn(0f,1f);for(j in -2..2)line(c,b.x+j*3f,b.y,b.x+j*13f*(1-f),b.y-18f*(1-f),alpha(gold,f),2f)}
+            9->{val f=(b.ttl/.38f).coerceIn(0f,1f);label(c,"!",b.x,b.y-17f-12f*(1-f),20f,alpha(cream,f),true,true)}
             4,5,6->{val f=(b.ttl/.7f).coerceIn(0f,1f);val col=when(b.kind){4->0xff77e4ff.toInt();5->0xff9aef9a.toInt();else->itemColor(b.color)}
                 solid(alpha(col,f*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=3f*f;c.drawOval(b.x-18f-(1-f)*34f,b.y-7f-(1-f)*12f,b.x+18f+(1-f)*34f,b.y+7f+(1-f)*12f,p);p.style=Paint.Style.FILL
                 if(b.kind==5)for(j in 0..2){val xx=b.x+(j-1)*19f;val yy=b.y-20f-(1-f)*34f-j*7f;line(c,xx-5f,yy,xx+5f,yy,alpha(col,f),3f);line(c,xx,yy-5f,xx,yy+5f,alpha(col,f),3f)}
@@ -324,7 +376,7 @@ internal class HarborArt(private val context:android.content.Context) {
     fun ability(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean){
         val color=if(!active)0xffaeb9b6.toInt()else when(kind){0->0xffffcf75.toInt();1->0xffb0f3ff.toInt();else->0xffddffc0.toInt()}
         when(kind){
-            0->{dot(c,x,y,9f,0xff293844.toInt());dot(c,x-3,y-3,2f,color);line(c,x+3,y-8,x+7,y-14,color,2.4f);dot(c,x+8,y-14,2.8f,color)}
+            0->{dot(c,x,y,9f,color);dot(c,x,y,6.5f,0xff293844.toInt());dot(c,x-3,y-3,2f,color);line(c,x+3,y-8,x+7,y-14,color,2.4f);dot(c,x+8,y-14,2.8f,color)}
             1->{for(i in 0..2)bez(c,color,2.5f){moveTo(x-11,y-6+i*6f);quadTo(x-4,y-13+i*6f,x+2,y-6+i*6f);quadTo(x+7,y+i*6f,x+12,y-6+i*6f)}}
             else->{rect(c,x-4,y-11,8f,22f,color,2f);rect(c,x-11,y-4,22f,8f,color,2f)}
         }
