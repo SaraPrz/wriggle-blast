@@ -1,6 +1,12 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish an approved signed prerelease'
+        type: boolean
+        required: false
+        default: false
   push:
     branches: [feat/v2-redesign]
     paths:
@@ -92,8 +98,13 @@ jobs:
           name: wriggle-blast-apk
           path: wriggle-blast-v2.apk
       - name: Publish stable-signature release
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release == true && github.ref == 'refs/heads/feat/v2-redesign' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.18.0-playtest-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.18.0 — Lagoon Pals" --notes "Original otter and frog artwork, rounded candy gems, 12 supported symmetric board patterns and gallery, five-item expandable inventory, independent Heal and Pump, timed single-hit Shield, harmless ambient visitors and explicit misfire cause. Accepted drag controls and launch physics retained. LAN protocol 16. Physical playtest remains required." --prerelease
+          set -euo pipefail
+          badging=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging wriggle-blast-v2.apk)
+          version=$(printf '%s\n' "$badging" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          tag="v${version}-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes "Approved signed playtest. Physical playtest remains required." --prerelease
