@@ -38,7 +38,7 @@ internal object FlightPhysics {
 /** Independent touch roles. Drag starts from current angle, not a guessed target. */
 internal object ManualAim {
     fun drag(initial:Float,dx:Float,width:Float):Float{
-        val adjusted=if(abs(dx)<=2f)0f else dx-sign(dx)*2f
+        val adjusted=if(abs(dx)<=3f)0f else dx-sign(dx)*3f
         return (initial-adjusted*(120f/width.coerceAtLeast(100f))).coerceIn(12f,168f)
     }
     fun direct(x:Float,y:Float,boatX:Float,water:Float,previous:Float):Float{

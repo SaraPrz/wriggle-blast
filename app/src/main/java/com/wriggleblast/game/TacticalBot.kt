@@ -30,7 +30,7 @@ internal object Ballistics {
             val kind=FlightPhysics.collision(p,state.cells,x0,x1,w0,w1)
             if(kind!=null){
                 val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,state.cells)else null
-                return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,cell)
+                return Forecast(kind,cell?.side?:if(p.x<500f)0 else 1,p.x,p.y,p.age,cell?.copy())
             }
         }
         return Forecast(HitKind.LOST,owner,p.x,p.y,p.age)
