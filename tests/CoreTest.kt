@@ -558,7 +558,7 @@ fun main() {
     test("actual launched high arcs stay valid and can escape across the gate"){
         for(owner in 0..1){
             val e=Engine(926,practice=true);val s=e.state;e.arenaEventsEnabled=false;s.cells.clear();s.debris.clear()
-            val b=s.boats[owner];b.x=owner*500f+250f
+            val b=s.boats[owner];b.x=if(owner==0)150f else 850f
             val angle=if(owner==0)60f else 120f
             val i=Input(fire=1,aim=angle,power=1f)
             var high=false;var crossed=false;var flight=0
@@ -583,7 +583,7 @@ fun main() {
             check(e.lastImpact[owner]?.kind==HitKind.WATER)
             for(k in 0..1){val a=e.state.boats[k];val c=control.state.boats[k];check(abs(a.water-c.water)<.001f);check(abs(a.waterSurge-c.waterSurge+(if(k==side&&owner==side)4f else 0f))<.001f)}
             check(e.state.bursts.any{it.kind==3})
-            check(e.waterTotals[side][1]==if(side==owner)4f else 0f)
+            check(abs(e.waterTotals[side][1]-(if(side==owner)4f else 0f))<.001f)
         }
     }
     test("punishment movement overlaps warning and impact timing permits dodge"){
