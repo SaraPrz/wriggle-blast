@@ -76,3 +76,7 @@ internal object PackAudioRules {
     }
     fun matchEvent(count:Int)=when{count>=7->"block_match_large";count>=4->"block_match_medium";else->"block_match_small"}
 }
+
+internal object GateAudioRules {
+    fun event(previous:Int,phase:Int):String?=if(previous<0||phase==previous) null else when(phase){1->"gate_close";2->"gate_relocate";3->"gate_open";else->null}
+}

@@ -151,9 +151,6 @@ internal class TacticalBot(private val rng:Random) {
                 }
                 else if(!d.crate&&distance<46f){value-=55f/(.25f+t)}
             }
-            
-                val distance=abs(x-r.x);value+=(16f-distance*.16f).coerceAtLeast(0f)
-            }
             for(h in state.hazards)if(h.side==side&&h.kind.damage>0&&h.waterAge<0f&&h.warning<.8f&&h.y>b.water-180f&&abs(x-h.x)<h.kind.radius+30f)value-=45f
             if(perceiveShots)for(s in state.shots){if(s.owner==side||s.age<(if(difficulty==BotDifficulty.HARD).22f else .45f))continue
                 for(k in 1..(if(difficulty==BotDifficulty.HARD)6 else 4)){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*G*t*t;val at=(b.x+dir*BOAT_SPEED*t).coerceIn(lo,hi)

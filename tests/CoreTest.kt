@@ -19,6 +19,10 @@ fun main() {
         }
         val roles=TouchRoles();check(roles.claim(1,0,"item5"));check(!roles.claim(3,0,"item0"));check(roles.claim(3,1,"item0"));check(roles.claim(2,0,"move",1));check(roles.release(1)?.role=="item5"&&roles.direction(0)==1)
     }
+    test("gate transition events occur once and opening starts at phase 3"){
+        check(GateAudioRules.event(-1,0)==null&&GateAudioRules.event(0,0)==null)
+        check(GateAudioRules.event(0,1)=="gate_close"&&GateAudioRules.event(1,2)=="gate_relocate"&&GateAudioRules.event(2,3)=="gate_open"&&GateAudioRules.event(3,0)==null)
+    }
     test("Original audio priority, variant and lifecycle rules"){
         check(PackAudioRules.priority(1)>PackAudioRules.priority(5))
         check(PackAudioRules.species[1]=="ghost"&&PackAudioRules.species.size==6)

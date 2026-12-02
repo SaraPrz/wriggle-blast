@@ -279,5 +279,5 @@ internal class DuelAudio(private val context:Context) {
     }
     fun pause(){if(!released){previewHandler.removeCallbacksAndMessages(null);paused=true;pack.paused(true);pool.autoPause();abandonFocus();syncMusic()}}
     fun resume(){if(!released){paused=false;requestFocus();pack.paused(gamePaused||!focusGranted);refresh()}}
-    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);previewDialog?.dismiss();released=true;abandonFocus();pack.release();pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
+    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);released=true;previewDialog?.dismiss();musicDialog?.dismiss();abandonFocus();pack.release();pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
 }

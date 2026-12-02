@@ -268,6 +268,7 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun effect(c:Canvas,b:Burst){
         when(b.kind){
+            23,24->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
             22->{val f=(b.ttl/.38f).coerceIn(0f,1f);for(j in 0..7){val q=j*PI/4;val rr=32f+(1-f)*30f;val xx=b.x+cos(q).toFloat()*rr;val yy=b.y+sin(q).toFloat()*rr;dot(c,xx,yy,4f*f,alpha(0xffa5f2ff.toInt(),f))}}
             21->{val f=(b.ttl/.38f).coerceIn(0f,1f);solid(alpha(0xffa5f2ff.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=2f;c.drawCircle(b.x,b.y,42f+(1-f)*18f,p);p.style=Paint.Style.FILL;label(c,"SHIELD ENDED",b.x,b.y-49f,12f,alpha(Color.WHITE,f),true,true)}
             20->{val f=(b.ttl/.38f).coerceIn(0f,1f);glowSpot(c,b.x,b.y,25f,alpha(0xffa5f2ff.toInt(),f));for(j in 0..4){val angle=j*PI*2/5;val dx=cos(angle).toFloat();val dy=sin(angle).toFloat();val rr=10f+(1-f)*30f;line(c,b.x,b.y,b.x+dx*rr,b.y+dy*rr,alpha(0xffa5f2ff.toInt(),f),2.5f);dot(c,b.x+dx*rr,b.y+dy*rr,2f,alpha(Color.WHITE,f))}}

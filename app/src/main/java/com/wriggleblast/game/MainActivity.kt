@@ -297,7 +297,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val warning=Ceiling.warning(state.time,state.practice,state.pacing)
         if(warning&&!ceilingWarned)sound?.packEvent("ceiling_warning",.55f)
         ceilingWarned=warning
-        val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){if(lastGatePhase>=0&&gatePhase!=0)sound?.gateEvent(when(gatePhase){3->"gate_open";1->"gate_close";else->"gate_relocate"});lastGatePhase=gatePhase};lastGate=state.gateOpen
+        val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){GateAudioRules.event(lastGatePhase,gatePhase)?.let{sound?.gateEvent(it)};lastGatePhase=gatePhase};lastGate=state.gateOpen
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
             val ready=canFire(state,s)
@@ -486,7 +486,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         state.shots.forEach{shot->if(interpolate){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}
         for(d in state.debris){val water=if(interpolate)lanMotion.water(d.side,state,now)else state.boats[d.side].water
             if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
-        if(state.practice)for(r in state.rewards)art.reward(c,r,visualTime)
+        
         for(arc in state.lightningArcs)if(arc.age>=0f)art.lightningArc(c,arc)
         for(h in state.hazards)art.hazard(c,h,if(interpolate)lanMotion.water(h.side,state,now)else state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
         for(h in state.pendingPunishments){val w=state.boats[h.side].water;art.target(c,h.x,w-12f,0xffffa66d.toInt());art.label(c,"MISFIRE QUEUED",h.x,w-35f,12f,0xffffb16e.toInt(),true,true)}
