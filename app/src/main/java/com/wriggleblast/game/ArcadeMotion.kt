@@ -32,7 +32,9 @@ internal object Supplies {
 
 /** One shared, deterministic ceiling schedule. Logical rows never teleport. */
 internal object Ceiling {
-    const val BOTTOM=321f
+    // Let descending cells threaten a boat at its baseline waterline before release.
+    // The descent speed is unchanged; 390 permits a short physical danger window.
+    const val BOTTOM=390f
     fun distance(time:Float,practice:Boolean,pacing:MatchPacing=MatchPacing.DUEL):Float{
         if(practice)return 0f
         val t=(time-pacing.start).coerceAtLeast(0f);val ramp=min(t,pacing.ramp);val delta=pacing.maximum-pacing.initial

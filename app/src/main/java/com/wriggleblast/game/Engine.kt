@@ -195,7 +195,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             b.lightningSelected=i.armedLightning&&!i.armedBomb&&b.lightning>0&&canFire(state,s)
             advanceWater(s,b,t)
             if(!practice&&state.cells.none { it.side==s }) populate(s)
-            if(state.cells.any { it.side==s && abs(it.x-b.x)<TILE_RADIUS+20 && abs(it.y-(b.water-14))<TILE_RADIUS+24 }) damage(s,20)
+            if(state.cells.any { it.side==s && abs(it.x-b.x)<TILE_RADIUS+20 && abs(it.y-(b.water-14))<TILE_RADIUS+24 }) damage(s,20,4)
             if(b.water<=135) damage(s,12,2)
         }
         for(s in 0..1){val b=state.boats[s];val i=inputs[s]

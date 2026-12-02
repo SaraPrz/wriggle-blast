@@ -847,6 +847,12 @@ fun main() {
             check(e.waterTotals.all{it[0]==0f})
         }
     }
+    test("descending block can threaten at baseline water without direct water rise"){
+        val e=Engine(91);val st=e.state;st.cells.clear();val b=st.boats[0];b.x=250f
+        st.cells+=Cell(0,10,5,0);st.cells+=Cell(1,0,5,0)
+        e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(b.hp==80&&b.water==440f&&b.waterSurge==0f&&st.waterNotices.isEmpty())
+    }
     test("water notices preserve simultaneous distinct actors and causes and survive wire"){
         val e=Engine(91);val st=e.state;val b=st.boats[0];b.x=100f;b.pumps=1;st.boats[1].tides=1
         st.debris+=Debris(0,400f,439f,200f,0);st.debris+=Debris(0,420f,439f,200f,0)
@@ -958,13 +964,20 @@ fun main() {
     test("extended best-of-three active seeded pacing telemetry"){
         val elapsed=mutableListOf<Float>();val roundTimes=mutableListOf<Float>();var complete=0;var totalShots=0;var totalSeconds=0f
         for(seed in 970..972){
-            val e=Engine(seed,bestOf=3,pacing=MatchPacing.EASY);val st=e.state;var ticks=0;var fire=0;var next=1f;var aim=90f;var round=st.round
+            val e=Engine(seed,bestOf=3,pacing=MatchPacing.EASY);val st=e.state;var ticks=0;var fire=0;var special=0;var next=1f;var aim=90f;var round=st.round
             while(st.winner==-1&&ticks<60*1200){
                 if(st.round!=round){round=st.round;next=1f}
-                if(st.time>=next&&canFire(st,0)){val target=st.cells.filter{it.side==0&&it.color==st.boats[0].ammo&&it.y>45f}.minByOrNull{abs(it.x-st.boats[0].x)}
-                    aim=if(target==null)90f else (atan2(st.boats[0].water-target.y,target.x-st.boats[0].x)*180f/PI.toFloat()).coerceIn(12f,168f);fire++;next=st.time+2.6f}
-                val dir=if(st.time%8f<2f)1 else if(st.time%8f in 4f..6f)-1 else 0
-                e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f),e.cpu(FlightPhysics.DT,BotDifficulty.EASY)));ticks++
+                val boat=st.boats[0];var weapon=0;var bomb=false;var zap=false
+                if(st.time>=next&&canFire(st,0)){
+                    val utility=when{boat.hp<=65&&canUseItem(st,0,2)->2;boat.water<360f&&canUseItem(st,0,3)->3;canUseItem(st,0,4)&&st.hazards.any{it.side==0&&it.kind.damage>0&&abs(it.x-boat.x)<75f}->4;canUseItem(st,0,1)->1;else->-1}
+                    if(utility>=0){special++;weapon=utility;next=st.time+1.1f}
+                    else{val target=st.cells.filter{it.side==0&&it.color==boat.ammo&&it.y>45f}.minByOrNull{abs(it.x-boat.x)}
+                        aim=if(target==null)90f else (atan2(boat.water-target.y,target.x-boat.x)*180f/PI.toFloat()).coerceIn(12f,168f)
+                        zap=target!=null&&canUseItem(st,0,5);bomb=!zap&&target!=null&&canUseItem(st,0,0);fire++;next=st.time+2.6f}
+                }
+                val crate=if(boat.charges<ITEM_CAP)st.debris.filter{it.side==0&&it.crate&&it.waterAge<CRATE_FLOAT&&it.y>boat.water-170f}.minByOrNull{abs(it.x-boat.x)}else null
+                val dir=if(crate!=null){if(abs(crate.x-boat.x)<23f)0 else if(crate.x>boat.x)1 else -1}else if(st.time%8f<2f)1 else if(st.time%8f in 4f..6f)-1 else 0
+                e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f,special=special,weapon=weapon,bombSelected=bomb,lightningSelected=zap),e.cpu(FlightPhysics.DT,BotDifficulty.EASY)));ticks++
             }
             val sec=ticks/60f;totalSeconds+=sec;totalShots+=e.totalLaunches[1]
             if(st.winner!=-1){complete++;elapsed+=sec};roundTimes+=e.roundDurations
