@@ -30,7 +30,7 @@ sources=[
 (SEA+"cannon_fire_1.ogg", .65, 3200),
 (ken("impact-sounds/impactPlank_medium_001.ogg"), .65, 5000),
 ]
-sources.extend([(SEA+"boing.flac",.55,4600),(SEA+"bloop.mp3",.38,4800),(ken("impact-sounds/impactSoft_heavy_003.ogg"),.48,3800),(ken("rpg-audio/creak3.ogg"),.65,4800),(SEA+"bloop.mp3",.65,4000)])
+sources.extend([(SEA+"boing.flac",.55,4600),(SEA+"bloop.mp3",.38,4800),(ken("impact-sounds/impactSoft_heavy_003.ogg"),.48,3800),(ken("rpg-audio/creak3.ogg"),.65,4800),(SEA+"bloop.mp3",.65,4000),(SEA+"bloop.mp3",.5,4400),(ken("music-jingles/jingles_PIZZI03.ogg"),.7,5800)])
 # Replace several overly sharp or repetitive samples with softer material cues.
 sources[0]=(ken("impact-sounds/impactWood_heavy_003.ogg"),.32,5200)
 sources[3]=(ken("music-jingles/jingles_PIZZI07.ogg"),.6,6500)

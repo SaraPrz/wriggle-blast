@@ -406,7 +406,7 @@ fun main() {
         val e=Engine(304);val s=e.state
         val other=Engine(304).state
         check(s.cells==other.cells)
-        for(side in 0..1)check(s.cells.filter{it.side==side&&it.supply>=0}.map{it.supply}.sorted()==listOf(0,1,2))
+        for(side in 0..1){val types=s.cells.filter{it.side==side&&it.supply>=0}.map{it.supply};check(types.size==3&&types.distinct().size==3&&types.all{Item.valid(it)})}
         s.cells.clear()
         val mark=Cell(0,0,5,1,supply=2);s.cells+=mark
         e.impact(Shot(0,mark.x,mark.y,0f,0f,3),mark);check(mark.supply==2&&s.debris.isEmpty())
@@ -628,7 +628,7 @@ fun main() {
         }
     }
     test("unseeded inventory full-round supply behavior and water-source accounting"){
-        val opportunities=IntArray(1);var attempts=0;var abandoned=0;var planned=0;val pickups=IntArray(3);val uses=IntArray(3);val water=FloatArray(6);var damage=0;var seconds=0f;var completed=0
+        val opportunities=IntArray(1);var attempts=0;var abandoned=0;var planned=0;val pickups=IntArray(ITEM_TYPES);val uses=IntArray(ITEM_TYPES);val water=FloatArray(6);var damage=0;var seconds=0f;var completed=0
         for(seed in 970..975){
             val e=Engine(seed,pacing=MatchPacing.EASY);val s=e.state;var fire=0;var next=1f;var aim=90f
             var ticks=0
@@ -642,11 +642,11 @@ fun main() {
             if(s.winner!=-1)completed++
             seconds+=s.time;damage+=200-((s.boats[0].lives-1).coerceAtLeast(0)*100+s.boats[0].hp)
             opportunities[0]+=e.botStats.opportunities.size;attempts+=e.botStats.attempts;abandoned+=e.botStats.abandoned;planned+=e.botStats.supplyPlans
-            for(k in 0..2){pickups[k]+=e.pickups[1][k];uses[k]+=e.itemUses[1][k]}
+            for(k in 0 until ITEM_TYPES){pickups[k]+=e.pickups[1][k];uses[k]+=e.itemUses[1][k]}
             for(k in 0..5)water[k]+=e.waterTotals[0][k]+e.waterTotals[1][k]
         }
         println("  FULL_SUPPLY completed="+completed+" seconds="+seconds+" opportunities="+opportunities[0]+" attempts="+attempts+" abandoned="+abandoned+" supplyPlans="+planned+" pickups="+pickups.joinToString("/")+" uses="+uses.joinToString("/")+" damage="+damage)
-        println("  WATER_SOURCES auto/ownMiss/tide/debris/heavy/repair="+water.joinToString("/"))
+        println("  WATER_SOURCES auto/ownMiss/tide/debris/heavy/pump="+water.joinToString("/"))
         check(opportunities[0]>0&&attempts>0&&pickups.sum()>0&&uses.sum()>0&&planned>0)
     }
     test("gate holds position, closes fully, relocates, then reopens"){
@@ -742,6 +742,64 @@ fun main() {
     test("per-side pointer cancellation leaves other player untouched"){
         val p=TouchRoles();check(p.claim(1,0,"shoot")&&p.claim(2,1,"move",1))
         p.clearSide(0);check(p.get(1)==null&&p.direction(1)==1&&p.get(2)!=null)
+    }
+    test("all twelve authored layouts are deterministic supported and equivalent"){
+        val kinds=mutableSetOf<Int>();val unique=mutableSetOf<List<Pair<Int,Int>>>()
+        for(i in BoardLayouts.patterns.indices){
+            val a=BoardLayouts.cells(i,0);val b=BoardLayouts.cells(i,1)
+            check(a.size>=15&&a.size==b.size&&a==BoardLayouts.cells(i,0))
+            check(a.map{Triple(it.row,it.col,it.color)}==b.map{Triple(it.row,it.col,it.color)})
+            check(a.map{it.supply}==b.map{it.supply})
+            val seen=a.filter{it.row==0}.toMutableSet();var changed=true
+            while(changed){changed=false;for(c in a)if(c !in seen&&seen.any{val dx=it.x-c.x;val dy=it.y-c.y;dx*dx+dy*dy<1600f}){seen.add(c);changed=true}}
+            check(seen.size==a.size&&a.count{Item.valid(it.supply)}==3)
+            kinds.addAll(a.map{it.supply}.filter{Item.valid(it)});unique.add(a.map{it.row to it.col})
+            val e=Engine(i,practice=false);check(e.state.boats[0].ammo==e.state.boats[1].ammo&&e.state.boats[0].next==e.state.boats[1].next)
+            check(e.state.cells.any{it.side==0&&it.color==e.state.boats[0].ammo})
+            var reachable=false
+            for(x in 90..420 step 37)for(power in listOf(.55f,.78f,1f)){val hit=Ballistics.trace(e.state,0,90f,power,origin=x.toFloat());if(hit.kind==HitKind.CELL&&hit.side==0)reachable=true}
+            check(reachable)
+            println("  BOARD "+BoardLayouts.names[i]+" cells="+a.size+" supplies="+a.filter{Item.valid(it.supply)}.joinToString{Item.values()[it.supply].title})
+        }
+        check(unique.size==12&&kinds.size==ITEM_TYPES)
+    }
+    test("Heal and Pump independent with no-benefit guards and caps"){
+        val e=Engine(71,practice=true);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
+        b.hp=55;b.water=390f;b.waterSurge=-8f
+        val control=Engine(71,practice=true);control.arenaEventsEnabled=false;val c=control.state.boats[0];c.hp=55;c.water=390f;c.waterSurge=-8f
+        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=2),Input()));control.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(b.hp==85&&b.heals==0&&b.water==c.water&&b.waterSurge==c.waterSurge)
+        b.reload=0f;val hp=b.hp;val old=b.water+b.waterSurge
+        e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=3),Input()));check(b.hp==hp&&b.pumps==0&&abs(b.water+b.waterSurge-old-22f)<.001f)
+        b.hp=100;b.heals=1;b.reload=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
+        check(!canUseItem(s,0,2)&&!canUseItem(s,0,3))
+        e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=3),Input()));check(b.pumps==1)
+        val q=Boat(200f);for(k in 0 until ITEM_TYPES)check(q.collect(k));check(q.charges==5&&!q.collect(4)&&!q.collect(99))
+        for(k in 0 until ITEM_TYPES)check(q.spend(k));check(q.charges==0&&!q.spend(3))
+    }
+    test("Shield absorbs one physical hit, cannot stack and expires after six seconds"){
+        val e=Engine(72);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
+        b.shields=2;e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=4),Input()))
+        check(b.shields==1&&b.shieldTime==6f)
+        b.reload=0f;check(!canUseItem(s,0,4))
+        s.shots+=Shot(1,b.x,b.water-17f,0f,0f,0,age=.5f)
+        e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=4),Input()))
+        check(b.hp==100&&b.shieldTime==0f&&b.shields==1&&s.bursts.any{it.kind==14})
+        b.reload=0f;b.invuln=0f;e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=4),Input()))
+        check(b.shields==0&&b.shieldTime>0f)
+        repeat(365){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.shieldTime==0f)
+        s.cells.clear();s.cells+=Cell(0,0,0,1);s.cells+=Cell(1,0,0,1);b.shieldTime=5f;b.water=130f;b.invuln=0f
+        e.step(FlightPhysics.DT,listOf(Input(),Input()));check(b.hp<100&&b.shieldTime>0f)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
+    }
+    test("ambient events are harmless and punishment keeps its explicit cause"){
+        val e=Engine(73,pacing=MatchPacing.EASY);val s=e.state;val kinds=mutableSetOf<HazardKind>()
+        repeat(60*95){e.step(FlightPhysics.DT,listOf(Input(),Input()));for(h in s.hazards)if(h.shotId==0){check(h.kind.damage==0);kinds.add(h.kind)}}
+        check(kinds.isNotEmpty())
+        val p=Shot(0,100f,0f,0f,0f,0,launchX=150f,id=999)
+        e.punish(p);val h=(s.hazards+s.pendingPunishments).first{it.shotId==999};check(h.x==150f&&h.side==0)
+        e.punish(p);check((s.hazards+s.pendingPunishments).count{it.shotId==999}==1)
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)

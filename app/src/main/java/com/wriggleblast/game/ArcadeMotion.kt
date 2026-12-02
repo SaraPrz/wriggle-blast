@@ -27,7 +27,7 @@ internal object Supplies {
     fun incoming(row:Int,col:Int,anchor:Int,round:Int):Int{
         val pair=-anchor/2
         if(pair%2!=1||row!=anchor+1||col!=1+Math.floorMod(pair*3+round,9))return -1
-        return Math.floorMod(pair/2+round-1,3)
+        return Math.floorMod(pair/2+round-1,ITEM_TYPES)
     }
 }
 
@@ -44,7 +44,7 @@ internal object Ceiling {
     // New rows enter behind the ceiling rail, not inside the visible board.
     fun pair(cells:MutableList<Cell>,anchor:Int,offset:Float,round:Int){
         for(s in 0..1)for(row in anchor..anchor+1)for(col in 0 until COLS){
-            val color=Math.floorMod(col/2+row+s+round+(col*13+row*7+round*3).ushr(1)%2,COLORS)
+            val color=Math.floorMod(col/3+Math.floorDiv(row,2)+round,COLORS)
             cells.add(Cell(s,row,col,color,offset,Supplies.incoming(row,col,anchor,round)))
         }
     }
@@ -200,4 +200,36 @@ internal object HazardMotion {
         return axis(h.x-oldX,h.x-x,-w,w)&&axis(oldY-oldWater,h.y-water,-40f,12f)
     }
     fun expired(h:Hazard)=h.waterAge>=h.kind.floatTime+1.25f||h.y>HEIGHT+40f
+}
+
+/** Authored color islands, top-supported hanging formations and intentional gaps.
+ * Both sides use exactly the same local geometry. */
+internal object BoardLayouts {
+    val names=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace")
+    val patterns=arrayOf(
+        arrayOf("00111222333","0011.222333","00...22..33","0.........3"),
+        arrayOf("000.111.222","000.111.222",".00..1..22.",".....1....."),
+        arrayOf("00111223344","00111223344",".011.22.34.","..1.....3.."),
+        arrayOf("..0011122..",".000111222.","..0011122..","...01122..."),
+        arrayOf("33344400011","333...00011","33.....00.1","3.........1"),
+        arrayOf("00011122233",".00.1.22.33",".00.1.22.33","....1...33."),
+        arrayOf("00112233444","00112233444","0.1.2.3.44.","........4.."),
+        arrayOf("..000111222","..000111222","...0011122.","....01112.."),
+        arrayOf("00011.22333","00011.22333",".001...233.","..0.....3.."),
+        arrayOf("00011122233","00111222333","..11122..33","...11....3."),
+        arrayOf("00112233444","00112233444",".0.1.2.3.4.",".0...2...4."),
+        arrayOf("00011122233",".00.1.22.33","..0.1..2.3.","....1......")
+    )
+    fun cells(index:Int,side:Int,anchor:Int=0,offset:Float=0f,round:Int=1):List<Cell>{
+        val rows=patterns[index];val out=mutableListOf<Cell>()
+        for((r,line) in rows.withIndex())for((c,ch) in line.withIndex())if(ch!='.')out+=Cell(side,anchor+r,c,Math.floorMod(ch.digitToInt()+index/3,COLORS),offset)
+        // Keep only connected cells under the exact engine distance threshold.
+        val seen=out.filter{it.row==anchor}.toMutableSet()
+        var changed=true
+        while(changed){changed=false;for(c in out)if(c !in seen&&seen.any{(it.x-c.x).pow(2)+(it.y-c.y).pow(2)<1600f}){seen.add(c);changed=true}}
+        out.retainAll(seen)
+        val candidates=out.filter{it.row>anchor}.sortedBy{it.col*10+it.row-anchor}
+        for(k in 0..2){val target=candidates[(candidates.size*(k+1)/4).coerceAtMost(candidates.lastIndex)];val i=out.indexOf(target);out[i]=target.copy(supply=Math.floorMod(k+round-1+index,ITEM_TYPES))}
+        return out
+    }
 }

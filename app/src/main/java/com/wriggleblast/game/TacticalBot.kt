@@ -182,7 +182,7 @@ internal class TacticalBot(private val rng:Random) {
             }+rng.nextFloat()*5f-f.seconds
             if(value>0f&&(best==null||value>best.score))best=ShotPlan(angle,power,value,f)
         }
-        if((best?.hit?.cell?.supply?:-1) in 0..2)stats.supplyPlans++
+        if(Item.valid(best?.hit?.cell?.supply?:-1))stats.supplyPlans++
         if(best?.hit?.side==0)easyOffenseAt=state.time+8f+rng.nextFloat()*6f
         return best
     }
@@ -190,6 +190,7 @@ internal class TacticalBot(private val rng:Random) {
         val b=state.boats[1]
         if(easyRound!=state.round){easyRound=state.round;easyNext=3.5f;easyOffenseAt=14f;plan=null;move=0;charge=0f;easyMoveUntil=0f;easyBomb=false;easyCrateId=0;easyNextCollect=3.5f}
         if(state.time<3.5f)return Input(0,aim,false,fire,.5f,special,weapon)
+        if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<52f&&it.y>b.water-155f}){special++;weapon=4;easyNext=max(easyNext,state.time+1f);return Input(0,aim,false,fire,.5f,special,weapon)}
         moveClock-=dt
         if(moveClock<=0f){
             moveClock=.32f
@@ -200,7 +201,7 @@ internal class TacticalBot(private val rng:Random) {
         if(state.time>=easyMoveUntil)move=0
         if(move!=0)return Input(move,aim,false,fire,.5f,special,weapon)
         // Collection decisions run even while a projectile is in flight.
-        fun useful(d:Debris)=when(d.item){0->b.bombs<2;1->b.tides<2;else->b.heals<2}
+        fun useful(d:Debris)=Item.valid(d.item)&&b.items(d.item)<2
         fun safe(d:Debris)=state.hazards.none{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.7f&&abs(it.x-d.x)<60f&&it.y>b.water-260f}
         for(d in state.debris)if(d.id!=0&&d.side==1&&d.crate&&d.waterAge<CRATE_FLOAT&&abs(d.x-b.x)<230f&&useful(d)&&safe(d))stats.opportunities.add(d.id)
         if(easyCrateId==0&&state.time>=easyNextCollect&&b.charges<ITEM_CAP){
@@ -223,7 +224,9 @@ internal class TacticalBot(private val rng:Random) {
         }
         if(plan==null&&state.time>=easyNext&&canFire(state,1)){
             val enemy=state.boats[0]
-            if((b.hp<=65||b.water<280f)&&canUseItem(state,1,2)&&rng.nextFloat()<.65f){special++;weapon=2;easyNext=state.time+2.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            if(b.hp<=65&&canUseItem(state,1,2)&&rng.nextFloat()<.65f){special++;weapon=2;easyNext=state.time+2.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            if(b.water<320f&&canUseItem(state,1,3)){special++;weapon=3;easyNext=state.time+2.4f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<65f&&it.y>b.water-200f}){special++;weapon=4;easyNext=state.time+1.6f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(enemy.water<405f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.32f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(rng.nextFloat()<.08f){easyNext=state.time+.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             plan=easyChoice(state);aimWait=.22f+rng.nextFloat()*.32f;charge=0f
@@ -260,7 +263,9 @@ internal class TacticalBot(private val rng:Random) {
         if(plan==null&&pause<=0f){
             if(!canFire(state,1))return Input(move,aim,false,fire,.5f,special,weapon)
             // Powers have exactly the same inventory and cooldown constraints as a human.
-            if(canUseItem(state,1,2)&&(b.hp<=60||b.water<230f)){special++;weapon=2;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            if(canUseItem(state,1,2)&&b.hp<=60){special++;weapon=2;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            if(canUseItem(state,1,3)&&b.water<280f){special++;weapon=3;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<70f}){special++;weapon=4;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,1)&&enemy.water<(if(level==BotDifficulty.NORMAL)265f else 310f)&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
             val candidate=incrementalChoice(state,level)?:return Input(move,aim,false,fire,.5f,special,weapon)
             if(candidate.score<8f&&move==0){

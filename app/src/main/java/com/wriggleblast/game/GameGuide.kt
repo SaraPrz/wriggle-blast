@@ -71,15 +71,15 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
             2->{
                 art.supply(c,117f,157f,0);text(c,"Marked gems contain supplies. Clear them to release.",153f,163f,21f,gold)
                 text(c,"Catch falling supplies; hold up to 5 items.",100f,199f,21f)
-                val names=arrayOf("BOMB","TIDE","HEAL")
-                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level.","Restore health and lower your water.")
-                for(i in 0..2){
-                    val y=245f+i*66f
-                    art.button(c,96f,y-22f,114f,53f,"",arrayOf(0xffb67d45.toInt(),0xff278dab.toInt(),0xff55996a.toInt())[i])
+                val names=Item.values().map{it.title}
+                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level.","Restore 30 HP only.","Lower your water by 22 units.","Block one hit within six seconds.")
+                for(i in 0 until ITEM_TYPES){
+                    val y=226f+i*44f
+                    art.button(c,96f,y-19f,114f,39f,"",0xff47677b.toInt())
                     art.ability(c,153f,y+4f,i,true)
                     text(c,names[i],234f,y,22f,gold);text(c,descriptions[i],362f,y,20f)
                 }
-                text(c,"Items float for 4.5 seconds, then sink.",100f,438f,19f)
+                text(c,"Tap ITEMS to open supplies. They float for 4.5 seconds.",100f,453f,16f)
             }
             else->{
                 art.badgePortrait(c,0,180f,242f,61f);art.badgePortrait(c,1,334f,242f,61f)
@@ -108,4 +108,23 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
         };return true
     }
     override fun performClick():Boolean{super.performClick();return true}
+}
+
+internal fun showBoardGallery(context:Context){
+    val dialog=Dialog(context,android.R.style.Theme_Material_NoActionBar_Fullscreen)
+    dialog.setContentView(object:View(context){
+        val art=HarborArt(context)
+        val boards=BoardLayouts.patterns.indices.map{BoardLayouts.cells(it,0)}
+        override fun onDraw(c:Canvas){
+            val sc=min(width/WIDTH,height/HEIGHT);c.drawColor(0xff213b4c.toInt());c.save();c.translate((width-WIDTH*sc)/2,(height-HEIGHT*sc)/2);c.scale(sc,sc)
+            art.label(c,"LAGOON BOARD GALLERY",500f,38f,25f,Color.WHITE,true,true)
+            for(i in boards.indices){val x=20f+(i%3)*326f;val y=55f+(i/3)*120f
+                art.panel(c,x,y,310f,111f,10f);art.label(c,BoardLayouts.names[i],x+155f,y+21f,15f,Color.WHITE)
+                c.save();c.translate(x+28f,y+29f);c.scale(.54f,.54f);for(cell in boards[i])art.liveGem(c,cell.copy(descent=-55f),0f,-1);c.restore()
+            }
+            art.label(c,"Tap anywhere to close",500f,553f,17f,Color.WHITE);c.restore()
+        }
+        override fun onTouchEvent(e:MotionEvent):Boolean{if(e.actionMasked==MotionEvent.ACTION_UP)dialog.dismiss();return true}
+    })
+    dialog.show();dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT)
 }

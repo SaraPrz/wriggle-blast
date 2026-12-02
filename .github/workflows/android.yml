@@ -95,5 +95,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.17.0-playtest-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.17.0 — corrected punishment and water rules" --notes "Immutable launch position punishment, bounded scheduling, overlapping warning and fall, own-side-only water penalty, dedicated layered panic animation, Easy supply priority and full-round telemetry, revised licensed effects. Accepted controls and music preserved. LAN protocol 15. Physical playtest remains required." --prerelease
+          tag="v0.18.0-playtest-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.18.0 — Lagoon Pals" --notes "Original otter and frog artwork, rounded candy gems, 12 supported symmetric board patterns and gallery, five-item expandable inventory, independent Heal and Pump, timed single-hit Shield, harmless ambient visitors and explicit misfire cause. Accepted drag controls and launch physics retained. LAN protocol 16. Physical playtest remains required." --prerelease

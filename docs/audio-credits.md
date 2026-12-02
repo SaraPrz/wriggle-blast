@@ -11,3 +11,5 @@ Effects are shortened, filtered, normalized and transcoded; selected Tide/bomb c
 0.15: removed Sneaky Snitch. Two presets share common effects and have alternative recordings or softer edits for selected categories. Music selection previews immediately, no restart. All three are candidates selected from descriptions, not auditioned here.
 
 0.17: alternate CC0 Kenney wood/soft/glass impacts, pickup cues and creak, plus existing CC0 bloop for sinking. Same three music tracks. No listening validation available.
+
+0.18: Pump uses the existing CC0 bloop recording; Shield uses Kenney CC0 PIZZI03. Existing licensed music and audio settings retained. Not auditioned here.
