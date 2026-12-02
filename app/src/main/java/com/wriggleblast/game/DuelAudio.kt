@@ -48,6 +48,8 @@ internal class DuelAudio(private val context:Context) {
     private var released=false
     private var paused=false
     private var musicReady=false
+    private var musicPreviewPaused=false
+    private var musicDialog:android.app.Dialog?=null
     private var inMatch=false
     private var previewDialog:AlertDialog?=null
     private val previewHandler=android.os.Handler(android.os.Looper.getMainLooper())
@@ -146,7 +148,18 @@ internal class DuelAudio(private val context:Context) {
         for((i,at) in floatArrayOf(.25f,SinkingMotion.SUBMERGE,2.1f).withIndex())previewHandler.postDelayed({if(previewDialog?.isShowing==true)revisedSinkLayer(i,0f)},(at*1000).toLong())
     }
     fun legacySink(start:Boolean,pan:Float){if(preset<3)play(if(start)SINK_START else SINK_END,if(start).93f else .85f,pan=pan)}
-    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
+    fun gateEvent(name:String){
+        val preview=previewDialog?.isShowing==true
+        if(released||paused||!focusGranted||sfx==0||(gamePaused&&!preview)){android.util.Log.i("WriggleAudio","Gate $name MUTED paused=$paused gamePaused=$gamePaused focus=$focusGranted volume=$sfx");return}
+        // Use the existing licensed wood creak as primary (previous revised gate signal
+        // was inaudible in physical tests). No revised/legacy simultaneous playback.
+        val result=legacy(GATE,.95f,when(name){"gate_open"->1.12f;"gate_close"->.86f;else->1f},0f)
+        android.util.Log.i("WriggleAudio","Gate $name primary wood=$result")
+        if(result.fallback){val fallback=pack.delivery("revised_"+name,.95f*sfx/100f,0f,preview);android.util.Log.i("WriggleAudio","Gate $name revised fallback=$fallback")}
+    }
+    fun mysteryReveal(pan:Float){legacy(POWER,.32f,1.06f,pan)}
+    fun trick(kind:Int,pan:Float){val cue=when(kind){7->SURPRISE;8->THUD;9->BOING;10->GEM;11->POWER;else->TAP};legacy(cue,.48f,1f,pan)}
+    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(name.startsWith("gate_")){gateEvent(name);return};if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(name=="laser_fire"||name=="laser_cut"){legacy(RECOLOR,.47f,1.12f,pan);return};if(name=="shotgun_fire"||name=="shotgun_hit"){legacy(BOMB_LAUNCH,.52f,1.1f,pan);return};if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
     fun reward(star:Boolean,pan:Float){val now=android.os.SystemClock.elapsedRealtime();if(now-lastRewardAt<220L)return;lastRewardAt=now;if(preset==5){event("reward_pickup",PICKUP,.45f,pan);return};legacy(if(star)WIN else PICKUP,if(star).42f else .31f,if(star)1f else 1.12f,pan)}
     fun refresh(){voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100);sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0)pool.autoPause()else if(!paused&&focusGranted)pool.autoResume();pack.environment(inMatch,sfx/100f);syncMusic()}
     private fun syncMusic(){
@@ -155,7 +168,7 @@ internal class DuelAudio(private val context:Context) {
         try{
             val volume=musicVolume/100f*(if(inMatch).48f else .65f)*(if(pack.ducking).58f else 1f)*duck
             mp.setVolume(volume,volume)
-            if(!paused&&focusGranted&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingTrack!=track)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||!focusGranted||musicVolume==0)&&mp.isPlaying){mp.pause();status(if(!focusGranted)"Music paused: audio focus"else "Music paused")}
+            if(!paused&&!musicPreviewPaused&&focusGranted&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingTrack!=track)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||musicPreviewPaused||!focusGranted||musicVolume==0)&&mp.isPlaying){mp.pause();status(if(!focusGranted)"Music paused: audio focus"else "Music paused")}
         }catch(ex:Exception){android.util.Log.e("WriggleAudio","Playback failed",ex);musicReady=false;status("Playback error: "+ex.javaClass.simpleName);if(playingTrack!=1)loadMusic(1,true)}
     }
     private val packEvents=arrayOf("cannon_fire","direct_hit","small_splash","item_pickup","bomb_explosion","victory_jingle","button_tap","round_countdown","round_start","defeat_jingle","cannon_reload","block_match_small","gate_open","direct_hit","","water_rising","heal_activate","block_recolor","bomb_launch","falling_warning","tire_bounce","falling_warning","anvil_impact","","","pump_activate","shield_activate")
@@ -167,7 +180,7 @@ internal class DuelAudio(private val context:Context) {
     private fun legacy(kind:Int,volume:Float,rate:Float,pan:Float):AudioDelivery{
         if(released||paused||!focusGranted||sfx==0)return AudioDelivery.MUTED
         if(kind !in ids.indices)return AudioDelivery.MISSING
-        val id=if(preset==4&&kind in listOf(TAP,GEM,PICKUP,RECOLOR,THUD,BLAST,SHIELD)&&ready.contains(alternate[kind]))alternate[kind]else if(preset==4&&kind==COUNT&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
+        val id=if(preset==5&&kind==POWER&&ready.contains(alternate[PICKUP]))alternate[PICKUP]else if(preset==4&&kind in listOf(TAP,GEM,PICKUP,RECOLOR,THUD,BLAST,SHIELD)&&ready.contains(alternate[kind]))alternate[kind]else if(preset==4&&kind==COUNT&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
         if(!ready.contains(id))return if(id==0)AudioDelivery.MISSING else AudioDelivery.NOT_READY
         val now=android.os.SystemClock.elapsedRealtime()
         val sinking=kind==SINK_START||kind==SINK_END
@@ -181,6 +194,30 @@ internal class DuelAudio(private val context:Context) {
     private fun previewSequence(vararg cues:Pair<Long,Int>){
         previewHandler.removeCallbacksAndMessages(null)
         for((delay,kind) in cues)previewHandler.postDelayed({if(!released&&previewDialog?.isShowing==true)play(kind,.68f)},delay)
+    }
+    fun musicScreen(ctx:Context){
+        if(released)return
+        previewDialog?.dismiss();musicDialog?.dismiss()
+        val dialog=android.app.Dialog(ctx,android.R.style.Theme_Material_NoActionBar_Fullscreen);musicDialog=dialog
+        var previewIndex=track
+        val root=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;setPadding(24,16,24,16);setBackgroundColor(0xff183646.toInt())}
+        val header=TextView(ctx).apply{text="HARBOR RADIO";textSize=26f;setTextColor(0xffffd893.toInt())};root.addView(header)
+        val chosen=TextView(ctx).apply{textSize=16f;setTextColor(android.graphics.Color.WHITE)};root.addView(chosen)
+        val content=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL};root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
+        val list=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL};val scroll=ScrollView(ctx).apply{addView(list)};content.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
+        val panel=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;setPadding(16,8,8,8)};content.addView(panel,LinearLayout.LayoutParams(0,-1,1f))
+        val previewTitle=TextView(ctx).apply{textSize=22f;setTextColor(0xffffd893.toInt())};panel.addView(previewTitle)
+        val play=Button(ctx).apply{text="Pause preview"};val select=Button(ctx).apply{text="Choose this track"}
+        val buttons=mutableListOf<Button>()
+        fun redraw(){chosen.text="Selected: "+musicNames[track];previewTitle.text="Preview: "+musicNames[previewIndex];for(i in buttons.indices)buttons[i].text=(if(i==track)"✓ "else "")+(if(i==previewIndex)"▶ "else "")+musicNames[i];select.isEnabled=previewIndex!=track;play.text=if(musicPreviewPaused)"Play preview"else "Pause preview"}
+        for(i in musicNames.indices){val button=Button(ctx).apply{isAllCaps=false;setOnClickListener{previewIndex=i;musicPreviewPaused=false;requestFocus();loadMusic(i);redraw()}};buttons+=button;list.addView(button)}
+        statusView=TextView(ctx).apply{text=musicStatus;textSize=14f;setTextColor(0xffd5e7db.toInt())};panel.addView(statusView)
+        play.setOnClickListener{musicPreviewPaused=!musicPreviewPaused;if(!musicPreviewPaused){requestFocus();if(!musicReady)loadMusic(previewIndex)};syncMusic();redraw()};panel.addView(play)
+        select.setOnClickListener{track=previewIndex;prefs.edit().putString("musicTrackId",musicIds[track]).putInt("musicTrackV19",track.coerceAtMost(5)).apply();redraw()};panel.addView(select)
+        val vol=TextView(ctx).apply{text="Music volume "+musicVolume+"%";setTextColor(android.graphics.Color.WHITE)};panel.addView(vol)
+        val slider=SeekBar(ctx).apply{max=100;progress=musicVolume};slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(view:SeekBar?,value:Int,fromUser:Boolean){vol.text="Music volume "+value+"%";prefs.edit().putInt("musicVolume",value).apply();refresh()};override fun onStartTrackingTouch(view:SeekBar?){};override fun onStopTrackingTouch(view:SeekBar?){}});panel.addView(slider)
+        root.addView(Button(ctx).apply{text="Back to harbor";setOnClickListener{dialog.dismiss()}})
+        dialog.setContentView(root);dialog.setOnDismissListener{musicDialog=null;statusView=null;musicPreviewPaused=false;if(!released)loadMusic(track)};dialog.show();dialog.window?.setLayout(-1,-1);redraw()
     }
     fun settings(ctx:Context){
         if(released)return
@@ -212,17 +249,17 @@ internal class DuelAudio(private val context:Context) {
         }
         choices("Sound style",arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original","Original","Curated arcade","Arcade Revised — recommended"),preset){i->if(i!=preset){preset=i;if(i>=4){voicesEnabled=false;voiceToggle.isChecked=false;prefs.edit().putBoolean("voicesEnabled",false).apply()};pack.revised(i==5);pack.enabled(i>=3);pack.environment(inMatch,sfx/100f);prefs.edit().putInt("sfxPresetV19",i).apply();play(GEM,.65f)}}
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f};body.addView(statusView)
-        choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putString("musicTrackId",musicIds[i]).putInt("musicTrackV19",i.coerceAtMost(5)).apply();loadMusic()}}
+        body.addView(Button(ctx).apply{text="Open Harbor Radio";setOnClickListener{previewDialog?.dismiss();musicScreen(ctx)}})
         body.addView(Button(ctx).apply{text="Retry selected music";setOnClickListener{requestFocus();loadMusic()}})
         body.addView(Button(ctx).apply{text="Preview gate: open → close → relocate";setOnClickListener{
             previewHandler.removeCallbacksAndMessages(null)
-            for((i,key) in listOf("gate_open","gate_close","gate_relocate").withIndex())previewHandler.postDelayed({if(previewDialog?.isShowing==true)event(key,GATE,.50f)},i*1200L)
+            for((i,key) in listOf("gate_open","gate_close","gate_relocate").withIndex())previewHandler.postDelayed({if(previewDialog?.isShowing==true)gateEvent(key)},i*1200L)
         }})
         body.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
         body.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
         body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{if(preset==3){pack.previewSink(prefs.getInt("captain0",0),sfx/100f,voiceVolume/100f)}else if(preset==5)previewRevisedSink()else if(preset==4)previewSequence(250L to THUD,1950L to SPLASH)else previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
         body.addView(TextView(ctx).apply{text="Character voice previews (Original)";textSize=16f})
-        for((id,name) in Captains.names.withIndex())body.addView(Button(ctx).apply{text=name;setOnClickListener{if(preset>=3)pack.previewVoice(id,voiceVolume/100f)}})
+        for((id,name) in Captains.names.take(6).withIndex())body.addView(Button(ctx).apply{text=name;setOnClickListener{if(preset>=3)pack.previewVoice(id,voiceVolume/100f)}})
         body.addView(TextView(ctx).apply{text="Gameplay categories";textSize=16f})
         for((label,key) in listOf("Large match" to "block_match_large","Lightning" to "lightning_chain","Shield" to "shield_absorb","Falling warning" to "falling_warning","Water splash" to "large_splash","Victory" to "victory_jingle"))body.addView(Button(ctx).apply{text=label;setOnClickListener{if(preset==3||preset==4&&key in PackAudioRules.curatedPackEvents)pack.play(key,sfx/100f,0f,true)else play(when(key){"block_match_large"->GEM;"lightning_chain","shield_absorb"->SHIELD;"falling_warning"->DROP;"large_splash"->SPLASH;else->WIN},.75f)}})
         val names=arrayOf("Cannon" to SHOT,"Match" to GEM,"Bomb" to BLAST,"Water" to SPLASH,"Supply" to PICKUP,"Repair" to REPAIR)

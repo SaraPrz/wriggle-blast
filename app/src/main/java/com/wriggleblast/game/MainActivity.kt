@@ -17,7 +17,7 @@ class MainActivity:Activity() {
     @Suppress("DEPRECATION") private fun immersive(){window.decorView.systemUiVisibility=5894 or 1024 or 512}
     private fun menu(){
         game?.shutdown();game=null;frameMonitor?.active=false;audio?.setMatch(false)
-        setContentView(HarborMenu(this,audio,{mode->if(mode=="guest")join()else if(mode=="cpu")chooseDifficulty()else start(mode)},{
+        setContentView(HarborMenu(this,audio,{mode->if(mode=="guest")join()else if(mode=="cpu")start(mode,difficulty=BotDifficulty.values()[getSharedPreferences("harbor",Context.MODE_PRIVATE).getInt("cpuDifficulty025",0).coerceIn(0,2)])else if(mode=="multi")multiplayer()else start(mode)},{
             showGameGuide(this)
         },{board->start("practice",board=board)}));immersive()
     }
@@ -36,8 +36,8 @@ class MainActivity:Activity() {
         },"find-harbor").start()
     }
     private fun manualJoin(){val ip=EditText(this).apply{hint="192.168.1.10";setSingleLine(true);inputType=1};AlertDialog.Builder(this).setTitle("Host IP address").setView(ip).setNegativeButton("Cancel",null).setPositiveButton("Join"){_,_->val a=ip.text.toString().trim();if(a.isNotEmpty())start("guest",a)}.show()}
-    private fun chooseDifficulty(){
-        AlertDialog.Builder(this).setTitle("Choose your rival").setItems(arrayOf("Easy — relaxed duel","Normal — tactical rival","Hard — competitive captain")){_,i->start("cpu",difficulty=BotDifficulty.values()[i])}.setNegativeButton("Cancel",null).show()
+    private fun multiplayer(){
+        AlertDialog.Builder(this).setTitle("Play together").setItems(arrayOf("Local duel · one device","Host LAN · start a room","Join LAN · find a captain")){_,i->when(i){0->start("split");1->start("host");else->join()}}.setNegativeButton("Back",null).show()
     }
     private fun start(mode:String,address:String="",difficulty:BotDifficulty=BotDifficulty.NORMAL,board:Int?=null){game?.shutdown();frameMonitor?.active=true;audio?.setMatch(true);game=GameView(this,mode,address,{menu()},{start(mode,address,difficulty,board)},difficulty,audio,frameMonitor,board);setContentView(game);immersive()}
     override fun onPause(){super.onPause();frameMonitor?.active=false;audio?.pause();game?.pause()}
@@ -52,10 +52,15 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
     private val prefs=context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private val buttons=listOf("PLAY" to "cpu","LOCAL DUEL" to "split","HOST LAN" to "host","JOIN LAN" to "guest","PRACTICE" to "practice")
     private var roster=false
+    private var legacyRoster=false
     private var editing=0
-    private fun captain(side:Int)=prefs.getInt("captain"+side,side).coerceIn(0,5)
+    private var level=prefs.getInt("cpuDifficulty025",0).coerceIn(0,2)
+    private val levelNames=arrayOf("EASY","MEDIUM","HARD")
+    private val levelInfo=arrayOf("Relaxed rival","Balanced tactical duel","Challenging rival")
+    private fun rosterIds()=if(legacyRoster)listOf(0,2,3,4,5)else listOf(1,6,7,8,9)
+    private fun captain(side:Int)=prefs.getInt("captain"+side,side).coerceIn(0,Captains.names.lastIndex)
     private fun settings(){
-        val options=arrayOf("Sound & music","Audio credits",if(prefs.getBoolean("haptics",false))"Turn haptics off" else "Turn haptics on")
+        val options=arrayOf("Sound & advanced comparisons","Audio credits",if(prefs.getBoolean("haptics",false))"Turn haptics off" else "Turn haptics on")
         AlertDialog.Builder(context).setTitle("Settings").setItems(options){_,i->
             when(i){0->audio?.settings(context);1->audio?.credits(context);2->{val enabled=!prefs.getBoolean("haptics",false);prefs.edit().putBoolean("haptics",enabled).apply();if(enabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)}}
         }.setNegativeButton("Close",null).show()
@@ -69,41 +74,43 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.wake(c,295f,396f,t,.35f)
         art.character(c,0,295f,395f+sin(t*3)*3,57f,0,t,3.55f,characterId=captain(0))
         art.menuPill(c,144f,435f,302f,47f,Captains.name(captain(0))+"  ·  CHANGE CAPTAIN",0xff3f7180.toInt(),17f)
-        art.label(c,"READY TO MAKE A SPLASH?",758f,92f,19f,0xfffff1cb.toInt(),true,true)
-        art.menuPill(c,555f,112f,404f,92f,"PLAY",0xffe6a14a.toInt(),36f)
-        art.menuPill(c,555f,224f,195f,76f,"LOCAL DUEL",0xff457e95.toInt(),21f)
-        art.menuPill(c,764f,224f,195f,76f,"PRACTICE",0xff648d63.toInt(),21f)
-        art.menuPill(c,555f,313f,195f,69f,"HOST LAN",0xff635a91.toInt(),20f)
-        art.menuPill(c,764f,313f,195f,69f,"JOIN LAN",0xff635a91.toInt(),20f)
-        art.menuPill(c,555f,399f,404f,68f,"BOARD GALLERY",0xff3f777b.toInt(),24f)
+        art.panel(c,531f,46f,451f,443f,22f)
+        art.label(c,"CHOOSE YOUR RIVAL",758f,79f,20f,0xfffff1cb.toInt(),true,true)
+        for(i in 0..2)art.menuPill(c,552f+i*137f,93f,128f,47f,levelNames[i],if(i==level)0xffc59146.toInt()else 0xff375c72.toInt(),17f)
+        art.label(c,levelInfo[level],758f,163f,16f,0xffd5e7db.toInt(),true,true)
+        art.menuPill(c,552f,181f,404f,88f,"PLAY",0xffe6a14a.toInt(),39f)
+        art.menuPill(c,552f,287f,195f,63f,"MULTIPLAYER",0xff457e95.toInt(),19f)
+        art.menuPill(c,761f,287f,195f,63f,"PRACTICE",0xff648d63.toInt(),20f)
+        art.menuPill(c,552f,365f,195f,58f,"BOARD GALLERY",0xff3f777b.toInt(),17f)
+        art.menuPill(c,761f,365f,195f,58f,"MUSIC  ♫",0xff665c8c.toInt(),19f)
+        art.menuPill(c,552f,436f,404f,43f,"SETTINGS",0xff36566a.toInt(),17f)
         art.menuPill(c,34f,502f,223f,43f,"HOW TO PLAY",0xff36566a.toInt(),16f)
-        art.menuPill(c,750f,502f,216f,43f,"SETTINGS",0xff36566a.toInt(),16f)
         c.restore();postInvalidateDelayed(33)
     }
     private fun drawRoster(c:Canvas,t:Float){
         art.panel(c,30f,20f,940f,520f,20f);art.label(c,"CHOOSE YOUR CAPTAINS",500f,52f,30f,Color.WHITE,true,true)
         art.button(c,60f,66f,170f,44f,"PLAYER 1",0xff397e83.toInt(),editing==0);art.button(c,240f,66f,170f,44f,"PLAYER 2",0xff397e83.toInt(),editing==1)
-        for(id in 0..5){val x=62f+(id%3)*190f;val y=130f+(id/3)*158f;art.button(c,x,y,177f,145f,"",0xff416571.toInt(),captain(editing)==id);art.badgePortrait(c,id,x+88f,y+58f,43f);art.label(c,Captains.name(id),x+88f,y+120f,20f,Color.WHITE,true,true)}
+        for((index,id) in rosterIds().withIndex()){val x=62f+(index%3)*190f;val y=130f+(index/3)*158f;art.button(c,x,y,177f,145f,"",0xff416571.toInt(),captain(editing)==id);art.badgePortrait(c,id,x+88f,y+58f,43f);art.label(c,Captains.name(id),x+88f,y+120f,20f,Color.WHITE,true,true)}
         val id=captain(editing);art.panel(c,650f,130f,285f,303f,14f);art.label(c,Captains.name(id),792f,161f,26f,Color.WHITE,true,true);art.character(c,editing,792f,345f+sin(t*3)*3,65f,0,t,2.3f,characterId=id);art.label(c,"Equal abilities · unique style",792f,411f,14f,Color.WHITE)
-        art.button(c,650f,458f,135f,48f,"RANDOM",0xff517a8a.toInt());art.button(c,797f,458f,138f,48f,"DONE",0xff5d9c72.toInt())
+        art.button(c,62f,458f,285f,48f,if(legacyRoster)"NEW CAPTAINS"else "LEGACY CAPTAINS",0xff517a8a.toInt());art.button(c,650f,458f,135f,48f,"RANDOM",0xff517a8a.toInt());art.button(c,797f,458f,138f,48f,"DONE",0xff5d9c72.toInt())
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         if(e.actionMasked==MotionEvent.ACTION_UP){val x=(e.x-ox)/scale;val y=(e.y-oy)/scale
-            if(roster){when{y in 66f..110f&&x in 60f..230f->editing=0;y in 66f..110f&&x in 240f..410f->editing=1;y in 458f..506f&&x in 650f..785f->prefs.edit().putInt("captain"+editing,(0..5).random()).apply();y in 458f..506f&&x in 797f..935f->roster=false;else->{for(id in 0..5){val xx=62f+(id%3)*190f;val yy=130f+(id/3)*158f;if(x in xx..xx+177f&&y in yy..yy+145f)prefs.edit().putInt("captain"+editing,id).apply()}}};invalidate();return true}
+            if(roster){when{y in 66f..110f&&x in 60f..230f->editing=0;y in 66f..110f&&x in 240f..410f->editing=1;y in 458f..506f&&x in 62f..347f->legacyRoster=!legacyRoster;y in 458f..506f&&x in 650f..785f->prefs.edit().putInt("captain"+editing,rosterIds().random()).apply();y in 458f..506f&&x in 797f..935f->roster=false;else->{for((index,id) in rosterIds().withIndex()){val xx=62f+(index%3)*190f;val yy=130f+(index/3)*158f;if(x in xx..xx+177f&&y in yy..yy+145f)prefs.edit().putInt("captain"+editing,id).apply()}}};invalidate();return true}
+            if(y in 93f..140f&&x in 552f..954f){val i=((x-552f)/137f).toInt().coerceIn(0,2);level=i;prefs.edit().putInt("cpuDifficulty025",i).apply();audio?.play(DuelAudio.TAP,.5f);invalidate();return true}
             val mode=when{
-                x in 555f..959f&&y in 112f..204f->"cpu"
-                x in 555f..750f&&y in 224f..300f->"split"
-                x in 764f..959f&&y in 224f..300f->"practice"
-                x in 555f..750f&&y in 313f..382f->"host"
-                x in 764f..959f&&y in 313f..382f->"guest"
+                x in 552f..956f&&y in 181f..269f->"cpu"
+                x in 552f..747f&&y in 287f..350f->"multi"
+                x in 761f..956f&&y in 287f..350f->"practice"
                 else->null
             }
             if(mode!=null){audio?.play(DuelAudio.TAP);choose(mode);performClick();return true}
             when{
-                x in 144f..446f&&y in 435f..482f->{roster=true;editing=0}
-                x in 555f..959f&&y in 399f..467f->showBoardGallery(context,practiceBoard)
+                x in 144f..446f&&y in 435f..482f->{roster=true;editing=0;legacyRoster=captain(0) in listOf(0,2,3,4,5)}
+                x in 552f..747f&&y in 365f..423f->showBoardGallery(context,practiceBoard)
+                x in 761f..956f&&y in 365f..423f->audio?.musicScreen(context)
                 x in 34f..257f&&y in 502f..545f->help()
-                x in 750f..966f&&y in 502f..545f->settings()
+                x in 552f..956f&&y in 436f..479f->settings()
             }
             performClick()
         };return true
@@ -113,8 +120,8 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
 
 internal class GameView(context:Context,private val mode:String,address:String,private val exit:()->Unit,private val restart:()->Unit,private val difficulty:BotDifficulty=BotDifficulty.NORMAL,private val sound:DuelAudio?=null,private val monitor:FrameMonitor?=null,board:Int?=null):View(context) {
     private val chosen= context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
-    private val localCaptain=chosen.getInt("captain0",0).coerceIn(0,5)
-    private val otherCaptain=if(mode=="cpu")(0..5).filter{it!=localCaptain}.random() else chosen.getInt("captain1",1).coerceIn(0,5)
+    private val localCaptain=chosen.getInt("captain0",0).coerceIn(0,Captains.names.lastIndex)
+    private val otherCaptain=if(mode=="cpu")Captains.names.indices.filter{it!=localCaptain}.random() else chosen.getInt("captain1",1).coerceIn(0,Captains.names.lastIndex)
     private val engine=Engine(characters=if(mode=="guest")listOf(0,localCaptain)else listOf(localCaptain,otherCaptain),seed=if(mode=="practice")42 else kotlin.random.Random.nextInt(),bestOf=3,practice=mode=="practice",pacing=if(mode=="cpu")MatchPacing.cpu(difficulty)else MatchPacing.DUEL,practiceBoard=board,avoidBoard=chosen.getInt("lastBoard024",-1)); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
     init{if(mode!="practice"&&mode!="guest")chosen.edit().putInt("lastBoard024",engine.layoutIndex).apply()}
     private var state=engine.state; private var active=true;private var paused=false;private val clock=FixedClock();private var lastSend=0L
@@ -140,8 +147,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         syncGuest()
     }
     private fun cancelSide(s:Int){
-        pointers.clearSide(s);gestures[s].cancel();selectedBomb[s]=false;selectedLightning[s]=false
-        controls[s]=controls[s].copy(move=0,charging=false,armedBomb=false,armedLightning=false)
+        pointers.clearSide(s);gestures[s].cancel();selectedBomb[s]=false;selectedLightning[s]=false;selectedShotgun[s]=false
+        controls[s]=controls[s].copy(move=0,charging=false,armedBomb=false,armedLightning=false,armedShotgun=false)
     }
     private fun requestPause(){
         if(screen()!="play")return
@@ -169,6 +176,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val gestures=Array(2){DragShot(if(mode=="split")78f else 108f)}
     private val selectedBomb=BooleanArray(2)
     private val selectedLightning=BooleanArray(2)
+    private val selectedShotgun=BooleanArray(2)
     private val ammoPulse=FloatArray(2)
     private val lastAmmo=IntArray(2){-1}
     private val displayedHealth=FloatArray(2){state.boats[it].hp.toFloat()}
@@ -291,7 +299,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val warning=Ceiling.warning(state.time,state.practice,state.pacing)
         if(warning&&!ceilingWarned)sound?.packEvent("ceiling_warning",.55f)
         ceilingWarned=warning
-        val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){if(lastGatePhase>=0&&gatePhase!=3)sound?.event(when(gatePhase){0->"gate_open";1->"gate_close";else->"gate_relocate"},DuelAudio.GATE,.50f);lastGatePhase=gatePhase};lastGate=state.gateOpen
+        val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){if(lastGatePhase>=0&&gatePhase!=0)sound?.gateEvent(when(gatePhase){3->"gate_open";1->"gate_close";else->"gate_relocate"});lastGatePhase=gatePhase};lastGate=state.gateOpen
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
             val ready=canFire(state,s)
@@ -300,11 +308,11 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(b.launchSerial!=launchSeen[s]){
                 launchSeen[s]=b.launchSerial;captains[s].trigger(3)
                 val shot=state.shots.firstOrNull{it.owner==s}
-                sound?.event(when{shot?.lightning==true->"lightning_launch";shot?.bomb==true->"bomb_launch";else->"cannon_fire"},if(shot?.bomb==true)DuelAudio.BOMB_LAUNCH else DuelAudio.SHOT,.65f,pan=pan);lastShotAt[s]=now;haptic(s)
+                sound?.event(when{b.lastUse==5&&b.useSerial!=lastUseSerial[s]->"laser_fire";b.lastUse==6&&b.useSerial!=lastUseSerial[s]->"shotgun_fire";shot?.bomb==true->"bomb_launch";else->"cannon_fire"},if(shot?.bomb==true)DuelAudio.BOMB_LAUNCH else DuelAudio.SHOT,.65f,pan=pan);lastShotAt[s]=now;haptic(s)
             }
-            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.play(DuelAudio.PICKUP,.40f,rate=1f,pan=pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
-            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};if(b.lastUse in 1..4)sound?.event(when(b.lastUse){1->"tide_activate";3->"pump_activate";4->"shield_activate";else->"heal_activate"},when(b.lastUse){1->DuelAudio.SURGE;3->DuelAudio.PUMP;4->DuelAudio.SHIELD;else->DuelAudio.REPAIR},.65f,pan=pan)}
-            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LIGHTNING ×"+b.matchCount;else->"DIRECT HIT"};sound?.event(when(b.impactKind){0->PackAudioRules.matchEvent(b.matchCount);1->"block_recolor";2->"bomb_explosion";3->"small_splash";5->"projectile_miss";6->"lightning_chain";4->"direct_hit";else->"projectile_miss"},when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},if(b.matchCount>=7).65f else .39f,pan=pan);if(b.matchCount>=7)sound?.voice(s,b.characterId,"combo_celebrate",pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
+            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.mysteryReveal(pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
+            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};if(b.lastUse in 7..11)sound?.trick(b.lastUse,pan);if(b.lastUse in 1..4)sound?.event(when(b.lastUse){1->"tide_activate";3->"pump_activate";4->"shield_activate";else->"heal_activate"},when(b.lastUse){1->DuelAudio.SURGE;3->DuelAudio.PUMP;4->DuelAudio.SHIELD;else->DuelAudio.REPAIR},.65f,pan=pan)}
+            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LASER ×"+b.matchCount;7->"SHOTGUN ×"+b.matchCount;else->"DIRECT HIT"};sound?.event(when(b.impactKind){0->PackAudioRules.matchEvent(b.matchCount);1->"block_recolor";2->"bomb_explosion";3->"small_splash";5->"projectile_miss";6->"laser_cut";7->"shotgun_hit";4->"direct_hit";else->"projectile_miss"},when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},if(b.matchCount>=7).65f else .39f,pan=pan);if(b.matchCount>=7)sound?.voice(s,b.characterId,"combo_celebrate",pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
             if(b.deathSerial!=lastDeath[s]){
                 lastDeath[s]=b.deathSerial;captains[s].trigger(7);sound?.legacySink(true,pan);haptic(s);lastSoundAt=now
             }else if(b.active&&b.hp<lastHealth[s]){
@@ -315,8 +323,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             }
             if(b.deathSerial>0&&(b.phase==LifePhase.SINKING||b.phase==LifePhase.SUBMERGED||b.phase==LifePhase.ELIMINATED))sound?.sink(s,b.characterId,b.deathSerial,b.lifeTime,pan)
             if(b.respawnSerial!=lastRespawn[s]){lastRespawn[s]=b.respawnSerial;captains[s].trigger(6);sound?.play(DuelAudio.PICKUP,.32f,pan=pan)}
-            if(b.arcade.earned!=bonusSeen[s]){bonusSeen[s]=b.arcade.earned;sound?.event("reward_complete",DuelAudio.PICKUP,.65f,pan)}
-            if(b.arcade.rewardSerial!=rewardSeen[s]){rewardSeen[s]=b.arcade.rewardSerial;sound?.reward(b.arcade.lastReward>=100,pan)};lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
+            if(state.practice&&b.arcade.earned!=bonusSeen[s]){bonusSeen[s]=b.arcade.earned;sound?.event("reward_complete",DuelAudio.PICKUP,.65f,pan)}
+            if(state.practice&&b.arcade.rewardSerial!=rewardSeen[s]){rewardSeen[s]=b.arcade.rewardSerial;sound?.reward(b.arcade.lastReward>=100,pan)};lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
         // Debris/hazard IDs are authoritative and monotonically assigned. A late LAN
         // snapshot cannot replay an already consumed release or splash.
@@ -394,7 +402,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(lan?.connected==true)everConnected=true
         if(mode=="host"&&state.time==0f&&lan?.connected==true){val id=lan.remote.characterId;if(Captains.valid(id))engine.selectCaptain(1,id)}
         if(mode=="guest")lan?.latest?.let{if(it!==state){lanMotion.observe(it,now);state=it}}
-        if(roundSeen!=state.round){roundSeen=state.round;clearControls();selectedBomb.fill(false);selectedLightning.fill(false);lastImpactSerial.fill(0);impactNotice.fill(0f);for(s in 0..1)controls[s]=controls[s].copy(armedBomb=false,armedLightning=false);lastUseSerial.fill(0)}
+        if(roundSeen!=state.round){roundSeen=state.round;clearControls();selectedBomb.fill(false);selectedLightning.fill(false);selectedShotgun.fill(false);lastImpactSerial.fill(0);impactNotice.fill(0f);for(s in 0..1)controls[s]=controls[s].copy(armedBomb=false,armedLightning=false,armedShotgun=false);lastUseSerial.fill(0)}
         val stop=frozen()||state.winner!=-1
         if(stop&&!wasFrozen)clearControls()
         if(stop||wasFrozen){
@@ -409,8 +417,9 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(stop){syncGuest();if(mode=="host"&&now-lastSend>=33_000_000L){lan?.publish(state);lastSend=now};return}
         for(s in 0..1){
             if(!state.boats[s].active||state.finalizing){cancelSide(s);continue}
-            if(state.boats[s].lightning==0&&selectedLightning[s]){selectedLightning[s]=false;controls[s]=controls[s].copy(armedLightning=false)}
-            if(state.boats[s].bombs==0&&selectedBomb[s]){selectedBomb[s]=false;controls[s]=controls[s].copy(armedBomb=false,armedLightning=false)}
+            if(state.boats[s].items(6)==0&&selectedShotgun[s]){selectedShotgun[s]=false;controls[s]=controls[s].copy(armedShotgun=false)}
+            if(state.boats[s].lightning==0&&selectedLightning[s]){selectedLightning[s]=false;selectedShotgun[s]=false;controls[s]=controls[s].copy(armedLightning=false)}
+            if(state.boats[s].bombs==0&&selectedBomb[s]){selectedBomb[s]=false;controls[s]=controls[s].copy(armedBomb=false,armedLightning=false,armedShotgun=false)}
             if(!canFire(state,s)||state.countdown>0f||state.roundWinner!=-1){
                 gestures[s].cancel();if(controls[s].charging)controls[s]=controls[s].copy(charging=false)
             }
@@ -436,7 +445,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(screen()=="play"&&!paused){for(s in 0..1){
             val q=gestures[s].consumeRelease()?:continue
             val i=controls[s]
-            if(readyToShoot(s)&&(!selectedBomb[s]||state.boats[s].bombs>0)&&(!selectedLightning[s]||state.boats[s].lightning>0)){controls[s]=i.copy(aim=q.aim,charging=false,fire=i.fire+1,power=q.power,releaseAim=q.aim,bombSelected=selectedBomb[s],armedBomb=false,lightningSelected=selectedLightning[s],armedLightning=false);selectedBomb[s]=false;selectedLightning[s]=false}
+            if(readyToShoot(s)&&(!selectedBomb[s]||state.boats[s].bombs>0)&&(!selectedLightning[s]||state.boats[s].lightning>0)&&(!selectedShotgun[s]||state.boats[s].items(6)>0)){controls[s]=i.copy(aim=q.aim,charging=false,fire=i.fire+1,power=q.power,releaseAim=q.aim,bombSelected=selectedBomb[s],armedBomb=false,lightningSelected=selectedLightning[s],armedLightning=false,shotgunSelected=selectedShotgun[s],armedShotgun=false);selectedBomb[s]=false;selectedLightning[s]=false;selectedShotgun[s]=false}
             else controls[s]=i.copy(charging=false)
         };syncGuest()}
         val end=System.nanoTime()
@@ -471,19 +480,19 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
                 art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s))
                 if(b.shieldTime>0f)art.shield(c,bx,wy,b.shieldTime,b.shieldHits)
-                if(state.time-b.fullAt<1.2f)art.label(c,art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
-                if(state.time-b.arcade.rewardAt<1f)art.label(c,"★ +1",bx,wy-110f-(state.time-b.arcade.rewardAt)*16f,18f,0xffffe28c.toInt(),true,true)
-                art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s])
+                if(state.time-b.fullAt<1.2f)art.label(c,if(b.fullKind<0)"BELT FULL · USE AN ITEM"else art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
+                if(state.practice&&state.time-b.arcade.rewardAt<1f)art.label(c,"★ +1",bx,wy-110f-(state.time-b.arcade.rewardAt)*16f,18f,0xffffe28c.toInt(),true,true)
+                art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s]);art.trickFeedback(c,b,bx,wy,visualTime)
             }else art.sinking(c,s,b,visualTime,captains[s],if(interpolate)lanMotion.lifeTime(s,state,now)else b.lifeTime,wy)
         }
         state.shots.forEach{shot->if(interpolate){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}
         for(d in state.debris){val water=if(interpolate)lanMotion.water(d.side,state,now)else state.boats[d.side].water
             if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
-        for(r in state.rewards)art.reward(c,r,visualTime)
+        if(state.practice)for(r in state.rewards)art.reward(c,r,visualTime)
         for(arc in state.lightningArcs)if(arc.age>=0f)art.lightningArc(c,arc)
         for(h in state.hazards)art.hazard(c,h,if(interpolate)lanMotion.water(h.side,state,now)else state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
         for(h in state.pendingPunishments){val w=state.boats[h.side].water;art.target(c,h.x,w-12f,0xffffa66d.toInt());art.label(c,"MISFIRE QUEUED",h.x,w-35f,12f,0xffffb16e.toInt(),true,true)}
-        var effectCount=0;for(b in state.bursts)if((b.kind in 1..14||b.kind in 20..22)&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
+        var effectCount=0;for(b in state.bursts)if((b.kind in 1..14||b.kind in 20..24)&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
         for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b)
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
         c.restore()
@@ -504,14 +513,13 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(events.size>4)art.label(c,"+"+(events.size-4)+" other causes",xx+77f,197f,10f,Color.WHITE,true,true)
         }
         for(s in 0..1)if(impactNotice[s]>0f&&screen()=="play"){val z=state.boats[s].arcade;val message=if(state.boats[s].matchCount>0&&z.combo>=2)"COMBO ×"+z.multiplier+" · "+impactText[s] else if(state.boats[s].matchCount>=7)"GREAT! · "+impactText[s] else impactText[s];art.label(c,message,250f+500f*s,124f-(.95f-impactNotice[s])*9f,18f,0xffffe6a1.toInt(),true,true)}
-        if(!state.practice)for(s in 0..1){val z=state.boats[s].arcade;art.label(c,"★ "+z.stars+"/5"+(if(z.stars==5)" READY" else ""),if(s==0)240f else 820f,70f,13f,0xffffe2a2.toInt(),true,true)
-            if(state.time-z.bonusAt<2f&&Item.valid(z.bonusKind))art.label(c,"BONUS "+Item.values()[z.bonusKind].title,250f+s*500f,102f,18f,Item.values()[z.bonusKind].color,true,true)}
+        // No competitive currency/score meter. Item reveals and timers are localized.
         for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu",displayedHealth[s],ammoPulse[s]*1.7f,bomb(s),zap(s))
         art.panel(c,376f,45f,168f,31f,8f)
         art.label(c,if(mode=="practice")"PRACTICE"else "${state.p1Wins}   ROUND ${state.round}   ${state.p2Wins}",460f,65f,15f,0xffffe2a2.toInt(),true,true)
         art.button(c,548f,44f,78f,32f,"Ⅱ",0xff365e83.toInt())
         if(mode=="practice"){art.button(c,12f,44f,112f,32f,"ITEM LAB",0xffa06b44.toInt());art.button(c,635f,44f,96f,32f,"RESET",0xff527b97.toInt());art.button(c,737f,44f,116f,32f,if(diagnostics)"TRACE ON"else "TRACE OFF",0xff527b97.toInt());art.button(c,857f,44f,62f,32f,"SINK",0xff527b97.toInt());art.button(c,923f,44f,71f,32f,"FINAL",0xff527b97.toInt());if(diagnostics)drawDiagnostics(c)}
-        if(mode=="cpu")art.label(c,difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
+        if(mode=="cpu")art.label(c,if(difficulty==BotDifficulty.NORMAL)"MEDIUM"else difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
         for(side in 0..1){val boat=state.boats[side];if(!state.practice&&boat.active&&state.cells.any{it.side==side&&it.y>boat.water-95f})art.label(c,"LOW CEILING · CLEAR A PATH",side*500f+250f,196f,12f,0xffffbf86.toInt(),true,true)}
         if(Ceiling.warning(state.time,state.practice,state.pacing)){art.label(c,"CEILING DESCENDS IN "+ceil(state.pacing.start-state.time).toInt().coerceAtLeast(1),250f,108f,15f,0xffffdda1.toInt(),true,true)}
         for(s in 0..1)if(useNotice[s]>0f){val who=Captains.name(state.boats[s].characterId);val target=Captains.name(state.boats[1-s].characterId);val msg=when(usedKind[s]){0->"$who · BOMB";1->"$who → $target: TIDE";else->"$who · "+art.itemName(usedKind[s])};art.label(c,msg,250f+500f*s,94f,16f,Color.WHITE,true,true)}
@@ -550,16 +558,17 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private fun trajectory(c:Canvas,s:Int){
         val sample=gestures[s].present()?:return
         val points=previewPoints[s];points.clear()
-        val isBomb=selectedBomb[s];val isZap=selectedLightning[s]
-        val hit=Ballistics.trace(state,s,sample.aim,sample.power,points=points,pointStride=2,bomb=isBomb,lightning=isZap)
+        val isBomb=selectedBomb[s];val isZap=selectedLightning[s];val isShotgun=selectedShotgun[s]
+        val hit=Ballistics.trace(state,s,sample.aim,sample.power,points=points,pointStride=2,bomb=isBomb,lightning=isZap,shotgun=isShotgun)
+        if((isZap||isShotgun)&&points.size>=2){val first=points.first();val end=points.last();art.line(c,first.x,first.y,end.x,end.y,0xff142333.toInt(),6f);art.line(c,first.x,first.y,end.x,end.y,if(isZap)0xffa5f2ff.toInt()else 0xffffce8c.toInt(),2.5f)}
         // Spatial spacing, rather than a fixed time stride, keeps slow shots legible too.
         var lx=Float.NaN;var ly=Float.NaN
         for(pt in points){
             if(pt.y !in 43f..468f||pt.x !in 5f..995f){lx=Float.NaN;continue}
             if(lx.isNaN()||hypot(pt.x-lx,pt.y-ly)>=13f){
                 art.dot(c,pt.x,pt.y,5.6f,0xff101c2c.toInt())
-                art.dot(c,pt.x,pt.y,3.8f,if(isZap)0xffa5f2ff.toInt()else if(isBomb)0xffffbb65.toInt()else Color.WHITE)
-                if(!isBomb&&!isZap)art.dot(c,pt.x,pt.y,1.9f,art.gems[state.boats[s].ammo])
+                art.dot(c,pt.x,pt.y,3.8f,if(isZap)0xffa5f2ff.toInt()else if(isShotgun)0xffffce8c.toInt()else if(isBomb)0xffffbb65.toInt()else Color.WHITE)
+                if(!isBomb&&!isZap&&!isShotgun)art.dot(c,pt.x,pt.y,1.9f,art.gems[state.boats[s].ammo])
                 lx=pt.x;ly=pt.y
             }
         }
@@ -574,13 +583,13 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
     }
     private val boundaries=floatArrayOf(0f,.17f,.34f,.405f,.47f,.535f,1f)
-    private fun itemAt(s:Int,x:Float,y:Float):Int=CompactDock.item(mode=="split",s,x,y,gestures[s].active)
+    private fun itemAt(s:Int,x:Float,y:Float):Int=CompactDock.heldItem(mode=="split",s,x,y,gestures[s].active,state.boats[s].heldKinds())
     private fun inventoryPanel(c:Canvas,s:Int){
         if(!state.boats[s].active||state.finalizing)return
-        val b=state.boats[s];val start=CompactDock.start(mode=="split",s);val cw=CompactDock.SLOT
+        val b=state.boats[s];val held=b.heldKinds();val start=CompactDock.beltStart(mode=="split",s,held.size);val cw=CompactDock.SLOT
         // Individual translucent tokens, not a continuous opaque water-covering panel.
-        for(k in 0 until ITEM_TYPES){
-            val x=start+k*cw;val armed=(k==0&&selectedBomb[s])||(k==5&&selectedLightning[s])
+        for((index,k) in held.withIndex()){
+            val x=start+index*cw;val armed=(k==0&&selectedBomb[s])||(k==5&&selectedLightning[s])||(k==6&&selectedShotgun[s])
             val shield=k==4&&b.shieldTime>0f
             val enabled=!gestures[s].active&&(canUseItem(state,s,k)||armed)
             val color=when{armed->0xdd976127.toInt();shield->0xcc396e87.toInt();enabled->0xb52b5059.toInt();b.items(k)>0->0x80344554.toInt();else->0x42344554}
@@ -602,7 +611,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val bx=x+w*boundaries[2]+3f;val bw=w*(boundaries[5]-boundaries[2])-6f
             art.panel(c,bx,480f,bw,67f,9f)
             art.label(c,"SUPPLIES",bx+bw*.5f,503f,if(w<600f)12f else 17f,Color.WHITE,true,true)
-            art.label(c,"${b.charges} ITEMS",bx+bw*.5f,529f,if(w<600f)15f else 21f,0xffffe8b5.toInt(),true,true)
+            art.label(c,"${b.heldKinds().size}/5 SLOTS",bx+bw*.5f,529f,if(w<600f)15f else 21f,0xffffe8b5.toInt(),true,true)
         }
         val padX=x+w*boundaries[5]+4f;val padW=w*(1f-boundaries[5])-8f
         val ready=readyToShoot(s)
@@ -614,9 +623,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.line(c,cx,cy+9f,cx,cy-10f,0xffffdfa1.toInt(),3.4f)
             art.line(c,cx,cy-10f,cx-7f,cy-2f,0xffffdfa1.toInt(),3.4f)
             art.line(c,cx,cy-10f,cx+7f,cy-2f,0xffffdfa1.toInt(),3.4f)
-            art.label(c,if(!ready)"RELOADING"else if(selectedLightning[s])"DRAG TO ZAP"else if(selectedBomb[s])"DRAG TO BOMB"else "DRAG TO SHOOT",cx,542f,if(w<600f)12f else 19f,Color.WHITE,true,true)
-            if(w<600f){art.ammoSwatch(c,padX+5f,485f,49f,52f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,49f,52f,7f);art.ability(c,padX+29f,505f,5,true);art.label(c,"ZAP",padX+29f,532f,10f,Color.WHITE)}}
-            if(w>=600f){art.loadedAmmo(c,padX+5f,485f,b.ammo,b.next,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,100f,52f,7f);art.ability(c,padX+55f,505f,5,true);art.label(c,"LIGHTNING",padX+55f,532f,11f,Color.WHITE)}}
+            art.label(c,if(!ready)"RELOADING"else if(selectedLightning[s])"DRAG LASER"else if(selectedShotgun[s])"DRAG SHOTGUN"else if(selectedBomb[s])"DRAG TO BOMB"else "DRAG TO SHOOT",cx,542f,if(w<600f)12f else 19f,Color.WHITE,true,true)
+            if(w<600f){art.ammoSwatch(c,padX+5f,485f,49f,52f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,49f,52f,7f);art.ability(c,padX+29f,505f,5,true);art.label(c,"LASER",padX+29f,532f,10f,Color.WHITE)}}
+            if(w>=600f){art.loadedAmmo(c,padX+5f,485f,b.ammo,b.next,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,100f,52f,7f);art.ability(c,padX+55f,505f,5,true);art.label(c,"LASER",padX+55f,532f,11f,Color.WHITE)}}
+            if(selectedShotgun[s]){art.panel(c,padX+5f,485f,49f,52f,7f);art.ability(c,padX+29f,505f,6,true);art.label(c,"SHOT",padX+29f,532f,10f,Color.WHITE)}
             
         }else{
             val q=g.sample
@@ -627,7 +637,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val barX=x+w*boundaries[2]+3f;val barW=w*(boundaries[5]-boundaries[2])-6f
             art.panel(c,barX,480f,barW,67f,9f)
             val sw=barW*.43f
-            art.ammoSwatch(c,barX+4f,484f,sw-6f,58f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,5,true)}
+            art.ammoSwatch(c,barX+4f,484f,sw-6f,58f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,5,true)};if(selectedShotgun[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,6,true)}
             val mx=barX+sw+3f;val mw=barW-sw-9f
             art.label(c,"POWER",mx+mw*.5f,496f,if(w<600f)9f else 14f,0xffffdfa1.toInt(),true,true)
             art.label(c,"${((q?.power?:0f)*100).roundToInt()}%",mx+mw*.5f,520f,if(w<600f)17f else 26f,Color.WHITE,true,true)
@@ -682,8 +692,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(w in 0..1)art.badgePortrait(c,state.boats[w].characterId,500f,242f,30f)
         else {art.badgePortrait(c,state.boats[0].characterId,430f,260f,40f);art.badgePortrait(c,state.boats[1].characterId,570f,260f,40f)}
         art.label(c,"${state.p1Wins}   —   ${state.p2Wins}",500f,283f,22f,0xffffe0a0.toInt(),true,true)
-        for(side in 0..1){val z=state.boats[side].arcade;val x=365f+270f*side;art.label(c,Captains.name(state.boats[side].characterId)+"  ·  "+z.earned+" bonuses",x,310f,17f,0xffffe0a0.toInt(),true,true);art.label(c,"Combo "+z.bestCombo+"  ·  Blocks "+z.destroyed+"  ·  Rewards "+z.rewards,x,332f,12f,Color.WHITE,true,true)}
-        art.label(c,"Survival wins · Five stars earn a special item",500f,353f,14f,0xffa5f2d2.toInt(),true,true)
+        for(side in 0..1){val z=state.boats[side].arcade;val x=365f+270f*side;art.label(c,Captains.name(state.boats[side].characterId)+"  ·  "+state.boats[side].pickupSerial+" crates",x,310f,17f,0xffffe0a0.toInt(),true,true);art.label(c,"Blocks "+z.destroyed+"  ·  Best streak "+z.bestCombo,x,332f,12f,Color.WHITE,true,true)}
+        art.label(c,"Survival wins · Catch mystery crates",500f,353f,14f,0xffa5f2d2.toInt(),true,true)
         art.button(c,if(lan==null)250f else 365f,372f,if(lan==null)238f else 270f,49f,"MENU",0xff477d9f.toInt())
         if(lan==null)art.button(c,512f,372f,238f,49f,"REMATCH",0xff4b9d65.toInt())
     }
@@ -735,7 +745,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(actionMasked==MotionEvent.ACTION_UP){if(menuTouch==which)handleModal(which,x,y);menuTouch="";performClick()}
             return true
         }
-        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();AlertDialog.Builder(context).setTitle("Practice · equip one item").setItems(Item.values().map{it.title}.toTypedArray()){_,kind->engine.equipPractice(kind);selectedBomb[0]=false;selectedLightning[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false);invalidate()}.setNegativeButton("Cancel",null).show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
+        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();AlertDialog.Builder(context).setTitle("Practice · equip one item").setItems(Item.values().map{it.title}.toTypedArray()){_,kind->engine.equipPractice(kind);selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNegativeButton("Cancel",null).show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
         if((actionMasked==MotionEvent.ACTION_DOWN||actionMasked==MotionEvent.ACTION_POINTER_DOWN)&&x in 548f..626f&&y in 44f..76f){menuTouch="";requestPause();return true}
         if(menuTouch.isNotEmpty()){if(actionMasked==MotionEvent.ACTION_UP)menuTouch="";return true}
         if(state.roundWinner!=-1||state.countdown>0f){clearControls();return true}
@@ -777,7 +787,11 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                             val kind=p.role.removePrefix("item").toInt()
                             val f=fraction(s,x)
                             if(!canceled&&!gestures[s].active&&commandAcknowledged(s)&&itemAt(s,x,y)==kind){
-                                if(kind==0||kind==5){if((if(kind==0)selectedBomb[s]else selectedLightning[s])||canUseItem(state,s,kind)){if(kind==0){selectedBomb[s]=!selectedBomb[s];selectedLightning[s]=false}else{selectedLightning[s]=!selectedLightning[s];selectedBomb[s]=false};controls[s]=i.copy(armedBomb=selectedBomb[s],armedLightning=selectedLightning[s]);sound?.event(if(selectedBomb[s]||selectedLightning[s])"item_armed"else "item_select",DuelAudio.TAP,.45f)}}
+                                if(Item.aimed(kind)){
+                                    val wasArmed=when(kind){0->selectedBomb[s];5->selectedLightning[s];else->selectedShotgun[s]}
+                                    if(wasArmed||canUseItem(state,s,kind)){selectedBomb[s]=kind==0&&!wasArmed;selectedLightning[s]=kind==5&&!wasArmed;selectedShotgun[s]=kind==6&&!wasArmed
+                                        controls[s]=i.copy(armedBomb=selectedBomb[s],armedLightning=selectedLightning[s],armedShotgun=selectedShotgun[s]);sound?.event("item_select",DuelAudio.TAP,.35f)}
+                                }
                                 else if(canUseItem(state,s,kind)){controls[s]=i.copy(special=i.special+1,weapon=kind);sound?.event("item_select",DuelAudio.TAP,.35f)}else sound?.event("item_unavailable",DuelAudio.TAP,.30f)
                                 
                             }

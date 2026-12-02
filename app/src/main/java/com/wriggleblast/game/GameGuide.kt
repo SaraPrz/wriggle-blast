@@ -69,16 +69,10 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"the following shot.",385f,415f)
             }
             2->{
-                art.supply(c,117f,157f,0);text(c,"Marked gems contain supplies. Clear them to release.",153f,163f,21f,gold)
-                text(c,"Catch supplies; each item has its own capacity.",100f,199f,21f)
-                val names=Item.values().map{it.title}
-                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level. No automatic rise.","Restore 30 HP only.","Lower your water by 22 units.","Block two hits within eleven seconds.","Aim a narrow cut through up to 12 gems.")
-                for(i in 0 until ITEM_TYPES){
-                    val y=220f+i*39f
-                    art.button(c,96f,y-19f,114f,39f,"",0xff47677b.toInt())
-                    art.ability(c,153f,y+4f,i,true)
-                    text(c,names[i],234f,y,22f,gold);text(c,descriptions[i],362f,y,20f)
-                }
+                art.supply(c,117f,157f,0);text(c,"Question-mark gems hide mystery crates.",153f,163f,21f,gold)
+                text(c,"Catch crates to reveal an item. 5 types, 2 charges each.",100f,199f,19f)
+                val descriptions=arrayOf("Arm & blast nearby gems","Raise rival water","Repair 30 HP","Lower your water","Two hits / 11s","Arm & cut six gems","Arm & scatter hit","Dodgeable fish","Warned water mine","Reverse movement 2.5s","Pause own ceiling 5s","Speed boost 4s")
+                for(i in 0 until ITEM_TYPES){val col=i/6;val row=i%6;val x=100f+col*445f;val y=224f+row*36f;art.ability(c,x+14f,y-4f,i,true);text(c,Item.values()[i].title,x+35f,y,15f,gold);text(c,descriptions[i],x+146f,y,14f)}
                 text(c,"Tap a supply slot directly. Crates float for 7 seconds.",100f,453f,16f)
             }
             else->{
@@ -128,8 +122,8 @@ internal fun showBoardGallery(context:Context,practice:(Int)->Unit){
             }
             art.panel(c,503f,62f,472f,415f,18f);art.label(c,BoardLayouts.names[selected],739f,99f,26f,0xffffe6af.toInt(),true,true)
             board(c,selected,545f,126f,.86f)
-            art.label(c,BoardLayouts.family(selected)+" · "+(if(variation==0)"AUTHORED" else "VARIATION "+variation)+" · SIX SUPPLIES",739f,342f,15f,Color.WHITE,true,true)
-            for(k in 0 until ITEM_TYPES){art.ability(c,567f+k*68f,375f,k,true);art.label(c,Item.values()[k].title,567f+k*68f,399f,11f,Color.WHITE)}
+            art.label(c,BoardLayouts.family(selected)+" · "+(if(variation==0)"AUTHORED" else "VARIATION "+variation)+" · MYSTERY CRATES",739f,342f,15f,Color.WHITE,true,true)
+            art.mysteryCrate(c,615f,382f);art.label(c,"Catch and discover one of 12 items",770f,389f,16f,Color.WHITE)
             art.menuPill(c,531f,414f,203f,48f,"PLAY THIS BOARD",0xff5e9d72.toInt(),16f);art.menuPill(c,742f,414f,205f,48f,"VARIATION",0xff548aa6.toInt(),17f);art.menuPill(c,503f,498f,250f,43f,"RANDOM BOARD",0xffb17b42.toInt(),16f)
             art.menuPill(c,24f,498f,135f,43f,"← PREV",0xff41677f.toInt(),15f);art.label(c,(page+1).toString()+" / "+((boards.size+5)/6),235f,526f,18f,Color.WHITE);art.menuPill(c,311f,498f,135f,43f,"NEXT →",0xff41677f.toInt(),15f);art.menuPill(c,778f,498f,197f,43f,"CLOSE",0xff41677f.toInt(),16f);c.restore()
         }

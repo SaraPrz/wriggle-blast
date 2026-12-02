@@ -80,7 +80,7 @@ internal class OriginalAudioPack(private val context:Context) {
         if(!value){releasePool();return}
         val p=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build();pool=p
         p.setOnLoadCompleteListener{sp,id,status->if(pool===sp&&status==0&&loaded.values.any{it.contains(id)})ready.add(id)else if(status!=0){failedSamples.add(id);android.util.Log.w("WriggleAudio","Original pack sample load failed: "+id)}}
-        core.forEach(::load);catalog.keys.filter{it.startsWith("revised_")}.forEach(::load)
+        catalog.keys.filter{it.startsWith("revised_gate_")}.forEach(::load);catalog.keys.filter{it.startsWith("revised_")}.forEach(::load);core.forEach(::load)
         current.filter{it>=0}.distinct().forEach{voiceKeys(it).forEach(::load)}
         syncEnvironment()
     }
@@ -112,11 +112,12 @@ internal class OriginalAudioPack(private val context:Context) {
         val side=pan.coerceIn(-1f,1f)
         val result=p.play(id,v*(1f-max(0f,side)*.45f),v*(1f-max(0f,-side)*.45f),e.priority,0,1f);if(result>0)lastTime[category]=now;return result
     }
-    fun play(key:String,volume:Float,pan:Float,previewing:Boolean=false):Boolean{
+    fun delivery(key:String,volume:Float,pan:Float,previewing:Boolean=false):AudioDelivery{
         val id=stream(key,volume,pan,!previewing,previewing);if(previewing&&id>0)previewStreams.add(id)
-        val delivery=PackAudioRules.delivery(id);if(key.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate $key $delivery")
-        return !delivery.fallback
+        val delivery=PackAudioRules.delivery(id);if(key.contains("gate_"))android.util.Log.i("WriggleAudio","Gate $key $delivery stream=$id gain=$volume")
+        return delivery
     }
+    fun play(key:String,volume:Float,pan:Float,previewing:Boolean=false)=!delivery(key,volume,pan,previewing).fallback
     fun voice(side:Int,id:Int,reaction:String,volume:Float,pan:Float){
         if(side !in 0..1||!enabled||frozen||volume<=0)return
         val name=PackAudioRules.species.getOrNull(id)?:return

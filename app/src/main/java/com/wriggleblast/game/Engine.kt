@@ -25,7 +25,7 @@ const val SHIELD_SECONDS=11f
 const val LIGHTNING_LIMIT=12
 const val LIGHTNING_REACH=75f
 object Captains {
-    val names=listOf("Pip","Boo","Mochi","Dizzy","Puck","Luna")
+    val names=listOf("Pip","Boo","Mochi","Dizzy","Puck","Luna","Inky","Puddle","Tenta","Pebble")
     fun valid(id:Int)=id in names.indices
     fun name(id:Int)=names[id.coerceIn(0,names.lastIndex)]
 }
@@ -540,22 +540,22 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(!bomb&&!lightning) { b.ammo=b.next; val available=state.cells.filter{it.side==side&&it.color!=GRAY}.map{it.color}.distinct(); b.next=if(available.isEmpty())rng.nextInt(COLORS)else available[rng.nextInt(available.size)] }
     }
     private fun fireStraight(side:Int,aim:Float,power:Float,laser:Boolean){
-        val b=state.boats[side];val hit=StraightAttack.trace(state,side,aim,power,laser)
+        val b=state.boats[side];val hit=StraightAttack.trace(state,side,aim,power,laser);val source=Shot(side,b.x,b.water,0f,0f,b.ammo,launchX=b.x,id=nextEventId++,launchTime=state.time,lightning=laser)
         val a=aim*PI.toFloat()/180f;val x=b.x+cos(a)*FlightPhysics.MUZZLE;val y=b.water-FlightPhysics.PIVOT-sin(a)*FlightPhysics.MUZZLE
         state.lightningArcs+=LightningArc(nextEventId++,x,y,hit.x,hit.y,0f,if(laser)1 else 2)
         lastImpact[side]=hit
         if(hit.lightningPath.isNotEmpty()){
             val targets=hit.lightningPath.toSet();val arena=targets.first().side
             val removed=if(laser)targets else state.cells.filter{it.side==arena&&hypot(it.x-targets.first().x,it.y-targets.first().y)<=38f}.sortedBy{hypot(it.x-targets.first().x,it.y-targets.first().y)}.take(3).toSet()
-            for(c in removed){burst(c.x,c.y,c.color,7);releaseCell(c,false,FallCause.MATCH_SUPPLY)}
+            for(c in removed){burst(c.x,c.y,c.color,7);releaseCell(c,false,FallCause.MATCH_SUPPLY,source)}
             state.cells.removeAll(removed)
             val attached=flood(state.cells.filter{it.side==arena&&it.row==ceilingAnchors[arena]}){true}
-            val loose=state.cells.filter{it.side==arena&&it !in attached};loose.forEach{releaseCell(it,true,FallCause.DETACHED_CLUSTER)};state.cells.removeAll(loose.toSet())
+            val loose=state.cells.filter{it.side==arena&&it !in attached};loose.forEach{releaseCell(it,true,FallCause.DETACHED_CLUSTER,source)};state.cells.removeAll(loose.toSet())
             recordImpact(side,if(laser)6 else 7,removed.size,loose.size)
         }else when(hit.kind){
             HitKind.BOAT->{recordImpact(side,4);damage(hit.side,if(laser)23 else 30);burst(hit.x,hit.y,0,0)}
-            HitKind.WATER->{recordImpact(side,3);if(!practice&&hit.side==side)waterChange(side,-OWN_MISS_RISE,1,side);burst(hit.x,hit.y,4,3)}
-            HitKind.ESCAPED->{recordImpact(side,5);punish(Shot(side,hit.x,hit.y,0f,0f,0,launchX=b.x,id=nextEventId++,launchTime=state.time))}
+            HitKind.WATER->{recordImpact(side,3);if(!practice&&hit.side==side)waterChange(side,-OWN_MISS_RISE,1,side,source.id);burst(hit.x,hit.y,4,3)}
+            HitKind.ESCAPED->{recordImpact(side,5);punish(source)}
             else->recordImpact(side,if(laser)6 else 7)
         }
     }

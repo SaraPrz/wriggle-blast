@@ -42,6 +42,11 @@ internal object CompactDock {
     const val WIDTH=360f
     private val order=intArrayOf(0,1,2,3,4,5)
     fun start(split:Boolean,side:Int)=if(split)side*500f+130f else 320f
+    fun beltStart(split:Boolean,side:Int,count:Int)=start(split,side)+(WIDTH-count*SLOT)*.5f
+    fun heldItem(split:Boolean,side:Int,x:Float,y:Float,aiming:Boolean,held:List<Int>):Int{
+        if(aiming||side !in 0..1||y<TOP||y>=BOTTOM||!x.isFinite()||!y.isFinite()||held.size>DISTINCT_ITEM_CAP)return -1
+        val offset=x-beltStart(split,side,held.size);return if(offset<0f||offset>=held.size*SLOT)-1 else held[(offset/SLOT).toInt()]
+    }
     fun item(split:Boolean,side:Int,x:Float,y:Float,aiming:Boolean):Int{
         if(aiming||side !in 0..1||y<TOP||y>=BOTTOM||!x.isFinite()||!y.isFinite())return -1
         val relative=x-start(split,side)
