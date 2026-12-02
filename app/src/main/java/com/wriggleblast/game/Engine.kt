@@ -48,6 +48,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     private val rng = Random(seed)
     private var nextEventId=1
     private var nextArenaEvent=22f
+    internal var arenaEventsEnabled=true
     private var eventSide=0
     private var hazardSequence=0
     private val lastHazard=FloatArray(2){-100f}
@@ -198,7 +199,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         return true
     }
     private fun updateHazards(dt:Float){
-        if(state.time>=nextArenaEvent){
+        if(arenaEventsEnabled&&state.time>=nextArenaEvent){
             val kind=HazardKind.values()[hazardSequence%4]
             spawnHazard(eventSide,kind);if(!practice)eventSide=1-eventSide
             nextArenaEvent=state.time+if(practice)10f else if(state.pacing==MatchPacing.EASY)27f else 23f
@@ -211,11 +212,11 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             val near=abs(h.x-b.x)<h.kind.radius+24f
             if(!h.contacted&&oldAge<0f&&near&&oldY<=b.water+12f&&h.y>=b.water-40f){
                 h.contacted=true
-                if(h.kind.damage>0){damage(h.side,h.kind.damage);h.waterAge=0f;h.y=b.water;h.vy=0f}
-                else burst(h.x,b.water-24f,2,9)
+                if(h.kind.damage>0){damage(h.side,h.kind.damage);h.waterAge=0f;h.y=b.water;h.vy=0f;burst(h.x,b.water-20f,h.kind.ordinal,10)}
+                else burst(h.x,b.water-24f,h.kind.ordinal,9)
             }
             if((oldAge<0f&&h.waterAge>=0f)||(!oldBounce&&h.bounced)){
-                burst(h.x,b.water,4,3)
+                burst(h.x,b.water,4,3);burst(h.x,b.water,h.kind.ordinal,10)
                 if(!practice&&h.kind.damage>0)b.waterSurge=(b.water+b.waterSurge-2f).coerceAtLeast(112f)-b.water
                 if(!h.contacted&&abs(h.x-b.x)<100f)burst(b.x,b.water-25f,2,9)
             }

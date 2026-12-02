@@ -246,6 +246,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
         val bursts=state.bursts.size
+        if(bursts>lastBursts&&state.bursts.any{it.kind==10}){for(burst in state.bursts)if(burst.kind==10&&burst.ttl>.30f){sound?.play(when(burst.color){2->DuelAudio.BOING;3->DuelAudio.SURPRISE;else->DuelAudio.THUD},.60f)}}
         if(bursts>lastBursts&&state.bursts.any{it.kind==9}){for(burst in state.bursts)if(burst.kind==9&&burst.ttl>.30f){captains[if(burst.x<500f)0 else 1].trigger(6)}}
         if(bursts>lastBursts&&now-lastSoundAt>150_000_000L&&state.bursts.any{it.kind==8}){sound?.play(DuelAudio.HIT,.42f);lastSoundAt=now}
         if(bursts>lastBursts&&now-lastSoundAt>150_000_000L&&state.bursts.any{it.kind==3}){sound?.play(DuelAudio.SPLASH,.35f);lastSoundAt=now}

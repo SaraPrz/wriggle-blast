@@ -15,14 +15,18 @@ internal class DuelAudio(private val context:Context) {
         const val BLAST=4; const val WIN=5; const val TAP=6; const val COUNT=7
         const val GO=8; const val LOSE=9; const val POWER=10; const val GEM=11
         const val GATE=12; const val HURT=13; const val CHARGE=14; const val SURGE=15
-        const val REPAIR=16; const val RECOLOR=17; const val BOMB_LAUNCH=18; const val DROP=19
+        const val REPAIR=16; const val RECOLOR=17; const val BOMB_LAUNCH=18; const val DROP=19; const val BOING=20; const val SURPRISE=21; const val THUD=22
     }
     private val prefs=context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private var sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0)
     private var musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0)
     private val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val pool=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build()
-    private val ids=IntArray(20)
+    private val ids=IntArray(23)
+    private val alternate=IntArray(23)
+    private var preset=prefs.getInt("sfxPreset",1).coerceIn(0,1)
+    private var track=prefs.getInt("musicTrack",0).coerceIn(0,2)
+    private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed")
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var music:MediaPlayer?=null
     private var released=false
@@ -35,16 +39,22 @@ internal class DuelAudio(private val context:Context) {
         for(kind in ids.indices){
             val res=context.resources.getIdentifier("fx_"+kind,"raw",context.packageName)
             if(res!=0)ids[kind]=pool.load(context,res,1)
+            val alt=context.resources.getIdentifier("alt_"+kind,"raw",context.packageName)
+            if(alt!=0)alternate[kind]=pool.load(context,alt,1)
         }
+        loadMusic()
+    }
+    private fun loadMusic(){
+        musicReady=false;music?.release();music=null
         try {
-            val res=context.resources.getIdentifier("harbor_theme","raw",context.packageName)
+            val res=context.resources.getIdentifier("harbor_theme_"+track,"raw",context.packageName)
             if(res!=0){
                 val mp=MediaPlayer();music=mp
                 mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 context.resources.openRawResourceFd(res).use{fd->mp.setDataSource(fd.fileDescriptor,fd.startOffset,fd.length)}
                 mp.isLooping=true
-                mp.setOnPreparedListener{if(!released){musicReady=true;syncMusic()}}
-                mp.setOnErrorListener{_,_,_->musicReady=false;true}
+                mp.setOnPreparedListener{if(!released&&music===mp){musicReady=true;syncMusic()}}
+                mp.setOnErrorListener{player,_,_->if(music===player)musicReady=false;true}
                 mp.prepareAsync()
             }
         }catch(_:Exception){music?.release();music=null}
@@ -61,9 +71,11 @@ internal class DuelAudio(private val context:Context) {
         }catch(_:Exception){}
     }
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
-        if(released||paused||sfx==0||kind !in ids.indices||!ready.contains(ids[kind]))return
+        if(released||paused||sfx==0||kind !in ids.indices)return
+        val id=if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
+        if(!ready.contains(id))return
         val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f).coerceIn(0f,1f)
-        pool.play(ids[kind],v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),1,0,rate.coerceIn(.86f,1.14f))
+        pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),1,0,rate.coerceIn(.86f,1.14f))
     }
     fun settings(ctx:Context){
         if(released)return
@@ -82,6 +94,20 @@ internal class DuelAudio(private val context:Context) {
             });body.addView(bar)
         }
         slider("Sound effects",sfx,"sfxVolume");slider("Music",musicVolume,"musicVolume")
+        fun choices(title:String,options:Array<String>,selected:Int,change:(Int)->Unit){
+            body.addView(TextView(ctx).apply{text=title;textSize=16f})
+            val spinner=Spinner(ctx)
+            spinner.adapter=ArrayAdapter(ctx,android.R.layout.simple_spinner_dropdown_item,options)
+            spinner.setSelection(selected)
+            spinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+                override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long){change(position)}
+                override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+            }
+            body.addView(spinner)
+        }
+        choices("Sound style",arrayOf("Harbor — natural","Cartoon — softer and playful"),preset){i->if(i!=preset){preset=i;prefs.edit().putInt("sfxPreset",i).apply();play(GEM,.65f)}}
+        choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putInt("musicTrack",i).apply();loadMusic()}}
+        body.addView(Button(ctx).apply{text="Preview falling object";setOnClickListener{play(BOING,.75f)}})
         val names=arrayOf("Cannon" to SHOT,"Match" to GEM,"Bomb" to BLAST,"Water" to SPLASH,"Supply" to PICKUP,"Repair" to REPAIR)
         for(row in names.toList().chunked(3)){
             val line=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL}
@@ -93,7 +119,7 @@ internal class DuelAudio(private val context:Context) {
         previewDialog?.show()
     }
     fun credits(ctx:Context){
-        AlertDialog.Builder(ctx).setTitle("Audio credits").setMessage("Battle at sea — Thimras (OpenGameArt.org), CC0.\nKenney Impact Sounds, RPG Audio, UI Audio and Music Jingles — CC0.\nSneaky Snitch — Kevin MacLeod (incompetech.com), CC BY 4.0.\nhttps://creativecommons.org/licenses/by/4.0/\nAudio trimmed, normalized and transcoded for the game. Full sources: repository docs/audio-credits.md.").setPositiveButton("Done",null).show()
+        AlertDialog.Builder(ctx).setTitle("Audio credits").setMessage("Battle at sea — Thimras (OpenGameArt.org), CC0.\nKenney Impact Sounds, RPG Audio, UI Audio and Music Jingles — CC0.\nPirate Ship Theme Loop — beardalaxy, CC0.\nFaster Does It and Carefree — Kevin MacLeod (incompetech.com), CC BY 4.0.\nBOING! — Aeva, CC0. Silly Sound Effects — EZduzziteh, CC0.\nhttps://creativecommons.org/licenses/by/4.0/\nAudio trimmed, normalized and transcoded for the game. Full sources: repository docs/audio-credits.md.").setPositiveButton("Done",null).show()
     }
     fun pause(){if(!released){paused=true;pool.autoPause();syncMusic()}}
     fun resume(){if(!released){paused=false;refresh()}}

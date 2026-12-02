@@ -30,26 +30,43 @@ sources=[
 (SEA+"cannon_fire_1.ogg", .65, 3200),
 (ken("impact-sounds/impactPlank_medium_001.ogg"), .65, 5000),
 ]
-music="https://raw.githubusercontent.com/Prixeree/docuforge-assets/af1ecb7a85c0b5d4dfd1af3ebe80bd75cca800b1/music/kevin-macleod-sneaky-snitch.mp3"
+sources.extend([(SEA+"boing.flac",1.3,5500),(SEA+"bloop.mp3",.65,5500),(ken("impact-sounds/impactMetal_heavy_001.ogg"),.65,4200)])
+MUSIC="https://raw.githubusercontent.com/Prixeree/docuforge-assets/af1ecb7a85c0b5d4dfd1af3ebe80bd75cca800b1/music/"
+music=[SEA+"pirate_ship_in_game.ogg",MUSIC+"kevin-macleod-faster-does-it.mp3",MUSIC+"kevin-macleod-carefree.mp3"]
+alternates={
+0:(SEA+"cannon_fire_1.ogg",.38,3500),
+1:(ken("impact-sounds/impactWood_light_003.ogg"),.25,4200),
+2:(SEA+"cannon_miss_1.ogg",.72,4000),
+3:(ken("music-jingles/jingles_PIZZI03.ogg"),.75,6500),
+4:(SEA+"cannon_hit_ship_short.ogg",.95,3300),
+7:(ken("impact-sounds/impactWood_light_004.ogg"),.18,3500),
+11:(ken("impact-sounds/impactGlass_light_003.ogg"),.42,5000),
+13:(SEA+"bloop.mp3",.40,4500),
+17:(ken("impact-sounds/impactGeneric_light_003.ogg"),.26,4200),
+18:(SEA+"cannon_fire_1.ogg",.52,2800),
+19:(ken("impact-sounds/impactPlank_medium_003.ogg"),.50,4000),
+}
 def run(args): subprocess.run(args,check=True)
 def fetch(url,path):
     run(["curl","-fL","--retry","2","--connect-timeout","12","--max-time","60","-sS",url,"-o",str(path)])
     print("SOURCE",url,hashlib.sha256(path.read_bytes()).hexdigest(),flush=True)
 def build(job):
-    i,(url,duration,cutoff)=job
+    name,i,(url,duration,cutoff)=job
     with tempfile.TemporaryDirectory() as tmp:
         f=pathlib.Path(tmp)/"source"
         fetch(url,f)
         filt=f"lowpass=f={cutoff},loudnorm=I=-20:TP=-3:LRA=8,afade=t=out:st={max(.03,duration-.09):.3f}:d=0.090"
-        if i in (15,18): filt="asetrate=36000,aresample=44100,"+filt
-        run(["ffmpeg","-v","error","-y","-i",str(f),"-t",str(duration),"-af",filt,"-ac","1","-ar","44100","-c:a","libvorbis","-q:a","4",str(OUT/f"fx_{i}.ogg")])
-        run(["ffmpeg","-v","error","-i",str(OUT/f"fx_{i}.ogg"),"-f","null","-"])
+        if i in (15,18) or (name.startswith("alt") and i in (0,4)): filt="aresample=44100,asetrate=36000,aresample=44100,"+filt
+        run(["ffmpeg","-v","error","-y","-i",str(f),"-t",str(duration),"-af",filt,"-ac","1","-ar","44100","-c:a","libvorbis","-q:a","4",str(OUT/f"{name}.ogg")])
+        run(["ffmpeg","-v","error","-i",str(OUT/f"{name}.ogg"),"-f","null","-"])
 with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-    list(pool.map(build,enumerate(sources)))
-with tempfile.TemporaryDirectory() as tmp:
-    f=pathlib.Path(tmp)/"music"
-    fetch(music,f)
-    run(["ffmpeg","-v","error","-y","-i",str(f),"-af","loudnorm=I=-21:TP=-3:LRA=10","-c:a","libvorbis","-q:a","5",str(OUT/"harbor_theme.ogg")])
-    run(["ffmpeg","-v","error","-i",str(OUT/"harbor_theme.ogg"),"-f","null","-"])
-assert all((OUT/f"fx_{i}.ogg").stat().st_size>1000 for i in range(20))
-print("Verified 20 recorded effects and background track: "+str(sum(p.stat().st_size for p in OUT.glob("*.ogg")))+" bytes")
+    list(pool.map(build,[(f"fx_{i}",i,v) for i,v in enumerate(sources)]+[(f"alt_{i}",i,v) for i,v in alternates.items()]))
+for i,url in enumerate(music):
+    with tempfile.TemporaryDirectory() as tmp:
+        f=pathlib.Path(tmp)/"music"
+        fetch(url,f)
+        out=OUT/f"harbor_theme_{i}.ogg"
+        run(["ffmpeg","-v","error","-y","-i",str(f),"-af","loudnorm=I=-22:TP=-3:LRA=10","-c:a","libvorbis","-q:a","5",str(out)])
+        run(["ffmpeg","-v","error","-i",str(out),"-f","null","-"])
+assert all((OUT/f"fx_{i}.ogg").stat().st_size>1000 for i in range(len(sources)))
+print("Verified "+str(len(sources)+len(alternates))+" effects and "+str(len(music))+" music tracks: "+str(sum(p.stat().st_size for p in OUT.glob("*.ogg")))+" bytes")

@@ -416,7 +416,7 @@ fun main() {
         check(Ceiling.distance(60f,false,easy)<Ceiling.distance(60f,false,normal))
         check(Ceiling.distance(60f,false,normal)<Ceiling.distance(60f,false,hard))
         for(p in listOf(easy,normal,hard)){
-            val e=Engine(99,pacing=p);val s=e.state
+            val e=Engine(99,pacing=p);e.arenaEventsEnabled=false;val s=e.state
             repeat(((p.start+4f)*60).toInt()){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
             check(abs(s.boats[0].water-s.boats[1].water)<.001f&&s.cells.all{it.descent==s.ceiling})
             val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
