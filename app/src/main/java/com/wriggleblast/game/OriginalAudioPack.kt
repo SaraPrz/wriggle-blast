@@ -51,6 +51,12 @@ internal class OriginalAudioPack(private val context:Context) {
             val p=line.split('\t');if(p.size==7)catalog[p[0]]=Entry(p[6].split(','),p[1].toFloat(),PackAudioRules.priority(p[2].toInt()),p[3].toFloat(),p[4]=="stereo",p[5].startsWith("yes"))
         }}}catch(ex:Exception){android.util.Log.e("WriggleAudio","Original pack catalog unavailable",ex)}
     }
+    fun revised(value:Boolean){
+        val was=enabled;if(was)enabled(false)
+        catalog.keys.filter{it.startsWith("revised_")}.toList().forEach{catalog.remove(it)}
+        if(value)context.assets.open("revised_audio/catalog.tsv").bufferedReader().useLines{lines->lines.forEach{line->val p=line.split('\t');catalog["revised_"+p[0]]=Entry(p[6].split(','),p[1].toFloat(),3,1f,false,false)}}
+        if(was)enabled(true)
+    }
     private fun bytes(e:Entry)=ceil(e.duration*44100*2*(if(e.stereo)2 else 1)).toLong()*e.names.size
     private fun load(key:String){
         val p=pool?:return;val e=catalog[key]?:return
@@ -74,7 +80,7 @@ internal class OriginalAudioPack(private val context:Context) {
         if(!value){releasePool();return}
         val p=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build();pool=p
         p.setOnLoadCompleteListener{sp,id,status->if(pool===sp&&status==0&&loaded.values.any{it.contains(id)})ready.add(id)else if(status!=0){failedSamples.add(id);android.util.Log.w("WriggleAudio","Original pack sample load failed: "+id)}}
-        core.forEach(::load)
+        core.forEach(::load);catalog.keys.filter{it.startsWith("revised_")}.forEach(::load)
         current.filter{it>=0}.distinct().forEach{voiceKeys(it).forEach(::load)}
         syncEnvironment()
     }
@@ -96,15 +102,15 @@ internal class OriginalAudioPack(private val context:Context) {
         load(key);val ids=loaded[key]?:return -4
         if(ids.all{it==0})return -3
         val choices=ids.filter{it in ready};if(choices.isEmpty())return if(ids.filter{it!=0}.all{it in failedSamples})0 else -4
-        val now=SystemClock.elapsedRealtime();val gap=when{key.contains("splash")||key.contains("impact")->180L;key.startsWith("block_")->230L;key=="item_pickup"->240L;else->65L}
-        if(throttle&&now-(lastTime[key]?:-10000L)<gap)return -1
+        val now=SystemClock.elapsedRealtime();val category=if(key.startsWith("revised_block_"))"revised_blocks" else if(key.startsWith("revised_reward_"))"revised_rewards" else key;val gap=when{key.contains("splash")||key.contains("impact")->180L;key.startsWith("block_")||key.startsWith("revised_block_")->230L;key.endsWith("item_pickup")||key.startsWith("revised_reward_")->240L;else->65L}
+        if(throttle&&now-(lastTime[category]?:-10000L)<gap)return -1
         val previous=lastVariant[key]?:0
         val previousIndex=choices.indexOf(previous)
         val id=choices[PackAudioRules.variant(choices.size,previousIndex,Random.nextInt())]
         lastVariant[key]=id
         val v=(volume*e.gain).coerceIn(0f,.9f)
         val side=pan.coerceIn(-1f,1f)
-        val result=p.play(id,v*(1f-max(0f,side)*.45f),v*(1f-max(0f,-side)*.45f),e.priority,0,1f);if(result>0)lastTime[key]=now;return result
+        val result=p.play(id,v*(1f-max(0f,side)*.45f),v*(1f-max(0f,-side)*.45f),e.priority,0,1f);if(result>0)lastTime[category]=now;return result
     }
     fun play(key:String,volume:Float,pan:Float,previewing:Boolean=false):Boolean{
         val id=stream(key,volume,pan,!previewing,previewing);if(previewing&&id>0)previewStreams.add(id)

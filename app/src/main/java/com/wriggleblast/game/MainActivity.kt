@@ -115,7 +115,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val chosen= context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private val localCaptain=chosen.getInt("captain0",0).coerceIn(0,5)
     private val otherCaptain=if(mode=="cpu")(0..5).filter{it!=localCaptain}.random() else chosen.getInt("captain1",1).coerceIn(0,5)
-    private val engine=Engine(characters=if(mode=="guest")listOf(0,localCaptain)else listOf(localCaptain,otherCaptain),seed=if(mode=="practice")42 else kotlin.random.Random.nextInt(),bestOf=3,practice=mode=="practice",pacing=if(mode=="cpu")MatchPacing.cpu(difficulty)else MatchPacing.DUEL,practiceBoard=board); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
+    private val engine=Engine(characters=if(mode=="guest")listOf(0,localCaptain)else listOf(localCaptain,otherCaptain),seed=if(mode=="practice")42 else kotlin.random.Random.nextInt(),bestOf=3,practice=mode=="practice",pacing=if(mode=="cpu")MatchPacing.cpu(difficulty)else MatchPacing.DUEL,practiceBoard=board,avoidBoard=chosen.getInt("lastBoard024",-1)); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
+    init{if(mode!="practice"&&mode!="guest")chosen.edit().putInt("lastBoard024",engine.layoutIndex).apply()}
     private var state=engine.state; private var active=true;private var paused=false;private val clock=FixedClock();private var lastSend=0L
     private var menuPaused=false
     private var confirmAction=""
@@ -253,6 +254,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private var lastGate=false
     private var lastGatePhase=-1
     private val rewardSeen=IntArray(2)
+    private val bonusSeen=IntArray(2)
     private var recordSaved=false
     private var personalBest=0
     private var lastCellCount=0
@@ -278,7 +280,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val now=System.nanoTime()
         if(lastRound!=state.round){
             sound?.resetRoundAudio();lastSupplyAudioId=0;supplySplashSeen.clear();lastHazardAudioId=0;reloadWasReady.fill(true);ceilingWarned=false;lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
-            lastCharges=IntArray(2);launchSeen.fill(0);for(s in 0..1)captains[s]=CaptainMotion();lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false;lastGatePhase=-1;rewardSeen[0]=state.boats[0].arcade.rewardSerial;rewardSeen[1]=state.boats[1].arcade.rewardSerial
+            lastCharges=IntArray(2);launchSeen.fill(0);for(s in 0..1)captains[s]=CaptainMotion();lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false;lastGatePhase=-1;bonusSeen[0]=state.boats[0].arcade.earned;bonusSeen[1]=state.boats[1].arcade.earned;rewardSeen[0]=state.boats[0].arcade.rewardSerial;rewardSeen[1]=state.boats[1].arcade.rewardSerial
         }
         val count=ceil(state.countdown).toInt().coerceIn(0,3)
         if(count!=lastCount){
@@ -313,6 +315,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             }
             if(b.deathSerial>0&&(b.phase==LifePhase.SINKING||b.phase==LifePhase.SUBMERGED||b.phase==LifePhase.ELIMINATED))sound?.sink(s,b.characterId,b.deathSerial,b.lifeTime,pan)
             if(b.respawnSerial!=lastRespawn[s]){lastRespawn[s]=b.respawnSerial;captains[s].trigger(6);sound?.play(DuelAudio.PICKUP,.32f,pan=pan)}
+            if(b.arcade.earned!=bonusSeen[s]){bonusSeen[s]=b.arcade.earned;sound?.event("reward_complete",DuelAudio.PICKUP,.65f,pan)}
             if(b.arcade.rewardSerial!=rewardSeen[s]){rewardSeen[s]=b.arcade.rewardSerial;sound?.reward(b.arcade.lastReward>=100,pan)};lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
         // Debris/hazard IDs are authoritative and monotonically assigned. A late LAN
@@ -469,7 +472,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s))
                 if(b.shieldTime>0f)art.shield(c,bx,wy,b.shieldTime,b.shieldHits)
                 if(state.time-b.fullAt<1.2f)art.label(c,art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
-                if(state.time-b.arcade.rewardAt<1f)art.label(c,"+"+b.arcade.lastReward,bx,wy-110f-(state.time-b.arcade.rewardAt)*16f,18f,0xffffe28c.toInt(),true,true)
+                if(state.time-b.arcade.rewardAt<1f)art.label(c,"★ +1",bx,wy-110f-(state.time-b.arcade.rewardAt)*16f,18f,0xffffe28c.toInt(),true,true)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s])
             }else art.sinking(c,s,b,visualTime,captains[s],if(interpolate)lanMotion.lifeTime(s,state,now)else b.lifeTime,wy)
         }
@@ -501,7 +504,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(events.size>4)art.label(c,"+"+(events.size-4)+" other causes",xx+77f,197f,10f,Color.WHITE,true,true)
         }
         for(s in 0..1)if(impactNotice[s]>0f&&screen()=="play"){val z=state.boats[s].arcade;val message=if(state.boats[s].matchCount>0&&z.combo>=2)"COMBO ×"+z.multiplier+" · "+impactText[s] else if(state.boats[s].matchCount>=7)"GREAT! · "+impactText[s] else impactText[s];art.label(c,message,250f+500f*s,124f-(.95f-impactNotice[s])*9f,18f,0xffffe6a1.toInt(),true,true)}
-        if(!state.practice)for(s in 0..1){val z=state.boats[s].arcade;art.label(c,"★ "+z.total+"  ·  R "+z.round+(if(z.combo>1)"  ×"+z.multiplier else ""),if(s==0)240f else 820f,70f,13f,0xffffe2a2.toInt(),true,true)}
+        if(!state.practice)for(s in 0..1){val z=state.boats[s].arcade;art.label(c,"★ "+z.stars+"/5"+(if(z.stars==5)" READY" else ""),if(s==0)240f else 820f,70f,13f,0xffffe2a2.toInt(),true,true)
+            if(state.time-z.bonusAt<2f&&Item.valid(z.bonusKind))art.label(c,"BONUS "+Item.values()[z.bonusKind].title,250f+s*500f,102f,18f,Item.values()[z.bonusKind].color,true,true)}
         for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu",displayedHealth[s],ammoPulse[s]*1.7f,bomb(s),zap(s))
         art.panel(c,376f,45f,168f,31f,8f)
         art.label(c,if(mode=="practice")"PRACTICE"else "${state.p1Wins}   ROUND ${state.round}   ${state.p2Wins}",460f,65f,15f,0xffffe2a2.toInt(),true,true)
@@ -677,8 +681,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(w in 0..1)art.badgePortrait(c,state.boats[w].characterId,500f,242f,30f)
         else {art.badgePortrait(c,state.boats[0].characterId,430f,260f,40f);art.badgePortrait(c,state.boats[1].characterId,570f,260f,40f)}
         art.label(c,"${state.p1Wins}   —   ${state.p2Wins}",500f,283f,22f,0xffffe0a0.toInt(),true,true)
-        for(side in 0..1){val z=state.boats[side].arcade;val x=365f+270f*side;art.label(c,Captains.name(state.boats[side].characterId)+"  ·  "+z.total+" pts",x,310f,17f,0xffffe0a0.toInt(),true,true);art.label(c,"Combo "+z.bestCombo+"  ·  Blocks "+z.destroyed+"  ·  Rewards "+z.rewards,x,332f,12f,Color.WHITE,true,true)}
-        if(mode=="cpu")art.label(c,"PERSONAL BEST  "+personalBest,500f,353f,14f,0xffa5f2d2.toInt(),true,true)
+        for(side in 0..1){val z=state.boats[side].arcade;val x=365f+270f*side;art.label(c,Captains.name(state.boats[side].characterId)+"  ·  "+z.earned+" bonuses",x,310f,17f,0xffffe0a0.toInt(),true,true);art.label(c,"Combo "+z.bestCombo+"  ·  Blocks "+z.destroyed+"  ·  Rewards "+z.rewards,x,332f,12f,Color.WHITE,true,true)}
+        art.label(c,"Survival wins · Five stars earn a special item",500f,353f,14f,0xffa5f2d2.toInt(),true,true)
         art.button(c,if(lan==null)250f else 365f,372f,if(lan==null)238f else 270f,49f,"MENU",0xff477d9f.toInt())
         if(lan==null)art.button(c,512f,372f,238f,49f,"REMATCH",0xff4b9d65.toInt())
     }

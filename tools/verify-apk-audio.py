@@ -65,3 +65,11 @@ with zipfile.ZipFile(apk_path) as apk:
         for name,duration,rms in executor.map(check_pack,sorted(source)):
             if name.startswith("original_pack_music_"):print(f"APK_ORIGINAL_PACK {name} duration={duration:.2f} rms={rms:.5f}")
 print("APK_ORIGINAL_PACK all 358 selected original resources mapped, decoded, non-silent; previews and generator excluded")
+
+# Verify every revised candidate against the pinned source manifest and decode the APK bytes.
+with zipfile.ZipFile(apk_path) as apk:
+    source=json.loads(pathlib.Path("app/src/main/assets/revised_audio/sha256.json").read_text())
+    assert len(source)==25 and json.loads(apk.read("assets/revised_audio/sha256.json"))==source
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        for name,duration,rms in executor.map(check_pack,sorted(source)):
+            print(f"APK_REVISED {name} duration={duration:.3f} rms={rms:.5f}")

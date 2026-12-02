@@ -16,7 +16,8 @@ on:
       - 'tools/original-audio.py'
       - 'tools/verify-apk-audio.py'
       - 'tools/import-audio-pack.py'
-      - 'audio-packs/original/**'
+      - 'audio-packs/**'
+      - 'tools/import-revised-audio.py'
       - '**.gradle.kts'
       - '.github/workflows/android.yml'
 permissions:
@@ -57,6 +58,7 @@ jobs:
           fi
           test "$(git hash-object audio-packs/original/Wriggle_Blast_Audio_Pack.zip)" = '9293c1ba898ab36b9e244551040382fdb31a214d'
           python3 tools/import-audio-pack.py
+          python3 tools/import-revised-audio.py
       - name: Install audio packaging dependency
         run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
       - name: Package licensed audio and verify decoding

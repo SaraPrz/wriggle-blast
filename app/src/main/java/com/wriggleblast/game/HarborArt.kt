@@ -262,7 +262,7 @@ internal class HarborArt(private val context:android.content.Context) {
             0->explosion(c,b)
             7->{val t=(1f-b.ttl/.28f).coerceIn(0f,1f);val f=1f-t
                 if(t<.24f){c.save();c.scale(1f+.12f*t/.24f,1f-.22f*t/.24f,b.x,b.y);gem(c,b.x,b.y,b.color,19f);c.restore()}
-                else{for(i in 0..3){val angle=i*PI/2+b.x*.07;val d=7f+28f*t;val x=b.x+cos(angle).toFloat()*d;val y=b.y+sin(angle).toFloat()*d+t*t*15f;dot(c,x,y,5f*f,alpha(gems[b.color.coerceIn(0,5)],f));dot(c,x-1f,y-1f,2f*f,alpha(Color.WHITE,f))}}
+                else{for(i in 0..3){val angle=i*PI/2+b.x*.07;val d=7f+28f*t;val x=b.x+cos(angle).toFloat()*d;val y=b.y+sin(angle).toFloat()*d+t*t*15f;c.save();c.rotate(i*90f+t*80f,x,y);path(c,poly(x-6f*f,y-4f*f,x+5f*f,y-3f*f,x+3f*f,y+6f*f,x-4f*f,y+3f*f),alpha(gems[b.color.coerceIn(0,5)],f));line(c,x-4f*f,y-3f*f,x+3f*f,y-2f*f,alpha(Color.WHITE,f*.6f),1.5f);c.restore()}}
             }
             1->{val f=(b.ttl/.38f).coerceIn(0f,1f);val col=gems[b.color.coerceIn(0,5)];solid(alpha(col,f*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=4f*f;c.drawCircle(b.x,b.y,10f+12f*(1-f),p);p.style=Paint.Style.FILL;dot(c,b.x,b.y,7f*f,alpha(Color.WHITE,f*.7f))}
             2->{val f=(b.ttl/.55f).coerceIn(0f,1f);for(j in 0..7){val a=j*PI/4;val rr=10f+(1-f)*55f;val xx=b.x+cos(a).toFloat()*rr;val yy=b.y+sin(a).toFloat()*rr;dot(c,xx,yy,4f*f,alpha(cream,f))};val radius=12f+(1-f)*BOMB_RADIUS;solid(alpha(0xffffcd78.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=5f*f;c.drawCircle(b.x,b.y,radius,p);p.style=Paint.Style.FILL;glowSpot(c,b.x,b.y,32f+35f*(1-f),alpha(0xffffa657.toInt(),f*.7f))}
@@ -329,11 +329,11 @@ internal class HarborArt(private val context:android.content.Context) {
             val ex=sign*10f
             if(face==1||face==2){bez(c,dark,2.5f){moveTo(ex-4f,eyesY+1f);quadTo(ex,eyesY-4f,ex+4f,eyesY+1f)}}
             else if(face==3||face==4){line(c,ex-4f,eyesY-5f,ex+4f,eyesY-3f,dark,2.2f);rect(c,ex-2f,eyesY,4f,7f,dark,1.7f)}
-            else{ellipse(c,ex-3.5f,eyesY-4f,7f,if(face>=6)12f else 9f,dark,dark)}
+            else{ellipse(c,ex-3.5f,eyesY-4f,7f,9f,dark,dark)}
             oval(c,ex-5f+sign*5f,eyesY+9f,9f,4f,0xffe99d96.toInt())
         }
         val my=if(side==0)19f else 13f
-        when(face){2,5->bez(c,dark,2f){moveTo(-6f,my);quadTo(0f,my+6f,6f,my)};6,7->ellipse(c,-4f,my-2f,8f,10f,dark,dark);3->bez(c,dark,2f){moveTo(-4f,my+3f);quadTo(0f,my-2f,4f,my+3f)};else->line(c,-2f,my,2f,my,dark,1.7f)}
+        when(face){2,5->bez(c,dark,2f){moveTo(-6f,my);quadTo(0f,my+6f,6f,my)};6,7->bez(c,dark,1.7f){moveTo(-3f,my+1f);quadTo(0f,my-1f,3f,my+1f)};3->bez(c,dark,2f){moveTo(-4f,my+3f);quadTo(0f,my-2f,4f,my+3f)};else->line(c,-2f,my,2f,my,dark,1.7f)}
     }}}}
     private fun boatLayer(c:Canvas,side:Int,x:Float,y:Float){
         c.save();c.translate(x,y)
@@ -378,9 +378,9 @@ internal class HarborArt(private val context:android.content.Context) {
         if(b.phase==LifePhase.SINKING){
             val impact=exp(-age*10f)
             val hullDepth=106f*t*t
-            val hullTilt=(if(b.deathCause==2)-1f else 1f)*(sin(age*12f)*13f*(1-t)+25f*t)
+            val hullTilt=(if(b.deathCause==2)-1f else 1f)*(sin(age*3f)*3f*(1-t)+16f*t)
             val bodyDepth=122f*((t-.20f)/.80f).coerceIn(0f,1f).pow(2)
-            val slip=sin(t*PI.toFloat())*(18f+b.characterId*2.5f)
+            val slip=sin(t*PI.toFloat())*(8f)
             c.save();c.clipRect(side*500f,43f,(side+1)*500f,water+1f)
             // Existing wooden hull and cannon are a separate animated assembly.
             c.save();c.translate(b.x,water+hullDepth+impact*6f);c.rotate(hullTilt)
@@ -390,8 +390,8 @@ internal class HarborArt(private val context:android.content.Context) {
             oval(c,-39f,-11f,78f,12f+t*9f,0xb85bb9c8.toInt())
             for(i in -2..2)line(c,i*14f,-10f,i*14f+7f,-10f+sin(age*15f+i)*3f,0xffb3e5e0.toInt(),2f)
             c.restore()
-            c.save();c.translate(b.x+slip,water-28f+bodyDepth-impact*10f);c.rotate(-hullTilt*.65f+sin(age*17f)*11f*(1-t));c.scale(1f+.08f*sin(age*12f)*(1-t),1f-.08f*sin(age*12f)*(1-t))
-            captainLayer(c,b.characterId,0f,0f,0f,if(t<.78f)6 else 7,7,age,1f)
+            c.save();c.translate(b.x+slip,water-28f+bodyDepth-impact*10f);c.rotate(-hullTilt*.3f)
+            captainLayer(c,b.characterId,0f,0f,0f,if(t<.35f)6 else 0,0,age,1f)
             c.restore();c.restore()
             // Fatal contact star, then splash droplets driven by elapsed time.
             if(age<.28f){val yy=water-78f;for(i in 0..5){val ang=i*PI/3;val rr=14f+age*60f;line(c,b.x+cos(ang).toFloat()*rr,yy+sin(ang).toFloat()*rr,b.x+cos(ang).toFloat()*(rr+8f),yy+sin(ang).toFloat()*(rr+8f),alpha(gold,1f-age/.28f),3f)}}

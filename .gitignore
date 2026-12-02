@@ -10,3 +10,5 @@ local.properties
 # Generated audio pack runtime resources
 /app/src/main/res/raw/original_pack_*.ogg
 /app/src/main/assets/original_audio/
+
+/app/src/main/assets/revised_audio/

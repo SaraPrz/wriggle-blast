@@ -26,7 +26,7 @@ internal class DuelAudio(private val context:Context) {
     private val alternate=IntArray(27)
     private val original=IntArray(27)
     private val assetPack=IntArray(27)
-    private var preset=prefs.getInt("sfxPresetV19",4).coerceIn(0,4)
+    private var preset=prefs.getInt("sfxPresetV19",5).coerceIn(0,5)
     private var voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100)
     private val pack=OriginalAudioPack(context)
     private var gamePaused=false
@@ -88,7 +88,7 @@ internal class DuelAudio(private val context:Context) {
             val fresh=context.resources.getIdentifier("original_"+kind,"raw",context.packageName);if(fresh!=0)original[kind]=pool.load(context,fresh,1)
             val custom=context.resources.getIdentifier("pack_fx_"+kind,"raw",context.packageName);if(custom!=0)assetPack[kind]=pool.load(context,custom,1)
         }
-        pack.onDuck={syncMusic()};pack.enabled(preset>=3);prefs.edit().putString("musicTrackId",musicIds[track]).apply();requestFocus();loadMusic()
+        if(!prefs.getBoolean("revised024",false)){preset=5;voicesEnabled=false;prefs.edit().putBoolean("revised024",true).putInt("sfxPresetV19",5).putBoolean("voicesEnabled",false).apply()};pack.revised(preset==5);pack.onDuck={syncMusic()};pack.enabled(preset>=3);prefs.edit().putString("musicTrackId",musicIds[track]).apply();requestFocus();loadMusic()
     }
     private fun status(message:String){musicStatus=message;statusView?.text=message;android.util.Log.i("WriggleAudio",message)}
     private fun loadMusic(index:Int=track, fallback:Boolean=false){
@@ -127,16 +127,27 @@ internal class DuelAudio(private val context:Context) {
         if(preset==3&&final&&result!=2&&pack.playCue(if(win)"cue_victory"else "cue_defeat",sfx/100f*.85f))return
         event(if(result==2)"draw_jingle"else if(!final)"round_complete"else if(win)"victory_jingle"else "defeat_jingle",if(win)WIN else LOSE,.78f)
     }
-    fun packEvent(name:String,volume:Float=.6f,pan:Float=0f){if(preset>=3&&!paused&&!gamePaused&&focusGranted&&sfx>0&&(preset==3||name in PackAudioRules.curatedPackEvents))pack.play(name,volume*sfx/100f,pan)}
-    fun voice(side:Int,captain:Int,reaction:String,pan:Float){if(preset>=3&&voicesEnabled&&focusGranted&&!paused&&!gamePaused&&(preset!=4||reaction=="victory"||reaction=="combo_celebrate"))pack.voice(side,captain,reaction,voiceVolume/100f*(if(preset==4).35f else .65f),pan)}
-    fun sink(side:Int,captain:Int,serial:Int,age:Float,pan:Float){if(paused||gamePaused||!focusGranted)return;if(preset==3){pack.sink(side,captain,serial,age,sfx/100f,if(voicesEnabled)voiceVolume/100f else 0f,pan);return};if(preset!=4)return
+    fun packEvent(name:String,volume:Float=.6f,pan:Float=0f){
+        if(preset==5){event(name,when{ name.contains("splash")->SPLASH;name.startsWith("block_")->GEM;name.startsWith("shield_")->SHIELD;else->THUD},volume,pan);return}
+        if(preset>=3&&!paused&&!gamePaused&&focusGranted&&sfx>0&&(preset==3||name in PackAudioRules.curatedPackEvents))pack.play(name,volume*sfx/100f,pan)
+    }
+    fun voice(side:Int,captain:Int,reaction:String,pan:Float){if(preset>=3&&voicesEnabled&&focusGranted&&!paused&&!gamePaused&&(preset<4||reaction=="victory"||reaction=="combo_celebrate"))pack.voice(side,captain,reaction,voiceVolume/100f*(if(preset==4).35f else .65f),pan)}
+    fun sink(side:Int,captain:Int,serial:Int,age:Float,pan:Float){if(paused||gamePaused||!focusGranted)return;if(preset==3){pack.sink(side,captain,serial,age,sfx/100f,if(voicesEnabled)voiceVolume/100f else 0f,pan);return};if(preset!=4&&preset!=5)return
         if(curatedSerial[side]!=serial){curatedSerial[side]=serial;curatedMask[side]=0}
         val offsets=floatArrayOf(.25f,SinkingMotion.SUBMERGE,2.1f)
-        for(i in offsets.indices)if(age>=offsets[i]&&curatedMask[side] and (1 shl i)==0){curatedMask[side]=curatedMask[side] or (1 shl i);if(age-offsets[i]<.35f){when(i){0->legacy(THUD,.32f,.92f,pan);1->legacy(SPLASH,.60f,1f,pan);2->pack.play("sink_layer_bubbles",sfx/100f*.22f,pan)}}}
+        for(i in offsets.indices)if(age>=offsets[i]&&curatedMask[side] and (1 shl i)==0){curatedMask[side]=curatedMask[side] or (1 shl i);if(age-offsets[i]<.35f){when(i){0->if(preset==5)revisedSinkLayer(0,pan)else legacy(THUD,.32f,.92f,pan);1->if(preset==5)revisedSinkLayer(1,pan)else legacy(SPLASH,.60f,1f,pan);2->if(preset==5)revisedSinkLayer(2,pan)else pack.play("sink_layer_bubbles",sfx/100f*.22f,pan)}}}
+    }
+    private fun revisedSinkLayer(i:Int,pan:Float){
+        val keys=arrayOf("sink_creak","sink_splash","sink_bubbles")
+        event(keys[i],if(i==0)THUD else SPLASH,floatArrayOf(.32f,.60f,.22f)[i],pan)
+    }
+    private fun previewRevisedSink(){
+        previewHandler.removeCallbacksAndMessages(null);pack.cancelPreview()
+        for((i,at) in floatArrayOf(.25f,SinkingMotion.SUBMERGE,2.1f).withIndex())previewHandler.postDelayed({if(previewDialog?.isShowing==true)revisedSinkLayer(i,0f)},(at*1000).toLong())
     }
     fun legacySink(start:Boolean,pan:Float){if(preset<3)play(if(start)SINK_START else SINK_END,if(start).93f else .85f,pan=pan)}
-    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(released||paused||gamePaused||!focusGranted||sfx==0)return;if((preset==3||preset==4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
-    fun reward(star:Boolean,pan:Float){val now=android.os.SystemClock.elapsedRealtime();if(now-lastRewardAt<220L)return;lastRewardAt=now;legacy(if(star)WIN else PICKUP,if(star).42f else .31f,if(star)1f else 1.12f,pan)}
+    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
+    fun reward(star:Boolean,pan:Float){val now=android.os.SystemClock.elapsedRealtime();if(now-lastRewardAt<220L)return;lastRewardAt=now;if(preset==5){event("reward_pickup",PICKUP,.45f,pan);return};legacy(if(star)WIN else PICKUP,if(star).42f else .31f,if(star)1f else 1.12f,pan)}
     fun refresh(){voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100);sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0)pool.autoPause()else if(!paused&&focusGranted)pool.autoResume();pack.environment(inMatch,sfx/100f);syncMusic()}
     private fun syncMusic(){
         val mp=music?:return
@@ -150,7 +161,7 @@ internal class DuelAudio(private val context:Context) {
     private val packEvents=arrayOf("cannon_fire","direct_hit","small_splash","item_pickup","bomb_explosion","victory_jingle","button_tap","round_countdown","round_start","defeat_jingle","cannon_reload","block_match_small","gate_open","direct_hit","","water_rising","heal_activate","block_recolor","bomb_launch","falling_warning","tire_bounce","falling_warning","anvil_impact","","","pump_activate","shield_activate")
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
         if(released||paused||!focusGranted||sfx==0||kind !in packEvents.indices)return
-        if(preset>=3){val name=packEvents[kind];if(name.isEmpty())return;if((preset==3||name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return}
+        if(preset==5){if(packEvents[kind].isNotEmpty())event(packEvents[kind],kind,volume,pan);return};if(preset>=3){val name=packEvents[kind];if(name.isEmpty())return;if((preset==3||name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return}
         legacy(kind,volume,rate,pan)
     }
     private fun legacy(kind:Int,volume:Float,rate:Float,pan:Float):AudioDelivery{
@@ -199,13 +210,17 @@ internal class DuelAudio(private val context:Context) {
             }
             body.addView(spinner)
         }
-        choices("Sound style",arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original","Original","Curated arcade"),preset){i->if(i!=preset){preset=i;if(i==4){voicesEnabled=false;voiceToggle.isChecked=false;prefs.edit().putBoolean("voicesEnabled",false).apply()};pack.enabled(i>=3);pack.environment(inMatch,sfx/100f);prefs.edit().putInt("sfxPresetV19",i).apply();play(GEM,.65f)}}
+        choices("Sound style",arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original","Original","Curated arcade","Arcade Revised — recommended"),preset){i->if(i!=preset){preset=i;if(i>=4){voicesEnabled=false;voiceToggle.isChecked=false;prefs.edit().putBoolean("voicesEnabled",false).apply()};pack.revised(i==5);pack.enabled(i>=3);pack.environment(inMatch,sfx/100f);prefs.edit().putInt("sfxPresetV19",i).apply();play(GEM,.65f)}}
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f};body.addView(statusView)
         choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putString("musicTrackId",musicIds[i]).putInt("musicTrackV19",i.coerceAtMost(5)).apply();loadMusic()}}
         body.addView(Button(ctx).apply{text="Retry selected music";setOnClickListener{requestFocus();loadMusic()}})
+        body.addView(Button(ctx).apply{text="Preview gate: open → close → relocate";setOnClickListener{
+            previewHandler.removeCallbacksAndMessages(null)
+            for((i,key) in listOf("gate_open","gate_close","gate_relocate").withIndex())previewHandler.postDelayed({if(previewDialog?.isShowing==true)event(key,GATE,.50f)},i*1200L)
+        }})
         body.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
         body.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
-        body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{if(preset==3){pack.previewSink(prefs.getInt("captain0",0),sfx/100f,voiceVolume/100f)}else if(preset==4)previewSequence(250L to THUD,1950L to SPLASH)else previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
+        body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{if(preset==3){pack.previewSink(prefs.getInt("captain0",0),sfx/100f,voiceVolume/100f)}else if(preset==5)previewRevisedSink()else if(preset==4)previewSequence(250L to THUD,1950L to SPLASH)else previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
         body.addView(TextView(ctx).apply{text="Character voice previews (Original)";textSize=16f})
         for((id,name) in Captains.names.withIndex())body.addView(Button(ctx).apply{text=name;setOnClickListener{if(preset>=3)pack.previewVoice(id,voiceVolume/100f)}})
         body.addView(TextView(ctx).apply{text="Gameplay categories";textSize=16f})

@@ -206,8 +206,8 @@ internal object HazardMotion {
 /** Authored color islands, top-supported hanging formations and intentional gaps.
  * Both sides use exactly the same local geometry. */
 internal object BoardLayouts {
-    val names=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace","Diamond rain","Twin arches","Crown","Zigzag","Ladder","Kite tails","Comet","Honeycomb","Harbor bridge","Chevron","Towers","Cascade","Sunburst","Jewel drops","Lantern bridge","Crescent","Twin diamonds","Star crown","Coral fingers","Moon gate","Kelp cascade","Woven ribbon","Turtle shell","Crystal cave","Fireflies","Harbor steps","Ribbon tails","Treasure vault","Octopus","Rainbow waterfall","Sailcloth","Island chain","Jigsaw reef","Double helix")
-    val patterns=arrayOf(
+    private val sourceNames=arrayOf("Coral arch","Tidal islands","Candy bridge","Seashell","Lagoon","Hanging lanterns","Garden","Ribbon","Twin coves","Wave crest","Festival","Pearl necklace","Diamond rain","Twin arches","Crown","Zigzag","Ladder","Kite tails","Comet","Honeycomb","Harbor bridge","Chevron","Towers","Cascade","Sunburst","Jewel drops","Lantern bridge","Crescent","Twin diamonds","Star crown","Coral fingers","Moon gate","Kelp cascade","Woven ribbon","Turtle shell","Crystal cave","Fireflies","Harbor steps","Ribbon tails","Treasure vault","Octopus","Rainbow waterfall","Sailcloth","Island chain","Jigsaw reef","Double helix")
+    private val sourcePatterns=arrayOf(
         arrayOf("00111222333","011...22233","11.....22..","1.......2..","........22."),
         arrayOf("000.111.222","000.111.222",".00..1..22.",".....1....."),
         arrayOf("00112233444",".011223344.","..1122334..","...12233...","....223...."),
@@ -255,11 +255,22 @@ internal object BoardLayouts {
         arrayOf("00112233444","00.112.344.","0.1112233..","..11.223...","....22....."),
         arrayOf("00112233444",".011...344.","..112233...","...12.33...","...1...3...")
     )
-    private val families=listOf("Arches","Islands","Bridges","Jewels","Islands","Jewels","Mosaics","Waves","Arches","Waves","Mosaics","Jewels","Jewels","Arches","Jewels","Waves","Bridges","Jewels","Waves","Mosaics","Bridges","Waves","Islands","Waves","Jewels","Jewels","Bridges","Arches","Jewels","Jewels","Islands","Arches","Waves","Mosaics","Islands","Arches","Islands","Waves","Waves","Bridges","Islands","Mosaics","Bridges","Islands","Mosaics","Waves")
+    private val sourceFamilies=listOf("Arches","Islands","Bridges","Jewels","Islands","Jewels","Mosaics","Waves","Arches","Waves","Mosaics","Jewels","Jewels","Arches","Jewels","Waves","Bridges","Jewels","Waves","Mosaics","Bridges","Waves","Islands","Waves","Jewels","Jewels","Bridges","Arches","Jewels","Jewels","Islands","Arches","Waves","Mosaics","Islands","Arches","Islands","Waves","Waves","Bridges","Islands","Mosaics","Bridges","Islands","Mosaics","Waves")
+    // Retire repetitive striped wedges, ladders and near-identical tails.
+    private val selected=listOf(0,1,3,4,6,7,8,13,16,19,20,22,24,26,27,28,30,31,34,35,39,40,43,45)
+    val names=selected.map{sourceNames[it]}.toTypedArray()
+    val patterns=selected.map{sourcePatterns[it]}.toTypedArray()
+    private val families=selected.map{sourceFamilies[it]}
     fun family(index:Int)=families[index]
     fun cells(index:Int,side:Int,anchor:Int=0,offset:Float=0f,round:Int=1,variation:Int=0):List<Cell>{
-        val rows=patterns[index];val out=mutableListOf<Cell>();val random=kotlin.random.Random(variation xor (index*7919));val palette=if(variation==0)(0 until COLORS).toList()else (0 until COLORS).shuffled(random)
+        val rows=patterns[index];val out=mutableListOf<Cell>();val random=kotlin.random.Random(variation xor (index*7919));val palette=(0 until COLORS).map{(it+Math.floorMod(variation, COLORS))%COLORS}
         for((r,line) in rows.withIndex())for((c,ch) in line.withIndex())if(ch!='.')out+=Cell(side,anchor+r,c,palette[Math.floorMod(ch.digitToInt()+index/3,COLORS)],offset)
+        // Seeded pruning changes the silhouette, never authoritative collision geometry.
+        // Both arenas use the identical local seed; supply placement follows support validation.
+        if(variation!=0){
+            val notch=1+random.nextInt(9)
+            out.removeAll{it.row>anchor+1&&abs(it.col-notch)<=if(variation%3==0)1 else 0}
+        }
         // Keep only connected cells under the exact engine distance threshold.
         val seen=out.filter{it.row==anchor}.toMutableSet()
         var changed=true
@@ -274,10 +285,10 @@ internal object BoardLayouts {
     }
 }
 
-internal class BoardBag(seed:Int){
+internal class BoardBag(seed:Int,previous:Int=-1){
     private val rng=kotlin.random.Random(seed)
     private val remaining=mutableListOf<Int>()
-    private var last=-1
+    private var last=previous.takeIf{it in BoardLayouts.patterns.indices}?:-1
     fun next():Int{
         if(remaining.isEmpty())remaining.addAll(BoardLayouts.patterns.indices.shuffled(rng))
         val index=remaining.indexOfFirst{it!=last&&(last<0||BoardLayouts.family(it)!=BoardLayouts.family(last))}

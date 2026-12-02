@@ -72,7 +72,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 art.supply(c,117f,157f,0);text(c,"Marked gems contain supplies. Clear them to release.",153f,163f,21f,gold)
                 text(c,"Catch supplies; each item has its own capacity.",100f,199f,21f)
                 val names=Item.values().map{it.title}
-                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level. No automatic rise.","Restore 30 HP only.","Lower your water by 22 units.","Block two hits within eleven seconds.","Arm; chain up to 12 same-color gems.")
+                val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level. No automatic rise.","Restore 30 HP only.","Lower your water by 22 units.","Block two hits within eleven seconds.","Aim a narrow cut through up to 12 gems.")
                 for(i in 0 until ITEM_TYPES){
                     val y=220f+i*39f
                     art.button(c,96f,y-19f,114f,39f,"",0xff47677b.toInt())

@@ -35,7 +35,7 @@ fun main() {
         val a=st.boats[0].arcade;val hit=st.cells.first();e.impact(Shot(0,hit.x,hit.y,0f,0f,2),hit)
         check(a.total==60&&a.successful==1&&a.combo==1&&st.rewards.size==2&&st.rewards.all{it.owner==0})
         val boat=st.boats[0];val reward=st.rewards.first();boat.x=reward.x;reward.y=boat.water-8f
-        val water=boat.water;e.step(.016f,listOf(Input(),Input()));check(a.total>=85&&a.rewards>=1&&boat.hp==100&&boat.water==water&&boat.waterSurge==0f)
+        val water=boat.water;e.step(.016f,listOf(Input(),Input()));check(a.total==60&&a.rewards>=1&&boat.hp==100&&boat.water==water&&boat.waterSurge==0f)
         val collected=a.total;e.step(.016f,listOf(Input(),Input()));check(a.total==collected)
         st.cells.clear();for(i in 0..2)st.cells+=Cell(1,0,i,2);val rival=st.cells.first();val before=st.rewards.size;e.impact(Shot(0,rival.x,rival.y,0f,0f,2),rival);check(a.combo==2&&a.multiplier==2&&st.rewards.size==before&&st.boats[1].arcade.total==0)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
@@ -52,11 +52,11 @@ fun main() {
     test("all types independently collect simultaneously; full floating items remain available"){
         val e=Engine(91);val st=e.state;st.cells.clear();val b=st.boats[0]
         for(k in 0 until ITEM_TYPES){repeat(Item.capacity(k)-1){check(b.collect(k))};st.debris+=Debris(0,b.x,b.water-4f,0f,0,true,waterAge=0f,item=k)}
-        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==14)
+        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==12)
         for(k in 0 until ITEM_TYPES)st.debris+=Debris(0,b.x,b.water-4f,0f,0,true,waterAge=0f,item=k)
-        repeat(30){e.step(.016f,listOf(Input(),Input()))};check(st.debris.size==6&&b.fullRejections==6&&b.charges==14)
+        repeat(30){e.step(.016f,listOf(Input(),Input()))};check(st.debris.size==6&&b.fullRejections==6&&b.charges==12)
         for(k in 0 until ITEM_TYPES)check(b.spend(k))
-        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==14)
+        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==12)
     }
     test("ordinary ceiling progression never creates arcade points or collectible rewards"){
         val e=Engine(52);val st=e.state;st.cells.clear();st.time=250f;st.cells+=Cell(0,7,5,0)
@@ -116,8 +116,8 @@ fun main() {
         val e=Engine(30);val b=e.state.boats[0]
         check(b.collect(1)&&b.tides==1&&b.bombs==0&&b.heals==0&&b.lastPickup==1)
         check(!b.spend(0));check(b.collect(2)&&b.heals==1&&b.lastPickup==2)
-        repeat(3){check(b.collect(0))};check(!b.collect(0)&&b.charges==5&&b.pickupSerial==5)
-        check(b.spend(1)&&b.tides==0&&b.bombs==3&&b.heals==1)
+        repeat(2){check(b.collect(0))};check(!b.collect(0)&&b.charges==4&&b.pickupSerial==4)
+        check(b.spend(1)&&b.tides==0&&b.bombs==2&&b.heals==1)
         val crate=Debris(0,b.x,b.water-20,0f,1,true,item=2);e.state.debris+=crate
         e.step(.016f,listOf(Input(),Input()))
         check(b.heals==2&&b.lastPickup==2&&crate !in e.state.debris)
@@ -527,7 +527,7 @@ fun main() {
         e.impact(Shot(0,c.x,c.y,0f,0f,0),c)
         check(s.boats[0].matchCount==10&&s.boats[0].detachedCount==6)
         check(s.debris.count{!it.crate}==5&&s.debris.count{it.crate}==3&&s.debris.filter{it.crate}.map{it.item}.containsAll(listOf(0,1)))
-        check(s.rewards.count{it.kind==0}==3&&s.rewards.count{it.kind==1}==1&&s.boats[0].arcade.total==130)
+        check(s.rewards.count{it.kind==0}==0&&s.rewards.count{it.kind==1}==3&&s.boats[0].arcade.total==130)
         check(s.bursts.count{it.kind==7}==10)
     }
     test("LAN motion interpolates identified debris without changing authoritative positions"){
@@ -832,7 +832,7 @@ fun main() {
         b.hp=100;b.heals=1;b.reload=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
         check(!canUseItem(s,0,2)&&!canUseItem(s,0,3))
         e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=3),Input()));check(b.pumps==1)
-        val q=Boat(200f);for(k in 0 until ITEM_TYPES){repeat(Item.capacity(k)){check(q.collect(k))};check(!q.collect(k))};check(q.charges==14&&!q.collect(4)&&!q.collect(99))
+        val q=Boat(200f);for(k in 0 until ITEM_TYPES){repeat(Item.capacity(k)){check(q.collect(k))};check(!q.collect(k))};check(q.charges==12&&!q.collect(4)&&!q.collect(99))
         for(k in 0 until ITEM_TYPES)repeat(Item.capacity(k)){check(q.spend(k))};check(q.charges==0&&!q.spend(3))
     }
     test("Shield absorbs two physical hits, cannot stack and expires after eleven seconds"){
@@ -890,12 +890,53 @@ fun main() {
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
     }
-    test("lightning chain is bounded and confined to matching colors and arena"){
+    test("directional lightning cuts multiple colors within one arena"){
         val e=Engine(92);val st=e.state;st.cells.clear()
-        for(i in 0..10){st.cells+=Cell(0,0,i,2);st.cells+=Cell(1,0,i,2)};for(i in 0..2)st.cells+=Cell(0,1,i,2)
-        val hit=st.cells.first();check(e.lightningChain(hit).size==LIGHTNING_LIMIT)
-        e.impact(Shot(0,hit.x,hit.y,0f,0f,1,lightning=true),hit)
-        check(st.cells.count{it.side==0}<=2&&st.cells.count{it.side==1}==11)
+        for(i in 0..10){st.cells+=Cell(0,0,i,i%5);st.cells+=Cell(1,0,i,i%5)}
+        val hit=st.cells.first();val path=e.lightningChain(hit,1f,0f)
+        check(path.size==11&&path.all{it.side==0}&&path.map{it.color}.distinct().size==5)
+        check(e.lightningChain(hit,-1f,0f).size==1)
+        e.impact(Shot(0,hit.x,hit.y,100f,0f,1,lightning=true),hit)
+        check(st.cells.none{it.side==0}&&st.cells.count{it.side==1}==11&&st.rewards.isEmpty())
+    }
+    test("five stars retain full reward then redeem exactly once into usable bomb"){
+        val e=Engine(923);val b=e.state.boats[0];e.state.cells.clear()
+        for(k in 0 until ITEM_TYPES)repeat(Item.capacity(k)){check(b.collect(k))}
+        repeat(5){b.arcade.collect(1,0f)}
+        check(b.arcade.redeem(b,0f)==-1&&b.arcade.stars==5)
+        check(b.spend(0));e.step(.016f,listOf(Input(),Input()))
+        check(b.bombs==2&&b.arcade.stars==0&&b.arcade.earned==1)
+        e.step(.016f,listOf(Input(fire=1,bombSelected=true),Input()))
+        check(b.bombs==1&&e.state.shots.single().bomb&&b.arcade.earned==1)
+    }
+    test("destruction stars collect once, complete meter, survive wire, and fire earned bomb"){
+        val e=Engine(928);val st=e.state;val b=st.boats[0]
+        repeat(5){
+            st.cells.clear();for(col in 0..2)st.cells+=Cell(0,0,col,2)
+            val hit=st.cells.first();e.impact(Shot(0,hit.x,hit.y,0f,-100f,2),hit)
+            check(st.rewards.size==1);val r=st.rewards.single();r.x=b.x;r.y=b.water-10f
+            e.step(.016f,listOf(Input(),Input()));check(st.rewards.isEmpty())
+        }
+        check(b.arcade.earned==1&&b.arcade.stars==0&&b.bombs==1)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
+        e.step(.016f,listOf(Input(fire=1,bombSelected=true),Input()))
+        check(b.bombs==0&&st.shots.single().bomb&&b.arcade.rewards==5)
+    }
+    test("seeded geometry changes shapes and remains connected and symmetric"){
+        for(index in BoardLayouts.patterns.indices){
+            val shapes=mutableSetOf<List<Pair<Int,Int>>>()
+            for(seed in 1..16){
+                val a=BoardLayouts.cells(index,0,variation=seed);val b=BoardLayouts.cells(index,1,variation=seed)
+                check(a.map{listOf(it.row,it.col,it.color,it.supply)}==b.map{listOf(it.row,it.col,it.color,it.supply)})
+                check(a.map{it.supply}.filter{Item.valid(it)}.toSet().size==6)
+                val seen=a.filter{it.row==0}.toMutableSet();var changed=true
+                while(changed){changed=false;for(c in a)if(c !in seen&&seen.any{hypot(it.x-c.x,it.y-c.y)<40f}){seen.add(c);changed=true}}
+                check(seen.size==a.size);shapes.add(a.map{it.row to it.col})
+            }
+            check(shapes.size>1)
+            val bag=BoardBag(13,index);check(bag.next()!=index)
+        }
     }
     test("standard water remains unchanged without events across all difficulties"){
         for(p in MatchPacing.values()){
@@ -1041,7 +1082,7 @@ fun main() {
             }
             val sec=ticks/60f;totalSeconds+=sec;totalShots+=e.totalLaunches[1]
             if(st.winner!=-1){complete++;elapsed+=sec};roundTimes+=e.roundDurations
-            println("PACEMATCH seed=$seed complete="+(st.winner!=-1)+" seconds=$sec rounds="+e.roundDurations.joinToString("/")+" deaths="+e.deaths.joinToString("/")+" shots="+e.totalLaunches.joinToString("/")+" water="+e.waterTotals[1].joinToString("/")+" marks="+e.marked[0].joinToString("/")+" releases="+e.releases[0].joinToString("/")+" collects="+e.pickups[0].joinToString("/")+" uses="+e.itemUses[0].joinToString("/")+" expired="+e.expirations[0].joinToString("/")+" firstRelease="+e.firstRelease[0].joinToString("/")+" longestGap="+e.longestReleaseGap[0].joinToString("/")+" score="+st.boats.joinToString("/") { it.arcade.total.toString() }+" rewards="+st.boats.joinToString("/") { it.arcade.rewards.toString() }+" combo="+st.boats.joinToString("/") { it.arcade.bestCombo.toString() }+" full="+st.boats.joinToString("/") { it.fullRejections.toString() })
+            println("PACEMATCH seed=$seed complete="+(st.winner!=-1)+" seconds=$sec rounds="+e.roundDurations.joinToString("/")+" deaths="+e.deaths.joinToString("/")+" shots="+e.totalLaunches.joinToString("/")+" water="+e.waterTotals[1].joinToString("/")+" marks="+e.marked[0].joinToString("/")+" releases="+e.releases[0].joinToString("/")+" collects="+e.pickups[0].joinToString("/")+" uses="+e.itemUses[0].joinToString("/")+" expired="+e.expirations[0].joinToString("/")+" firstRelease="+e.firstRelease[0].joinToString("/")+" longestGap="+e.longestReleaseGap[0].joinToString("/")+" score="+st.boats.joinToString("/") { it.arcade.total.toString() }+" redeemed="+st.boats.joinToString("/"){it.arcade.earned.toString()}+" rewards="+st.boats.joinToString("/") { it.arcade.rewards.toString() }+" combo="+st.boats.joinToString("/") { it.arcade.bestCombo.toString() }+" full="+st.boats.joinToString("/") { it.fullRejections.toString() })
         }
         println("PACERESULT completed=$complete/3 matchSeconds="+elapsed.sorted().joinToString("/")+" roundSeconds="+roundTimes.sorted().joinToString("/")+" cpuShotsPerMinute="+(totalShots*60/totalSeconds))
         check(totalShots>0)
