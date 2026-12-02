@@ -8,6 +8,12 @@ import kotlin.random.Random
 internal class HarborArt(private val context:android.content.Context) {
     private val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val labelTypeface=Typeface.create("sans-serif-condensed",Typeface.BOLD)
+    private val bitmapRect=RectF()
+    private data class UiKey(val w:Float,val h:Float,val detail:Float,val color:Int,val type:Int)
+    private val uiCache=object:android.util.LruCache<UiKey,Bitmap>(4*1024*1024){override fun sizeOf(key:UiKey,value:Bitmap)=value.byteCount}
+    companion object {
+        private val spriteCache=object:android.util.LruCache<Int,Bitmap>(12*1024*1024){override fun sizeOf(key:Int,value:Bitmap)=value.byteCount}
+    }
     private val ink=0xff20303b.toInt()
     private val cream=0xffffe8b5.toInt()
     private val navy=0xff162e48.toInt()
@@ -31,16 +37,17 @@ internal class HarborArt(private val context:android.content.Context) {
         if(outline){p.style=Paint.Style.STROKE;p.strokeWidth=size*.12f;p.strokeJoin=Paint.Join.ROUND;p.color=ink;c.drawText(t,x,y,p);p.style=Paint.Style.FILL;p.color=col};c.drawText(t,x,y,p)
     }
     private fun sprite(id:Int,w:Int,h:Int):Bitmap {
+        spriteCache.get(id)?.let{return it}
         val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
         val d=context.getDrawable(id) ?: error("Missing game artwork")
-        d.setBounds(0,0,w,h);d.draw(Canvas(bitmap));return bitmap
+        d.setBounds(0,0,w,h);d.draw(Canvas(bitmap));spriteCache.put(id,bitmap);return bitmap
     }
     private val panorama by lazy { sprite(com.wriggleblast.game.R.drawable.harbor_panorama_deluxe,1600,896) }
     private val captains by lazy { arrayOf(sprite(com.wriggleblast.game.R.drawable.captain_coco_deluxe,360,336),sprite(com.wriggleblast.game.R.drawable.captain_finley_deluxe,360,336)) }
     private val blinkCaptains by lazy { arrayOf(sprite(R.drawable.captain_coco_blink,360,336),sprite(R.drawable.captain_finley_blink,360,336)) }
     private val cannon by lazy { sprite(com.wriggleblast.game.R.drawable.captain_cannon,300,144) }
     private fun image(c:Canvas,b:Bitmap,l:Float,t:Float,r:Float,bot:Float,alpha:Int=255){
-        solid(Color.WHITE);p.alpha=alpha;c.drawBitmap(b,null,RectF(l,t,r,bot),p);p.alpha=255
+        solid(Color.WHITE);p.alpha=alpha;bitmapRect.set(l,t,r,bot);c.drawBitmap(b,null,bitmapRect,p);p.alpha=255
     }
     fun background(c:Canvas){image(c,panorama,0f,0f,1000f,560f)}
     private fun alpha(color:Int,a:Float):Int=(color and 0xffffff) or ((a.coerceIn(0f,1f)*255f).toInt() shl 24)
@@ -89,7 +96,7 @@ internal class HarborArt(private val context:android.content.Context) {
         c.save();c.translate(x,y)
         for(i in 0..4){val phase=(time*(1.1f+speed)+i*.19f)%1f;val spread=24f+phase*(18+speed*33)
             val a=(1-phase)*(.36f+speed*.32f);val col=alpha(0xffdcfff7.toInt(),a)
-            for(s in listOf(-1f,1f))bez(c,col,2.1f-phase){moveTo(s*spread+direction*speed*phase*18,5f+phase*6f);quadTo(s*(spread+8),2f+phase*7f,s*(spread+15),5f+phase*8f)}
+            for(sign in -1..1 step 2){val s=sign.toFloat();bez(c,col,2.1f-phase){moveTo(s*spread+direction*speed*phase*18,5f+phase*6f);quadTo(s*(spread+8),2f+phase*7f,s*(spread+15),5f+phase*8f)}}
         }
         for(i in 0..8){val phase=(time*2.1f+i*.17f)%1f;val dx=(if(i%2==0)-1 else 1)*(32f+phase*(8+speed*26));val dy=3f-sin(phase*PI).toFloat()*(4+speed*13)
             dot(c,dx+direction*phase*speed*15,dy,1.3f+(1-phase)*1.2f,alpha(Color.WHITE,(1-phase)*(.25f+speed*.6f)))}
@@ -118,6 +125,11 @@ internal class HarborArt(private val context:android.content.Context) {
         }
     }
     fun panel(c:Canvas,x:Float,y:Float,w:Float,h:Float,r:Float=14f){
+        val key=UiKey(w,h,r,0,0)
+        val bm=uiCache.get(key)?:Bitmap.createBitmap(ceil(w+8).toInt(),ceil(h+10).toInt(),Bitmap.Config.ARGB_8888).also{paintPanel(Canvas(it),4f,2f,w,h,r);uiCache.put(key,it)}
+        image(c,bm,x-4f,y-2f,x-4f+bm.width,y-2f+bm.height)
+    }
+    private fun paintPanel(c:Canvas,x:Float,y:Float,w:Float,h:Float,r:Float){
         rect(c,x-2,y+4,w+4,h+2,0x80302532.toInt(),r)
         gradient(y,y+h,0xffe6bd74.toInt(),0xff9c653f.toInt());c.drawRoundRect(x,y,x+w,y+h,r,r,p);p.shader=null
         gradient(y+4,y+h-4,0xff31536b.toInt(),0xff182e46.toInt());c.drawRoundRect(x+4,y+4,x+w-4,y+h-4,r-3,r-3,p);p.shader=null
@@ -165,7 +177,7 @@ internal class HarborArt(private val context:android.content.Context) {
             else->{line(c,37f,36f,59f,57f,mark,5f);line(c,59f,36f,37f,57f,mark,5f);line(c,37f,35f,59f,56f,hi,1.4f)}
         }
     }}}
-    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.11f;c.drawBitmap(tiles[col.coerceIn(0,5)],null,RectF(x-s,y-s,x+s,y+s),p)}
+    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.11f;val bm=tiles[col.coerceIn(0,5)];bitmapRect.set(x-s,y-s,x+s,y+s);solid(Color.WHITE);c.drawBitmap(bm,null,bitmapRect,p)}
     fun liveGem(c:Canvas,cell:Cell,t:Float,ammo:Int){
         gem(c,cell.x,cell.y,cell.color)
         val pulse=.5f+.5f*sin(t*2.1f+cell.col*.91f+cell.row*1.8f)
@@ -296,14 +308,20 @@ internal class HarborArt(private val context:android.content.Context) {
         if(t>.06f){solid(alpha(col,a*.5f));p.style=Paint.Style.STROKE;p.strokeWidth=2f*a;c.drawCircle(b.x,b.y,9f+t*40f,p);p.style=Paint.Style.FILL}
     }
     fun button(c:Canvas,x:Float,y:Float,w:Float,h:Float,t:String,color:Int,down:Boolean=false){
-        val yy=y+if(down)2.5f else 0f;val rr=min(13f,h*.29f)
+        val yy=y+if(down)2.5f else 0f
+        val key=UiKey(w,h,0f,color,1)
+        val bm=uiCache.get(key)?:Bitmap.createBitmap(ceil(w).toInt(),ceil(h+5f).toInt(),Bitmap.Config.ARGB_8888).also{paintButton(Canvas(it),0f,0f,w,h,color);uiCache.put(key,it)}
+        image(c,bm,x,yy,x+bm.width,yy+bm.height)
+        val size=min(if(h>48)23f else 17f,max(10f,(w-12)/max(1,t.length)*1.5f))
+        if(t.isNotEmpty())label(c,t,x+w/2,yy+h*.53f+size*.33f,size,warmWhite,true,true)
+    }
+    private fun paintButton(c:Canvas,x:Float,yy:Float,w:Float,h:Float,color:Int){
+        val rr=min(13f,h*.29f)
         rect(c,x,yy+4,w,h,0xff12283d.toInt(),rr)
         gradient(yy,yy+h,0xffffd990.toInt(),0xff986443.toInt());c.drawRoundRect(x+1,yy,x+w-1,yy+h,rr,rr,p);p.shader=null
         solid(Color.WHITE);p.shader=LinearGradient(0f,yy+3,0f,yy+h-4,intArrayOf(glow(color,.38f),color,shade(color,.64f)),floatArrayOf(0f,.42f,1f),Shader.TileMode.CLAMP)
         c.drawRoundRect(x+4,yy+3,x+w-4,yy+h-4,rr-3,rr-3,p);p.shader=null
         rect(c,x+9,yy+6,w-18,2.3f,0x75ffffff,1.5f);rect(c,x+9,yy+h-8,w-18,2f,0x44253647,1.4f)
-        val size=min(if(h>48)23f else 17f,max(10f,(w-12)/max(1,t.length)*1.5f))
-        if(t.isNotEmpty())label(c,t,x+w/2,yy+h*.53f+size*.33f,size,warmWhite,true,true)
     }
     fun controlDeck(c:Canvas,x:Float,w:Float){
         panel(c,x+3,490f,w-6,66f,12f)

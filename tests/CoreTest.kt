@@ -77,8 +77,76 @@ fun main() {
         check(canFire(e.state,0)&&e.state.shots.isEmpty())
         e.step(.016f,listOf(Input(fire=21),Input()));check(e.state.shots.count{it.owner==0}==1)
     }
+    test("pointer ownership supports three simultaneous independent roles and cancellation"){
+        val p=TouchRoles()
+        check(p.claim(12,0,"move",-1));check(p.claim(3,0,"aim"));check(p.claim(8,0,"fire"))
+        check(!p.claim(7,0,"aim")&&!p.claim(9,0,"fire")&&!p.claim(12,1,"fire"))
+        check(p.claim(7,1,"fire"))
+        p.move(12,1);check(p.direction(0)==1&&p.owns(0,"aim")&&p.owns(0,"fire"))
+        check(p.release(3)?.role=="aim"&&p.owns(0,"fire"))
+        p.clear();check(p.release(8)==null&&p.direction(0)==0&&!p.owns(1,"fire"))
+    }
+    test("manual drag starts without jumps, clamps and power is time based"){
+        check(ManualAim.drag(90f,0f,440f)==90f)
+        check(ManualAim.drag(90f,3f,440f)==90f)
+        check(ManualAim.drag(90f,103f,440f)<90f)
+        check(ManualAim.drag(90f,-1000f,440f)==168f)
+        check(ManualAim.drag(90f,1000f,440f)==12f)
+        check(ManualAim.direct(250f,416f,250f,440f,77f)==77f)
+        check(abs(ManualAim.charge(.5f)-.84f)<.0001f)
+        check(ManualAim.charge(10f)==1f)
+    }
+    test("fixed clock bounds catch-up and resets after pause"){
+        val c=FixedClock();var steps=0
+        check(c.advance(1_000_000_000L){steps++}==0)
+        check(c.advance(1_050_000_000L){steps++}==2||steps==3)
+        check(c.advance(3_000_000_000L){steps++}==4)
+        c.reset();check(c.advance(9_000_000_000L){steps++}==0)
+    }
+    test("shot uses release angle and power rather than the next aim"){
+        val e=Engine(30);val b=e.state.boats[0]
+        val expected=FlightPhysics.create(0,b.x,b.water,57.5f,.83f,b.ammo)
+        e.step(1f/60,listOf(Input(aim=125f,releaseAim=57.5f,power=.83f,fire=1),Input()))
+        val actual=e.state.shots.single()
+        check(abs(actual.vx-expected.vx)<.001f&&abs(actual.vy-(expected.vy+G/60f))<.001f)
+        check(b.aim==125f)
+    }
+    test("boat stops promptly and never stores velocity at a wall"){
+        val e=Engine(20);val b=e.state.boats[0]
+        repeat(30){e.step(1f/60,listOf(Input(move=1),Input()))}
+        val x=b.x;repeat(12){e.step(1f/60,listOf(Input(),Input()))};check(b.x-x<12f)
+        repeat(180){e.step(1f/60,listOf(Input(move=1),Input()))};check(b.x==470f)
+        e.step(1f/60,listOf(Input(move=-1),Input()));check(b.x<470f)
+    }
+    test("LAN interpolation is bounded and does not mutate authoritative states"){
+        val a=Engine(1).state;val b=Engine(1).state;a.boats[0].x=100f;b.boats[0].x=108f
+        a.shots+=Shot(0,100f,250f,10f,-20f,1,age=.1f)
+        b.shots+=Shot(0,112f,240f,10f,-20f,1,age=.14f)
+        val v=LanMotion();v.observe(a,1_000_000_000L);v.observe(b,1_040_000_000L)
+        check(abs(v.boatX(0,b,1_060_000_000L)-104f)<.01f)
+        check(abs(v.shotX(b.shots[0],1_060_000_000L)-106f)<.01f)
+        check(v.boatX(0,b,2_000_000_000L)==108f&&a.boats[0].x==100f&&b.boats[0].x==108f)
+        val next=Engine(1).state;next.round=2;next.boats[0].x=250f;v.observe(next,2_010_000_000L)
+        check(v.boatX(0,next,2_010_000_000L)==250f)
+    }
+    test("simultaneous LAN actions, typed inventories, release angles and disconnect"){
+        val port=ServerSocket(0).use{it.localPort};val h=Lan(true,port=port);val c=Lan(false,"127.0.0.1",port)
+        fun until(condition:()->Boolean){val end=System.nanoTime()+4_000_000_000L;while(!condition()&&System.nanoTime()<end)Thread.sleep(10);check(condition())}
+        val e=Engine(123);e.state.boats[0].bombs=1;e.state.boats[1].tides=1
+        h.publish(e.state);h.start()
+        try{
+            until{h.status.startsWith("Waiting")};c.start();h.localReady=true;c.localReady=true;until{h.bothReady&&c.bothReady}
+            c.local=Input(aim=120f,releaseAim=90f,fire=1,power=.9f);until{h.remote.fire==1}
+            e.step(1f/60,listOf(Input(special=1,weapon=0,aim=90f),h.remote));h.publish(e.state)
+            until{c.latest?.shots?.size==2};check(c.latest==e.state&&e.state.boats[0].bombs==0&&e.state.boats[1].tides==1)
+            c.local=c.local.copy(fire=2,special=1,weapon=1);until{h.remote.fire==2}
+            e.step(1f/60,listOf(Input(special=1,weapon=0),h.remote));h.publish(e.state)
+            check(e.state.shots.count{it.owner==1}<=1&&e.state.boats[1].tides==1)
+            c.close();until{!h.connected};check(h.remote==Input()&&!h.remoteReady&&!h.remotePaused)
+        }finally{c.close();h.close()}
+    }
     test("input protocol includes special weapon"){
-        val input=Input(move=-1,aim=125f,special=4,weapon=2);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
+        val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
     }
     test("snapshot binary round trip"){
         val e=Engine(2);e.step(.016f,listOf(Input(fire=1),Input()));val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,e.state)};val decoded=Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())));check(decoded==e.state)

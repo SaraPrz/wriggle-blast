@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Require complete game source
         run: |
-          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide; do
+          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide FlightPhysics TouchRoles LanMotion FrameMonitor; do
             test -s "app/src/main/java/com/wriggleblast/game/$f.kt"
           done
       - uses: actions/setup-java@v4
@@ -90,5 +90,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.8.0-signed-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.8.0 — precision & performance" --notes "Distinct Bomb, Tide and Heal supplies with labeled pickups and separate counters. One projectile at a time and 0.85s minimum reload. Manual directional aim and axis-locked drag with Classic option in Pause. Lighter water rendering, bounded particles and incremental bot planning. Updated LAN protocol requires both phones on v0.8. Device frame rate and touch feel remain to be tested." --prerelease
+          tag="v0.9.0-playtest-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.9.0 — controls and performance playtest" --notes "Playtest: independent aim, movement and firing, exact release angle/power, shared flight physics, vsync-driven fixed-step simulation, reduced render allocations and shake, LAN interpolation, frame timing logs. Existing signing identity and package preserved. Both LAN phones require v0.9. Device performance remains unverified unless emulator results are attached." --prerelease

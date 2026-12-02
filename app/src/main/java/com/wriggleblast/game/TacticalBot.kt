@@ -14,24 +14,23 @@ internal data class ShotPlan(val aim:Float,val power:Float,val score:Float,val h
 /** Forecast uses the same discrete gravity, wall and gate rules as the authoritative engine. */
 internal object Ballistics {
     fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null):Forecast {
-        val b=state.boats[owner];val angle=aim*PI.toFloat()/180f;val v=190f+430f*power.coerceIn(0f,1f)
-        var x=origin+cos(angle)*32f;var y=b.water-24f-sin(angle)*32f
-        var vx=cos(angle)*v;var vy=-sin(angle)*v
-        val dt=1f/60f;val cells=state.cells.toTypedArray()
-        for(i in 1..360){
-            val age=i*dt;val old=x;vy+=G*dt;x+=vx*dt;y+=vy*dt
-            if(x<5f||x>995f){x=x.coerceIn(5f,995f);vx*= -.75f}
-            val gate=(state.time+delay+age)%10f>=5f
-            if(((old<500f&&x>=500f)||(old>500f&&x<=500f))&&y>40f&&!(gate&&y in 190f..365f)){x=if(old<500f)497f else 503f;vx*= -.8f}
-            val side=if(x<500f)0 else 1;val target=state.boats[side]
-            if(i%5==0)points?.add(FlightPoint(x,y))
-            for(c in cells){val dx=c.x-x;val dy=c.y-y;if(dx*dx+dy*dy<(TILE_RADIUS+6f)*(TILE_RADIUS+6f))return Forecast(HitKind.CELL,c.side,x,y,age,c)}
+        val b=state.boats[owner]
+        val p=FlightPhysics.create(owner,origin,b.water,aim,power,b.ammo)
+        val dt=1f/60f
+        for(i in 1..361){
+            val age=i*dt
+            FlightPhysics.advance(p,dt,(state.time+delay+age)%10f>=5f)
+            val side=if(p.x<500f)0 else 1;val target=state.boats[side]
+            if(i%5==0)points?.add(FlightPoint(p.x,p.y))
+            val cell=FlightPhysics.hitCell(p,state.cells)
+            if(cell!=null)return Forecast(HitKind.CELL,cell.side,p.x,p.y,p.age,cell)
             val bx=if(side==owner)origin else target.x
-            if(age>.18f&&abs(x-bx)<28f&&abs(y-(target.water-17f))<23f)return Forecast(HitKind.BOAT,side,x,y,age)
-            if(y>=target.water)return Forecast(HitKind.WATER,side,x,y,age)
-            if(y< -700f)break
+            val water=(target.water-age*(.32f+state.time/90f)-age*age/180f).coerceAtLeast(112f)
+            if(FlightPhysics.hitBoat(p,bx,water))return Forecast(HitKind.BOAT,side,p.x,p.y,p.age)
+            if(p.y>=water)return Forecast(HitKind.WATER,side,p.x,p.y,p.age)
+            if(FlightPhysics.expired(p))break
         }
-        return Forecast(HitKind.LOST,owner,x,y,6f)
+        return Forecast(HitKind.LOST,owner,p.x,p.y,p.age)
     }
 }
 internal class TacticalBot(private val rng:Random) {
@@ -54,22 +53,24 @@ internal class TacticalBot(private val rng:Random) {
     private var searchGroups:Map<Cell,Int> = emptyMap()
     private var searchAmmo=-1
     private var searchX=0f
+    private var searchState:State?=null
     private val searchPowers=floatArrayOf(.42f,.58f,.72f,.87f,1f)
-    private fun resetSearch(){searchIndex=0;searchBest=null;searchGroups=emptyMap();searchAmmo=-1}
+    private fun resetSearch(){searchIndex=0;searchBest=null;searchGroups=emptyMap();searchAmmo=-1;searchState=null}
     // Spread the 65 forecasts over simulation ticks instead of blocking the UI for all of them.
     private fun incrementalChoice(state:State,level:BotDifficulty):ShotPlan?{
         val b=state.boats[1]
-        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>40f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchGroups=state.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,state.cells)}}
+        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>100f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchState=State(state.boats.map{it.copy()}.toMutableList(),state.cells.map{it.copy()}.toMutableList(),time=state.time);val snapshot=checkNotNull(searchState);searchGroups=snapshot.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,snapshot.cells)}}
+        val snapshot=checkNotNull(searchState)
         repeat(4){
             if(searchIndex<65){
                 val a=(18+12*(searchIndex/5)).toFloat();val power=searchPowers[searchIndex%5];searchIndex++
-                val f=Ballistics.trace(state,1,a,power,delay=.36f+abs(a-aim)/level.aimRate)
-                val s=score(state,1,f,searchGroups,false)-abs(a-aim)*.023f+rng.nextFloat()*(if(level==BotDifficulty.EASY)8f else 2.4f)
+                val f=Ballistics.trace(snapshot,1,a,power,delay=.36f+abs(a-aim)/level.aimRate)
+                val s=score(snapshot,1,f,searchGroups,false)-abs(a-aim)*.023f+rng.nextFloat()*(if(level==BotDifficulty.EASY)8f else 2.4f)
                 if(searchBest==null||s>searchBest!!.score)searchBest=ShotPlan(a,power,s,f)
             }
         }
         if(searchIndex<65)return null
-        val result=searchBest;resetSearch();return result
+        val result=searchBest;resetSearch();return result?.let{it.copy(hit=Ballistics.trace(state,1,it.aim,it.power,delay=.36f+abs(it.aim-aim)/level.aimRate))}
     }
     private fun group(c:Cell,cells:List<Cell>):Int{
         val queue=ArrayDeque<Cell>();val seen=HashSet<Cell>();queue.add(c);seen.add(c)
