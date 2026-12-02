@@ -26,16 +26,19 @@ internal class DuelAudio(private val context:Context) {
     private val alternate=IntArray(27)
     private val original=IntArray(27)
     private val assetPack=IntArray(27)
-    private var preset=prefs.getInt("sfxPresetV19",1).coerceIn(0,2)
-    private val musicIds=arrayOf("pirate","faster_does_it","carefree","little_captains","no_good_layabout","hot_swing")
-    private val musicResources=arrayOf("harbor_theme_0","harbor_theme_1","harbor_theme_2","harbor_theme_3","harbor_theme_4","harbor_theme_5")
+    private var preset=prefs.getInt("sfxPresetV19",1).coerceIn(0,3)
+    private var voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100)
+    private val pack=ClaudeAudio(context)
+    private var gamePaused=false
+    private val musicIds=arrayOf("pirate","faster_does_it","carefree","little_captains","no_good_layabout","hot_swing","music_01_main_menu","music_02_arcade_duel","music_03_mischievous_waters","music_04_floating_adventure","music_05_island_trouble","music_06_rising_tension")
+    private val musicResources=Array(musicIds.size){if(it<6)"harbor_theme_"+it else "claude_"+musicIds[it]}
     private var track=musicIds.indexOf(prefs.getString("musicTrackId",null)).takeIf{it>=0}?:prefs.getInt("musicTrackV19",0).coerceIn(0,5)
     private var playingTrack=-1
     private var musicStatus="Preparing music"
     private var statusView:TextView?=null
     private var cachedTrack:java.io.File?=null
     private var musicGeneration=0
-    private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed","Little Captains — original","No Good Layabout — jazz","Hot Swing — swing")
+    private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed","Little Captains — original","No Good Layabout — jazz","Hot Swing — swing","Claude · Main Menu","Claude · Arcade Duel","Claude · Mischievous Waters","Claude · Floating Adventure","Claude · Island Trouble","Claude · Rising Tension")
     private val ready=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private var music:MediaPlayer?=null
     private var released=false
@@ -56,7 +59,7 @@ internal class DuelAudio(private val context:Context) {
             val fresh=context.resources.getIdentifier("original_"+kind,"raw",context.packageName);if(fresh!=0)original[kind]=pool.load(context,fresh,1)
             val custom=context.resources.getIdentifier("pack_fx_"+kind,"raw",context.packageName);if(custom!=0)assetPack[kind]=pool.load(context,custom,1)
         }
-        loadMusic()
+        pack.enabled(preset==3);loadMusic()
     }
     private fun status(message:String){musicStatus=message;statusView?.text=message;android.util.Log.i("WriggleAudio",message)}
     private fun loadMusic(index:Int=track, fallback:Boolean=false){
@@ -86,8 +89,15 @@ internal class DuelAudio(private val context:Context) {
             mp.prepareAsync()
         }catch(ex:Exception){failed(ex.javaClass.simpleName)}
     }
-    fun setMatch(value:Boolean){inMatch=value;syncMusic()}
-    fun refresh(){sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0)pool.autoPause()else if(!paused)pool.autoResume();syncMusic()}
+    fun setMatch(value:Boolean){inMatch=value;gamePaused=false;pack.reset();pack.paused(paused);syncMusic()}
+    fun setGamePaused(value:Boolean){if(gamePaused!=value){gamePaused=value;pack.paused(paused||value)}}
+    fun captains(a:Int,b:Int){if(preset==3)pack.captains(a,b)}
+    fun resetRoundAudio(){pack.reset()}
+    fun voice(side:Int,captain:Int,reaction:String,pan:Float){if(preset==3&&!paused&&!gamePaused)pack.voice(side,captain,reaction,voiceVolume/100f,pan)}
+    fun sink(side:Int,captain:Int,serial:Int,age:Float,pan:Float){if(preset==3&&!paused&&!gamePaused)pack.sink(side,captain,serial,age,sfx/100f,voiceVolume/100f,pan)}
+    fun legacySink(start:Boolean,pan:Float){if(preset!=3)play(if(start)SINK_START else SINK_END,if(start).93f else .85f,pan=pan)}
+    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(released||paused||gamePaused||sfx==0)return;if(preset==3&&pack.play(name,volume*sfx/100f,pan))return;legacy(fallback,volume,1f,pan)}
+    fun refresh(){voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100);sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0)pool.autoPause()else if(!paused)pool.autoResume();syncMusic()}
     private fun syncMusic(){
         val mp=music?:return
         if(released||!musicReady)return
@@ -97,9 +107,15 @@ internal class DuelAudio(private val context:Context) {
             if(!paused&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingTrack!=track)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||musicVolume==0)&&mp.isPlaying){mp.pause();status("Music paused")}
         }catch(ex:Exception){android.util.Log.e("WriggleAudio","Playback failed",ex);musicReady=false;status("Playback error: "+ex.javaClass.simpleName);if(playingTrack!=1)loadMusic(1,true)}
     }
+    private val packEvents=arrayOf("cannon_fire","direct_hit","small_splash","item_pickup","bomb_explosion","victory_jingle","button_tap","round_countdown","round_start","defeat_jingle","cannon_reload","block_match_small","gate_open","direct_hit","","water_rising","heal_activate","block_recolor","bomb_launch","falling_warning","tire_bounce","falling_warning","anvil_impact","","","pump_activate","shield_activate")
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
+        if(released||paused||sfx==0||kind !in packEvents.indices)return
+        if(preset==3){val name=packEvents[kind];if(name.isEmpty())return;if(pack.play(name,volume*sfx/100f,pan))return}
+        legacy(kind,volume,rate,pan)
+    }
+    private fun legacy(kind:Int,volume:Float,rate:Float,pan:Float){
         if(released||paused||sfx==0||kind !in ids.indices)return
-        val id=if(ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
+        val id=if(preset==2&&ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
         if(!ready.contains(id))return
         val now=android.os.SystemClock.elapsedRealtime()
         val sinking=kind==SINK_START||kind==SINK_END
@@ -131,7 +147,7 @@ internal class DuelAudio(private val context:Context) {
                 override fun onStopTrackingTouch(view:SeekBar?){if(key=="sfxVolume")play(GEM,.7f)}
             });body.addView(bar)
         }
-        slider("Sound effects",sfx,"sfxVolume");slider("Music",musicVolume,"musicVolume")
+        slider("Sound effects",sfx,"sfxVolume");slider("Music",musicVolume,"musicVolume");slider("Character voices",voiceVolume,"voiceVolume")
         fun choices(title:String,options:Array<String>,selected:Int,change:(Int)->Unit){
             body.addView(TextView(ctx).apply{text=title;textSize=16f})
             val spinner=Spinner(ctx)
@@ -143,13 +159,17 @@ internal class DuelAudio(private val context:Context) {
             }
             body.addView(spinner)
         }
-        choices("Sound style",arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original"),preset){i->if(i!=preset){preset=i;prefs.edit().putInt("sfxPresetV19",i).apply();play(GEM,.65f)}}
+        choices("Sound style",arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original","Claude audio pack"),preset){i->if(i!=preset){preset=i;pack.enabled(i==3);prefs.edit().putInt("sfxPresetV19",i).apply();play(GEM,.65f)}}
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f};body.addView(statusView)
-        choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putString("musicTrackId",musicIds[i]).putInt("musicTrackV19",i).apply();loadMusic()}}
+        choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putString("musicTrackId",musicIds[i]).putInt("musicTrackV19",i.coerceAtMost(5)).apply();loadMusic()}}
         body.addView(Button(ctx).apply{text="Retry selected music";setOnClickListener{loadMusic()}})
         body.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
         body.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
-        body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
+        body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{if(preset==3){pack.previewSink(prefs.getInt("captain0",0),sfx/100f,voiceVolume/100f)}else previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
+        body.addView(TextView(ctx).apply{text="Character voice previews (Claude)";textSize=16f})
+        for((id,name) in Captains.names.withIndex())body.addView(Button(ctx).apply{text=name;setOnClickListener{if(preset==3)pack.previewVoice(id,voiceVolume/100f)}})
+        body.addView(TextView(ctx).apply{text="Gameplay categories";textSize=16f})
+        for((label,key) in listOf("Large match" to "block_match_large","Lightning" to "lightning_chain","Shield" to "shield_absorb","Falling warning" to "falling_warning","Water splash" to "large_splash","Victory" to "victory_jingle"))body.addView(Button(ctx).apply{text=label;setOnClickListener{if(preset==3)pack.play(key,sfx/100f,0f)else play(when(key){"block_match_large"->GEM;"lightning_chain","shield_absorb"->SHIELD;"falling_warning"->DROP;"large_splash"->SPLASH;else->WIN},.75f)}})
         val names=arrayOf("Cannon" to SHOT,"Match" to GEM,"Bomb" to BLAST,"Water" to SPLASH,"Supply" to PICKUP,"Repair" to REPAIR)
         for(row in names.toList().chunked(3)){
             val line=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL}
@@ -158,13 +178,13 @@ internal class DuelAudio(private val context:Context) {
         }
         val scroll=ScrollView(ctx).apply{addView(body)}
         previewDialog=AlertDialog.Builder(ctx).setTitle("Audio").setView(scroll).setPositiveButton("Done",null).create()
-        previewDialog?.setOnDismissListener{previewHandler.removeCallbacksAndMessages(null);statusView=null}
+        previewDialog?.setOnDismissListener{previewHandler.removeCallbacksAndMessages(null);pack.cancelPreview();statusView=null}
         previewDialog?.show()
     }
     fun credits(ctx:Context){
-        AlertDialog.Builder(ctx).setTitle("Audio credits").setMessage("Battle at sea — Thimras (OpenGameArt.org), CC0.\nKenney Impact Sounds, RPG Audio, UI Audio and Music Jingles — CC0.\nPirate Ship Theme Loop — beardalaxy, CC0.\nFaster Does It and Carefree — Kevin MacLeod (incompetech.com), CC BY 4.0.\nNo Good Layabout and Hot Swing — Kevin MacLeod (incompetech.com), CC BY 3.0; normalized and transcoded. https://creativecommons.org/licenses/by/3.0/\nBOING! — Aeva, CC0. Silly Sound Effects — EZduzziteh, CC0.\nhttps://creativecommons.org/licenses/by/4.0/\nLittle Captains music and effects: original procedural composition for Wriggle Blast.\nAudio trimmed, normalized and transcoded for the game. Full sources: repository docs/audio-credits.md.").setPositiveButton("Done",null).show()
+        AlertDialog.Builder(ctx).setTitle("Audio credits").setMessage("Battle at sea — Thimras (OpenGameArt.org), CC0.\nKenney Impact Sounds, RPG Audio, UI Audio and Music Jingles — CC0.\nPirate Ship Theme Loop — beardalaxy, CC0.\nFaster Does It and Carefree — Kevin MacLeod (incompetech.com), CC BY 4.0.\nNo Good Layabout and Hot Swing — Kevin MacLeod (incompetech.com), CC BY 3.0; normalized and transcoded. https://creativecommons.org/licenses/by/3.0/\nBOING! — Aeva, CC0. Silly Sound Effects — EZduzziteh, CC0.\nhttps://creativecommons.org/licenses/by/4.0/\nLittle Captains music and effects: original procedural composition for Wriggle Blast.\nClaude audio pack v0.1: original synthesized prototype, supplied for Wriggle Blast; free to use/modify/ship per manifest. No third-party audio in that pack.\nAudio trimmed, normalized and transcoded for the game. Full sources: repository docs/audio-credits.md.").setPositiveButton("Done",null).show()
     }
-    fun pause(){if(!released){previewHandler.removeCallbacksAndMessages(null);paused=true;pool.autoPause();syncMusic()}}
-    fun resume(){if(!released){paused=false;refresh()}}
-    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);previewDialog?.dismiss();released=true;pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
+    fun pause(){if(!released){previewHandler.removeCallbacksAndMessages(null);paused=true;pack.paused(true);pool.autoPause();syncMusic()}}
+    fun resume(){if(!released){paused=false;pack.paused(gamePaused);refresh()}}
+    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);previewDialog?.dismiss();released=true;pack.release();pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
 }

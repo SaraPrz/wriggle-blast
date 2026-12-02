@@ -263,10 +263,12 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val pickupPulse=FloatArray(2)
     private val damageAmount=IntArray(2)
     private fun impactSound(){
+        sound?.setGamePaused(paused||frozen())
         if(paused||frozen())return
+        sound?.captains(state.boats[0].characterId,state.boats[1].characterId)
         val now=System.nanoTime()
         if(lastRound!=state.round){
-            lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
+            sound?.resetRoundAudio();lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
             lastCharges=IntArray(2);launchSeen.fill(0);for(s in 0..1)captains[s]=CaptainMotion();lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false
         }
         val count=ceil(state.countdown).toInt().coerceIn(0,3)
@@ -275,54 +277,55 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             else if(lastCount>0)sound?.play(DuelAudio.GO,.72f)
             lastCount=count
         }
-        if(state.gateOpen!=lastGate){sound?.play(DuelAudio.GATE,.34f);lastGate=state.gateOpen}
+        if(state.gateOpen!=lastGate){sound?.event(if(state.gateOpen)"gate_open" else "gate_close",DuelAudio.GATE,.34f);lastGate=state.gateOpen}
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
             if(b.launchSerial!=launchSeen[s]){
                 launchSeen[s]=b.launchSerial;captains[s].trigger(3)
                 val shot=state.shots.firstOrNull{it.owner==s}
-                sound?.play(if(shot?.bomb==true)DuelAudio.BOMB_LAUNCH else DuelAudio.SHOT,.61f,.96f+(b.launchSerial%4)*.025f,pan);lastShotAt[s]=now;haptic(s)
+                sound?.event(when{shot?.lightning==true->"lightning_launch";shot?.bomb==true->"bomb_launch";else->"cannon_fire"},if(shot?.bomb==true)DuelAudio.BOMB_LAUNCH else DuelAudio.SHOT,.65f,pan=pan);lastShotAt[s]=now;haptic(s)
             }
-            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.play(DuelAudio.PICKUP,.7f,rate=.9f+.12f*b.lastPickup,pan=pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
-            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};if(b.lastUse!=0)sound?.play(when(b.lastUse){1->DuelAudio.SURGE;3->DuelAudio.PUMP;4->DuelAudio.SHIELD;else->DuelAudio.REPAIR},.48f,pan=pan)}
-            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LIGHTNING ×"+b.matchCount;else->"DIRECT HIT"};sound?.play(when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},.64f,pan=pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
+            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.play(DuelAudio.PICKUP,.7f,rate=.9f+.12f*b.lastPickup,pan=pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6);sound?.voice(s,b.characterId,"item_pickup",pan)}
+            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};if(b.lastUse in 1..4)sound?.event(when(b.lastUse){1->"tide_activate";3->"pump_activate";4->"shield_activate";else->"heal_activate"},when(b.lastUse){1->DuelAudio.SURGE;3->DuelAudio.PUMP;4->DuelAudio.SHIELD;else->DuelAudio.REPAIR},.65f,pan=pan)}
+            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LIGHTNING ×"+b.matchCount;else->"DIRECT HIT"};sound?.event(when(b.impactKind){0->PackAudioRules.matchEvent(b.matchCount);1->"block_recolor";2->"bomb_explosion";3->"small_splash";5->"projectile_miss";6->"lightning_chain";4->"direct_hit";else->"projectile_miss"},when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},.72f,pan=pan);if(b.impactKind==0||b.impactKind==2||b.impactKind==6)sound?.voice(s,b.characterId,if(b.matchCount>=7)"combo_celebrate"else "shot_success",pan)else if(b.impactKind==5)sound?.voice(s,b.characterId,"miss",pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
             if(b.deathSerial!=lastDeath[s]){
-                lastDeath[s]=b.deathSerial;captains[s].trigger(7);sound?.play(DuelAudio.SINK_START,.93f,pan=pan);haptic(s);lastSoundAt=now
+                lastDeath[s]=b.deathSerial;captains[s].trigger(7);sound?.legacySink(true,pan);haptic(s);lastSoundAt=now
             }else if(b.active&&b.hp<lastHealth[s]){
-                captains[s].trigger(4);haptic(s);hitPulse[s]=1f;damageAmount[s]=lastHealth[s]-b.hp
+                captains[s].trigger(4);haptic(s);hitPulse[s]=1f;damageAmount[s]=lastHealth[s]-b.hp;sound?.voice(s,b.characterId,"damage",pan)
             }
             if(b.deathSerial>0&&b.deathSerial!=lastSubmerged[s]&&(b.phase==LifePhase.SUBMERGED||b.phase==LifePhase.ELIMINATED)){
-                lastSubmerged[s]=b.deathSerial;sound?.play(DuelAudio.SINK_END,.85f,pan=pan);lastSoundAt=now
+                lastSubmerged[s]=b.deathSerial;sound?.legacySink(false,pan);lastSoundAt=now
             }
+            if(b.deathSerial>0&&(b.phase==LifePhase.SINKING||b.phase==LifePhase.SUBMERGED||b.phase==LifePhase.ELIMINATED))sound?.sink(s,b.characterId,b.deathSerial,b.lifeTime,pan)
             if(b.respawnSerial!=lastRespawn[s]){lastRespawn[s]=b.respawnSerial;captains[s].trigger(6);sound?.play(DuelAudio.PICKUP,.32f,pan=pan)}
             lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
         }
         val bursts=state.bursts.size
-        var hazardSound=-1;var splash=false;var divider=false;var newest=lastAudioBurstId
+        var hazardSound=-1;var eventName="";var splash=false;var divider=false;var newest=lastAudioBurstId
         for(event in state.bursts){
             if(event.id<=lastAudioBurstId)continue
             newest=max(newest,event.id)
             when(event.kind){
-                10->hazardSound=when(event.color){2->DuelAudio.BOING;3->DuelAudio.SURPRISE;else->DuelAudio.THUD}
+                10->{hazardSound=when(event.color){2->DuelAudio.BOING;3->DuelAudio.SURPRISE;else->DuelAudio.THUD};eventName=when(event.color){2->"tire_bounce";3->"rubber_duck_squeak";1->"safe_impact";else->"anvil_impact"}}
                 9->if(state.boats[if(event.x<500f)0 else 1].active)captains[if(event.x<500f)0 else 1].trigger(6)
                 3->splash=true
                 8->divider=true
-                11->hazardSound=DuelAudio.SURPRISE
-                14->hazardSound=DuelAudio.SHIELD
-                21->hazardSound=DuelAudio.POWER
+                11->{hazardSound=DuelAudio.SURPRISE;eventName="falling_warning"}
+                14->{hazardSound=DuelAudio.SHIELD;eventName="shield_absorb"}
+                21->{hazardSound=DuelAudio.POWER;eventName="shield_expire"}
             }
         }
         lastAudioBurstId=newest
         // At most one secondary environmental sound per burst window; never replay a snapshot event.
         if(now-lastSoundAt>140_000_000L){
             val cue=if(hazardSound>=0)hazardSound else if(divider)DuelAudio.HIT else if(splash)DuelAudio.SPLASH else -1
-            if(cue>=0){sound?.play(cue,if(hazardSound>=0).52f else .34f);lastSoundAt=now}
+            if(cue>=0){sound?.event(if(hazardSound>=0)eventName else if(divider)"projectile_bounce"else "block_water_impact",cue,if(hazardSound>=0).52f else .34f);lastSoundAt=now}
         }
         val result=if(state.winner!=-1)state.winner else state.roundWinner
         if((state.winner!=-1&&lastWinner==-1)||(state.roundWinner!=-1&&lastRoundWinner==-1)){
             val local=if(mode=="guest")1 else 0
             if(result in 0..1)captains[result].trigger(6)
-            sound?.play(if(result==local||mode=="split"||result==2)DuelAudio.WIN else DuelAudio.LOSE,.78f)
+            sound?.event(if(result==2)"draw_jingle"else if(result==local||mode=="split")"victory_jingle"else "defeat_jingle",if(result==local||mode=="split"||result==2)DuelAudio.WIN else DuelAudio.LOSE,.78f)
         }
         lastWinner=state.winner;lastRoundWinner=state.roundWinner
         lastCellCount=state.cells.size;lastShots=state.shots.size;lastBursts=bursts;shake*=exp(-visualDt*11.9f)
@@ -534,28 +537,21 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
     }
     private val boundaries=floatArrayOf(0f,.17f,.34f,.405f,.47f,.535f,1f)
-    private val dockTop=416f
-    private val dockBottom=472f
-    private val dockOrder=intArrayOf(0,5,1,2,3,4)
-    private fun dockStart(s:Int)=if(mode=="split")s*500f+12f else 190f
-    private fun dockWidth()=if(mode=="split")476f else 620f
-    private fun itemAt(s:Int,x:Float,y:Float):Int{
-        if(gestures[s].active||y<dockTop||y>=dockBottom)return -1
-        val start=dockStart(s);val width=dockWidth()
-        if(x<start||x>=start+width)return -1
-        return dockOrder[(((x-start)/width)*ITEM_TYPES).toInt().coerceIn(0,ITEM_TYPES-1)]
-    }
+    private fun itemAt(s:Int,x:Float,y:Float):Int=CompactDock.item(mode=="split",s,x,y,gestures[s].active)
     private fun inventoryPanel(c:Canvas,s:Int){
         if(!state.boats[s].active||state.finalizing)return
-        val b=state.boats[s];val start=dockStart(s);val cw=dockWidth()/ITEM_TYPES
-        art.panel(c,start-3f,dockTop-3f,dockWidth()+6f,59f,9f)
-        for(slot in dockOrder.indices){val k=dockOrder[slot]
-            val x=start+slot*cw;val armed=(k==0&&selectedBomb[s])||(k==5&&selectedLightning[s])
+        val b=state.boats[s];val start=CompactDock.start(mode=="split",s);val cw=CompactDock.SLOT
+        // Individual translucent tokens, not a continuous opaque water-covering panel.
+        for(k in 0 until ITEM_TYPES){
+            val x=start+k*cw;val armed=(k==0&&selectedBomb[s])||(k==5&&selectedLightning[s])
+            val shield=k==4&&b.shieldTime>0f
             val enabled=!gestures[s].active&&(canUseItem(state,s,k)||armed)
-            art.button(c,x+2f,dockTop,cw-4f,54f,"",if(armed)0xffb47638.toInt()else if(enabled&&slot<2)0xff5366a0.toInt()else if(enabled)0xff376d72.toInt()else 0xff344554.toInt(),armed)
-            c.save();c.translate(x+cw*.38f,dockTop+20f);c.scale(1.25f,1.25f);art.ability(c,0f,0f,k,enabled);c.restore()
-            art.label(c,b.items(k).toString(),x+cw-15f,dockTop+20f,17f,if(enabled)Color.WHITE else 0xffa5b2b6.toInt(),true,true)
-            art.label(c,if(armed)"ARMED"else if(k==4&&b.shieldTime>0f)ceil(b.shieldTime).toInt().toString()+"s" else art.itemName(k),x+cw*.5f,dockTop+46f,12f,Color.WHITE,true,true)
+            val color=when{armed->0xdd976127.toInt();shield->0xcc396e87.toInt();enabled->0xb52b5059.toInt();b.items(k)>0->0x80344554.toInt();else->0x42344554}
+            art.rect(c,x+3f,436f,cw-6f,34f,color,8f)
+            if(armed||shield)art.rect(c,x+9f,437f,cw-18f,2f,if(shield)0xffa5f2ff.toInt()else 0xffffd260.toInt(),1f)
+            art.ability(c,x+18f,449f,k,enabled||shield)
+            art.label(c,b.items(k).toString(),x+cw-12f,451f,15f,if(enabled||shield)Color.WHITE else 0xffc0cdd0.toInt(),true,true)
+            art.label(c,if(armed)"ARMED"else if(shield)ceil(b.shieldTime).toInt().toString()+"s" else art.itemName(k),x+cw*.5f,467f,10f,Color.WHITE,true,true)
         }
     }
     private val deckTop=474f
@@ -741,8 +737,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                             val kind=p.role.removePrefix("item").toInt()
                             val f=fraction(s,x)
                             if(!canceled&&!gestures[s].active&&commandAcknowledged(s)&&itemAt(s,x,y)==kind){
-                                if(kind==0||kind==5){if((if(kind==0)selectedBomb[s]else selectedLightning[s])||canUseItem(state,s,kind)){if(kind==0){selectedBomb[s]=!selectedBomb[s];selectedLightning[s]=false}else{selectedLightning[s]=!selectedLightning[s];selectedBomb[s]=false};controls[s]=i.copy(armedBomb=selectedBomb[s],armedLightning=selectedLightning[s]);sound?.play(DuelAudio.TAP,.45f)}}
-                                else if(canUseItem(state,s,kind)){controls[s]=i.copy(special=i.special+1,weapon=kind)}
+                                if(kind==0||kind==5){if((if(kind==0)selectedBomb[s]else selectedLightning[s])||canUseItem(state,s,kind)){if(kind==0){selectedBomb[s]=!selectedBomb[s];selectedLightning[s]=false}else{selectedLightning[s]=!selectedLightning[s];selectedBomb[s]=false};controls[s]=i.copy(armedBomb=selectedBomb[s],armedLightning=selectedLightning[s]);sound?.event(if(selectedBomb[s]||selectedLightning[s])"item_armed"else "item_select",DuelAudio.TAP,.45f)}}
+                                else if(canUseItem(state,s,kind)){controls[s]=i.copy(special=i.special+1,weapon=kind);sound?.event("item_select",DuelAudio.TAP,.35f)}else sound?.event("item_unavailable",DuelAudio.TAP,.30f)
                                 
                             }
                         }

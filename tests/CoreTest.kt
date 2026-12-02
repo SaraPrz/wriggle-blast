@@ -6,6 +6,30 @@ import kotlin.math.*
 fun main() {
     var passed=0
     fun test(name:String, run:()->Unit){run();println("PASS: $name");passed++}
+    test("compact dock preserves six sixty-unit slots and never crosses control deck"){
+        for(split in listOf(false,true))for(side in 0..1){
+            val start=CompactDock.start(split,side)
+            for(k in 0 until ITEM_TYPES){val x=start+k*CompactDock.SLOT+30f
+                check(CompactDock.item(split,side,x,449f,false)==k)
+                check(CompactDock.item(split,side,x,473.99f,false)==k)
+                check(CompactDock.item(split,side,x,474f,false)==-1)
+                check(CompactDock.item(split,side,x,427.99f,false)==-1)
+                check(CompactDock.item(split,side,x,449f,true)==-1)
+            }
+            check(CompactDock.item(split,side,start-1f,449f,false)==-1)
+            check(CompactDock.item(split,side,start+360f,449f,false)==-1)
+            if(split)check(start>=side*500f&&start+360f<=(side+1)*500f)
+        }
+        val roles=TouchRoles();check(roles.claim(1,0,"item5"));check(roles.claim(2,0,"move",1));check(roles.release(1)?.role=="item5"&&roles.direction(0)==1)
+    }
+    test("Claude audio priority, variant and lifecycle rules"){
+        check(PackAudioRules.priority(1)>PackAudioRules.priority(5))
+        check(PackAudioRules.species[1]=="ghost"&&PackAudioRules.species.size==6)
+        for(n in 2..4)for(previous in 0 until n)for(draw in -9..9){val v=PackAudioRules.variant(n,previous,draw);check(v in 0 until n&&v!=previous)}
+        var mask=0;for(age in listOf(0f,.25f,.32f,1f,1.1f,1.92f)){val due=PackAudioRules.dueSinkLayers(age,mask);check(Integer.bitCount(due)==1);mask=mask or due}
+        check(mask==63&&PackAudioRules.dueSinkLayers(2.55f,mask)==0)
+        check(PackAudioRules.matchEvent(8)=="block_match_large")
+    }
     test("matching group destroyed, disconnected cells fall"){
         val e=Engine(1);val s=e.state;s.cells.clear();val a=Cell(0,0,1,1);val b=Cell(0,1,1,1);val c=Cell(0,2,1,2);val d=Cell(0,0,8,2);s.cells.addAll(listOf(a,b,c,d));e.impact(Shot(0,a.x,a.y,0f,0f,1),a);check(s.cells==listOf(d));check(s.debris.any{!it.crate&&it.color==2})
     }

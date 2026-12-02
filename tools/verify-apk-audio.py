@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verify the compiled Android raw resource mapping and actual signed APK audio."""
-import array, math, os, pathlib, re, subprocess, sys, tempfile, zipfile
+import array, concurrent.futures, hashlib, json, math, os, pathlib, re, subprocess, sys, tempfile, zipfile
 apk_path=sys.argv[1]
 aapt2=pathlib.Path(os.environ["ANDROID_HOME"])/"build-tools/35.0.0/aapt2"
 dump=subprocess.check_output([str(aapt2),"dump","resources",apk_path],text=True)
@@ -36,3 +36,31 @@ with zipfile.ZipFile(apk_path) as apk:
             name=f"{prefix}{i}"
             assert resource(name).file_size>1000,name
 print("APK_AUDIO six compiled music resources decode with audible signal; 54 required effects mapped")
+
+with zipfile.ZipFile(apk_path) as apk:
+    packaged=json.loads(apk.read("assets/claude_audio/sha256.json"))
+    source=json.loads(pathlib.Path("app/src/main/assets/claude_audio/sha256.json").read_text())
+    assert packaged==source and len(source)==361
+    catalog=apk.read("assets/claude_audio/catalog.tsv").decode()
+    names=[name for row in catalog.splitlines() for name in row.split("\t")[6].split(",")]
+    assert len(names)==361 and set(names)==set(source)
+    assert not any("generator_source/" in n or "/previews/" in n for n in apk.namelist())
+    def check_pack(name):
+        paths=mapping.get(name,set());assert len(paths)==1,(name,paths)
+        path=next(iter(paths))
+        with zipfile.ZipFile(apk_path) as local:
+            data=local.read(path)
+            assert hashlib.sha256(data).hexdigest()==source[name],name
+            assert local.getinfo(path).compress_type==0,(name,"compressed OGG")
+        with tempfile.TemporaryDirectory() as tmp:
+            file=pathlib.Path(tmp)/"asset.ogg";file.write_bytes(data)
+            raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(file),"-ac","1","-ar","8000","-f","s16le","-"])
+        samples=array.array("h");samples.frombytes(raw)
+        rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768
+        assert len(samples)>0 and rms>.0001,(name,len(samples),rms)
+        if name.startswith("claude_music_"):assert len(samples)>8000*5
+        return name,len(samples)/8000,rms
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        for name,duration,rms in executor.map(check_pack,sorted(source)):
+            if name.startswith("claude_music_"):print(f"APK_CLAUDE {name} duration={duration:.2f} rms={rms:.5f}")
+print("APK_CLAUDE all 361 exact original resources mapped, decoded, non-silent; previews and generator excluded")

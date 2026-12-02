@@ -32,3 +32,36 @@ internal class FixedClock(private val step:Float=1f/60f,private val maxSteps:Int
         return count
     }
 }
+
+/** The v0.19 dock's 60-unit hit width, extended to six direct slots.
+ * No part of the touch rectangle crosses into the movement/aim deck. */
+internal object CompactDock {
+    const val TOP=428f
+    const val BOTTOM=474f
+    const val SLOT=60f
+    const val WIDTH=360f
+    private val order=intArrayOf(0,1,2,3,4,5)
+    fun start(split:Boolean,side:Int)=if(split)side*500f+130f else 320f
+    fun item(split:Boolean,side:Int,x:Float,y:Float,aiming:Boolean):Int{
+        if(aiming||side !in 0..1||y<TOP||y>=BOTTOM||!x.isFinite()||!y.isFinite())return -1
+        val relative=x-start(split,side)
+        if(relative<0f||relative>=WIDTH)return -1
+        return order[(relative/SLOT).toInt()]
+    }
+}
+internal object PackAudioRules {
+    val species=listOf("fox","ghost","cat","dino","penguin","witch")
+    fun priority(manifestPriority:Int)=6-manifestPriority.coerceIn(1,5)
+    fun variant(count:Int,previous:Int,draw:Int):Int{
+        if(count<=1)return 0
+        if(previous !in 0 until count)return Math.floorMod(draw,count)
+        val n=Math.floorMod(draw,count-1);return if(n>=previous)n+1 else n
+    }
+    val sinkOffsets=floatArrayOf(0f,.25f,.32f,1f,1.10f,1.92f)
+    fun dueSinkLayers(age:Float,mask:Int):Int{
+        var due=0
+        for(i in sinkOffsets.indices)if(age>=sinkOffsets[i]&&mask and (1 shl i)==0)due=due or (1 shl i)
+        return due
+    }
+    fun matchEvent(count:Int)=when{count>=7->"block_match_large";count>=4->"block_match_medium";else->"block_match_small"}
+}
