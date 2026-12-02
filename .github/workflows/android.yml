@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Require complete game source
         run: |
-          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide FlightPhysics TouchRoles LanMotion FrameMonitor; do
+          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide FlightPhysics TouchRoles LanMotion FrameMonitor DragShot; do
             test -s "app/src/main/java/com/wriggleblast/game/$f.kt"
           done
       - uses: actions/setup-java@v4
@@ -90,5 +90,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.10.0-playtest-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.10.0 — aiming and power playtest" --notes "Gameplay acceptance iteration: shared launch/collision timing, full 0-100% power, charging-only trajectory, larger two-thumb controls, fine angle taps, tuned movement and feedback, stationary practice arena with reset and optional impact diagnostics. Controlled trajectory integration tests. Same signing certificate; both LAN phones require v0.10. Real-device game feel and frame rate remain to be verified." --prerelease
+          tag="v0.11.0-playtest-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.11.0 — unified drag shooting" --notes "One right-thumb drag-to-shoot pad, direction controls angle and distance controls power; return to start to cancel. High-contrast foreground trajectory, impact marker and separate power display. Same controller in Practice and competitive modes. No changes to projectile physics, game rules, LAN wire format or signing identity. Physical touch comfort and enjoyment remain to be tested." --prerelease

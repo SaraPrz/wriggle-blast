@@ -274,6 +274,14 @@ internal class HarborArt(private val context:android.content.Context) {
         else{val col=gems[color.coerceIn(0,5)];c.save();c.translate(x,y);c.rotate((x+y)*3f)
             path(c,poly(-size*a,-size*.7f*a,size*a,-size*.4f*a,size*.3f*a,size*a),alpha(col,a),alpha(Color.WHITE,a*.6f),.7f);c.restore()}
     }
+    fun aimImpact(c:Canvas,x:Float,y:Float,col:Int){
+        solid(0xff102034.toInt());p.style=Paint.Style.STROKE;p.strokeWidth=6f;c.drawCircle(x,y,14f,p)
+        solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawCircle(x,y,14f,p);p.style=Paint.Style.FILL
+        for(i in 0..3){val a=i*PI/2;val dx=cos(a).toFloat();val dy=sin(a).toFloat()
+            line(c,x+dx*17f,y+dy*17f,x+dx*23f,y+dy*23f,0xff102034.toInt(),6f)
+            line(c,x+dx*17f,y+dy*17f,x+dx*23f,y+dy*23f,col,3f)}
+        dot(c,x,y,4.2f,0xff102034.toInt());dot(c,x,y,2.4f,Color.WHITE)
+    }
     fun target(c:Canvas,x:Float,y:Float,col:Int){
         solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawCircle(x,y,10f,p);p.style=Paint.Style.FILL
         for(i in 0..3){val a=i*PI/2;val dx=cos(a).toFloat();val dy=sin(a).toFloat();line(c,x+dx*13,y+dy*13,x+dx*17,y+dy*17,col,1.8f)}

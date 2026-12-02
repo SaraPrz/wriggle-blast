@@ -198,6 +198,59 @@ fun main() {
         repeat(360){e.step(FlightPhysics.DT,f)}
         check(s.boats.map{it.water}==water&&e.lastImpact[0]!=null&&e.lastPrediction[0]!=null)
     }
+    test("drag mapping uses direction and distance, independent of holding time"){
+        val g=DragShot(108f)
+        g.begin(780f,520f)
+        check(g.update(780f,520f)==null&&g.update(786f,516f)==null)
+        val middle=checkNotNull(g.update(780f,461.5f))
+        check(abs(middle.aim-90f)<.001f&&abs(middle.power-.5f)<.001f)
+        repeat(60){check(g.update(780f,461.5f)==middle)}
+        val right=checkNotNull(g.update(840f,460f));val left=checkNotNull(g.update(720f,460f))
+        check(abs(right.aim-45f)<.001f&&abs(left.aim-135f)<.001f&&abs(right.power-left.power)<.001f)
+        check(g.update(780f,300f)?.power==1f)
+        check(g.update(780f,540f)==null)
+    }
+    test("unified shooting cancels dead-zone returns, canceled events and unpresented gestures"){
+        val g=DragShot(108f)
+        g.begin(780f,520f);check(g.release(780f,520f)==null)
+        g.begin(780f,520f);g.update(780f,430f);g.present();check(g.release(781f,519f)==null)
+        g.begin(780f,520f);g.update(780f,430f);g.present();check(g.release(780f,430f,true)==null)
+        g.begin(780f,520f);g.update(780f,430f);check(g.release(780f,430f)==null)
+        g.begin(780f,520f);g.update(780f,430f);g.present();g.cancel();check(g.release(780f,430f)==null)
+        g.begin(780f,520f);g.update(780f,430f);g.present();g.update(780f,520f);g.update(780f,430f);check(g.release(780f,430f)==null)
+    }
+    test("practice drag release exactly preserves displayed trajectory parameters"){
+        for(dx in listOf(-75f,-35f,0f,35f,75f))for(up in listOf(20f,55f,100f)){
+            val e=Engine(42,practice=true);val s=e.state
+            val g=DragShot(108f);g.begin(780f,520f);g.update(780f+dx,520f-up)
+            val shown=checkNotNull(g.present())
+            val points=mutableListOf<FlightPoint>()
+            val hit=Ballistics.trace(s,0,shown.aim,shown.power,points=points)
+            // An unrendered small final pointer movement must not silently change the shot.
+            val q=checkNotNull(g.release(781f+dx,519f-up));check(q==shown)
+            val actual=mutableListOf<FlightPoint>();e.flightObserver={actual+=FlightPoint(it.x,it.y)}
+            val input=listOf(Input(aim=q.aim,releaseAim=q.aim,power=q.power,fire=1),Input())
+            var steps=0;do{e.step(FlightPhysics.DT,input);steps++}while(s.shots.isNotEmpty()&&steps<370)
+            check(points.size==actual.size+1)
+            for(k in actual.indices)check(kotlin.math.hypot(points[k+1].x-actual[k].x,points[k+1].y-actual[k].y)<=.05f)
+            val end=checkNotNull(e.lastImpact[0]);check(hit.kind==end.kind&&kotlin.math.hypot(hit.x-end.x,hit.y-end.y)<=.05f)
+        }
+    }
+    test("two-thumb movement and drag ownership remain independent in a competitive match"){
+        val p=TouchRoles();check(p.claim(3,0,"move",1));check(p.claim(9,0,"shoot"));check(!p.claim(7,0,"shoot"))
+        val g=DragShot(108f);g.begin(780f,520f);val e=Engine(42)
+        val before=e.state.boats[0].x
+        val q=checkNotNull(g.update(735f,430f))
+        repeat(18){e.step(FlightPhysics.DT,listOf(Input(move=p.direction(0),aim=q.aim,charging=true,power=q.power),Input()))}
+        check(e.state.boats[0].x>before&&g.sample==q)
+        g.present();val shot=checkNotNull(g.release(735f,430f))
+        p.release(9);check(p.direction(0)==1)
+        val b=e.state.boats[0];val expected=FlightPhysics.create(0,b.x,b.water,shot.aim,shot.power,b.ammo)
+        e.step(FlightPhysics.DT,listOf(Input(move=p.direction(0),aim=shot.aim,releaseAim=shot.aim,fire=1,power=shot.power),Input()))
+        val actual=e.state.shots.single()
+        check(abs(actual.vx-expected.vx)<.001f&&abs(actual.vy-(expected.vy+G*FlightPhysics.DT))<.001f)
+        check(!canFire(e.state,0));p.clear();check(p.direction(0)==0)
+    }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
     }
