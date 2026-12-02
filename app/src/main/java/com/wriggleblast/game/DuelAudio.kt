@@ -50,7 +50,7 @@ internal class DuelAudio(private val context:Context) {
         }catch(_:Exception){music?.release();music=null}
     }
     fun setMatch(value:Boolean){inMatch=value;syncMusic()}
-    fun refresh(){sfx=prefs.getInt("sfxVolume",70);musicVolume=prefs.getInt("musicVolume",35);if(sfx==0)pool.autoPause()else if(!paused)pool.autoResume();syncMusic()}
+    fun refresh(){sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0)pool.autoPause()else if(!paused)pool.autoResume();syncMusic()}
     private fun syncMusic(){
         val mp=music?:return
         if(released||!musicReady)return
