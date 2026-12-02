@@ -1,0 +1,23 @@
+# Wriggle Blast project handover
+
+Development branch: `feat/v2-redesign` only. Do not merge to main.
+Last approved baseline for development: b9438db0391e776c2aa2093575f5e8f51607b0f7; published v0.18.0-playtest-build-42, CI run 46806724980. APK application ID com.wriggleblast.game.v2preview; versionCode 26 and versionName 0.18.0-playtest remain until approved release preparation.
+
+## Architecture and assets
+Native Kotlin Android, Canvas rendering. Engine.kt owns state, combat, events, items, lifecycle and Wire snapshots. FlightPhysics.kt owns projectile integration/forecast; ArcadeMotion.kt owns gate, falling objects, ceiling and cosmetic motion; TacticalBot.kt owns CPU. MainActivity.kt/HarborArt.kt handle input and art, Lan.kt/HarborDiscovery.kt/LanMotion.kt handle host authority and guest rendering. DuelAudio.kt and tools/package-audio.py manage audio; see docs/audio-credits.md, drawable resources and art/. Tests: tests/CoreTest.kt and tests/run-core-tests.sh.
+
+## Accepted / rejected
+Keep drag-to-aim release, touch zones, launch power, trajectory accuracy, readable ammo, Easy balance, stationary open gate and closed relocation, original shooter and launch X punishment, nonreflecting outer exit, own-water penalty only, independent Heal/Pump, death/scoring/respawn, modes and LAN, performance. Five items: Bomb, Tide, Heal, Pump, Shield. Color Swap rejected. Lagoon Pals characters/boats rejected as art direction, do not integrate another full redesign until user approval.
+
+## Physical v0.18 playtest
+Characters 2/5, boats 2/5, blocks 3/5, board composition 3/5, background 3/5, inventory 3/5, Heal/Pump 4/5, Shield untested, Easy 4/5, CPU items 3/5, ceiling/water 3/5, rhythm 3/5, falling logic 3/5, sinking 3/5, motion 3/5, ammo 4/5, performance 4/5, SFX 2/5, music 3/5, Worms Blast similarity 3/5, enjoyment 3/5. Unexpected falling objects and water changes; dislikes characters, boats, music, menu.
+
+## Latest technical iteration
+- CI push still tests/builds/signs/uploads artifacts; release only on explicit manual opt-in, version derived from signed APK. Preserve permanent signing identity; never expose or change secrets.
+- Competitive scheduler no longer creates ambient visitors. Explicit test injection remains available internally; Practice retains visitors.
+- Falling objects assigned IDs at creation; bounded host-side trace records cause, responsible shooter (when relevant), source block/shot, X, creation/activation/impact, damage and water displacement. Practice TRACE shows recent events. History clears on round reset. Existing shot ownership and immutable launch X retained.
+- Water displacement for heavy hazards only on transition to settled water; tire bounce harmless. Debris and crates retain existing rules. Surge target clamped before application. Localized cause/amount notices travel in existing burst snapshots. LAN handshake/discovery protocol 17 due to changed semantics.
+- Tests added for no competitive visitors, trace identity and water accounting. Current iteration CI and physical testing pending; do not claim new release verified until CI completes. Existing baseline reported 79 tests, 840 trajectory comparisons, 12 boards.
+
+## Pending
+Full diagnostic audit incl. stale events/round transitions, detailed source-linked water ledger and additional tests, visual concepts, direct inventory layouts, audio comparison, approved art/menu and sinking animation, device and LAN QA. No new weapons. No v0.19 publication without art approval. After approval increment versionCode, set versionName, use existing signed workflow and verify artifact/certificate. Update this document each iteration.

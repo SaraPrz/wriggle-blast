@@ -185,7 +185,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         while(iter.hasNext()){val p=iter.next();p.life-=visualDt;if(p.life<=0f){iter.remove();continue};p.vy+=visualDt*if(p.water)180f else 105f;p.x+=p.vx*visualDt;p.y+=p.vy*visualDt;p.vx*=exp(-visualDt*.8f)}
         currentBursts.clear()
         for(b in state.bursts.take(18)){
-            if(b.kind==7||b.kind==1)continue
+            if(b.kind==7||b.kind==1||b.kind>=15)continue
             val key=b.id;currentBursts.add(key)
             val previous=seenBursts[key]
             if(previous==null||b.ttl>previous+.07f){
