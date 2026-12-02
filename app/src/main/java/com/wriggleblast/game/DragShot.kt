@@ -13,11 +13,12 @@ internal class DragShot(private val radius:Float,private val deadZone:Float=9f){
     var fingerY=0f;private set
     var sample:DragSample?=null;private set
     private var presented:DragSample?=null
+    var awaitingRelease=false;private set
     fun begin(x:Float,y:Float){
-        active=true;originX=x;originY=y;fingerX=x;fingerY=y;sample=null;presented=null
+        active=true;originX=x;originY=y;fingerX=x;fingerY=y;sample=null;presented=null;awaitingRelease=false
     }
     fun update(x:Float,y:Float):DragSample?{
-        if(!active)return null
+        if(!active||awaitingRelease)return sample
         fingerX=x;fingerY=y
         val dx=x-originX;val up=originY-y;val distance=hypot(dx,up)
         sample=if(!distance.isFinite()||distance<=deadZone||up< -deadZone) null
@@ -28,11 +29,15 @@ internal class DragShot(private val radius:Float,private val deadZone:Float=9f){
     }
     /** The renderer marks exactly the parameters used for the visible path and meter. */
     fun present():DragSample? {presented=sample;return presented}
-    /** A final return to the dead zone always cancels, even before another frame is drawn.
-     * Otherwise use the last visible sample, never an unseen final motion. */
-    fun release(x:Float,y:Float,canceled:Boolean=false):DragSample?{
-        val result=if(!canceled&&update(x,y)!=null)presented else null
-        cancel();return result
+    /** Hold the final sample until it is drawn. Even a quick deliberate drag is
+     * shown before it launches, without firing for a tap or an interrupted gesture. */
+    fun requestRelease(x:Float,y:Float,canceled:Boolean=false):Boolean{
+        if(!active||awaitingRelease||canceled||update(x,y)==null){cancel();return false}
+        awaitingRelease=true;presented=null;return true
     }
-    fun cancel(){active=false;sample=null;presented=null}
+    fun consumeRelease():DragSample?{
+        if(!awaitingRelease||presented==null||presented!=sample)return null
+        val result=presented;cancel();return result
+    }
+    fun cancel(){active=false;sample=null;presented=null;awaitingRelease=false}
 }

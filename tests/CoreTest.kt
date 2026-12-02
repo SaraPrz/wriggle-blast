@@ -210,24 +210,26 @@ fun main() {
         check(g.update(780f,300f)?.power==1f)
         check(g.update(780f,540f)==null)
     }
-    test("unified shooting cancels dead-zone returns, canceled events and unpresented gestures"){
+    test("unified shooting cancels taps, dead-zone returns and interruptions"){
         val g=DragShot(108f)
-        g.begin(780f,520f);check(g.release(780f,520f)==null)
-        g.begin(780f,520f);g.update(780f,430f);g.present();check(g.release(781f,519f)==null)
-        g.begin(780f,520f);g.update(780f,430f);g.present();check(g.release(780f,430f,true)==null)
-        g.begin(780f,520f);g.update(780f,430f);check(g.release(780f,430f)==null)
-        g.begin(780f,520f);g.update(780f,430f);g.present();g.cancel();check(g.release(780f,430f)==null)
-        g.begin(780f,520f);g.update(780f,430f);g.present();g.update(780f,520f);g.update(780f,430f);check(g.release(780f,430f)==null)
+        g.begin(780f,520f);check(!g.requestRelease(780f,520f))
+        g.begin(780f,520f);g.update(780f,430f);g.present();check(!g.requestRelease(781f,519f))
+        g.begin(780f,520f);g.update(780f,430f);g.present();check(!g.requestRelease(780f,430f,true))
+        g.begin(780f,520f);g.update(780f,430f);g.present();g.cancel();check(!g.requestRelease(780f,430f))
+        g.begin(780f,520f);check(g.requestRelease(780f,430f));check(g.consumeRelease()==null)
+        val shown=checkNotNull(g.present());check(g.consumeRelease()==shown&&g.consumeRelease()==null)
+        g.begin(780f,520f);check(g.requestRelease(780f,430f));g.cancel();check(g.present()==null&&g.consumeRelease()==null)
     }
     test("practice drag release exactly preserves displayed trajectory parameters"){
         for(dx in listOf(-75f,-35f,0f,35f,75f))for(up in listOf(20f,55f,100f)){
             val e=Engine(42,practice=true);val s=e.state
             val g=DragShot(108f);g.begin(780f,520f);g.update(780f+dx,520f-up)
+            g.present()
+            check(g.requestRelease(781f+dx,519f-up));check(g.consumeRelease()==null)
             val shown=checkNotNull(g.present())
             val points=mutableListOf<FlightPoint>()
             val hit=Ballistics.trace(s,0,shown.aim,shown.power,points=points)
-            // An unrendered small final pointer movement must not silently change the shot.
-            val q=checkNotNull(g.release(781f+dx,519f-up));check(q==shown)
+            val q=checkNotNull(g.consumeRelease());check(q==shown)
             val actual=mutableListOf<FlightPoint>();e.flightObserver={actual+=FlightPoint(it.x,it.y)}
             val input=listOf(Input(aim=q.aim,releaseAim=q.aim,power=q.power,fire=1),Input())
             var steps=0;do{e.step(FlightPhysics.DT,input);steps++}while(s.shots.isNotEmpty()&&steps<370)
@@ -243,7 +245,7 @@ fun main() {
         val q=checkNotNull(g.update(735f,430f))
         repeat(18){e.step(FlightPhysics.DT,listOf(Input(move=p.direction(0),aim=q.aim,charging=true,power=q.power),Input()))}
         check(e.state.boats[0].x>before&&g.sample==q)
-        g.present();val shot=checkNotNull(g.release(735f,430f))
+        g.present();check(g.requestRelease(735f,430f));g.present();val shot=checkNotNull(g.consumeRelease())
         p.release(9);check(p.direction(0)==1)
         val b=e.state.boats[0];val expected=FlightPhysics.create(0,b.x,b.water,shot.aim,shot.power,b.ammo)
         e.step(FlightPhysics.DT,listOf(Input(move=p.direction(0),aim=shot.aim,releaseAim=shot.aim,fire=1,power=shot.power),Input()))

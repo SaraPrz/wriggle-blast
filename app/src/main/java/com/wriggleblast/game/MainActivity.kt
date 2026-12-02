@@ -98,9 +98,9 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         frozen()->"pause"
         else->"play"
     }
-    private fun clearControls(){
+    private fun clearControls(keepReleased:Boolean=false){
         pointers.clear()
-        for(i in 0..1){gestures[i].cancel();controls[i]=controls[i].copy(move=0,charging=false)}
+        for(i in 0..1){if(!keepReleased||!gestures[i].awaitingRelease)gestures[i].cancel();controls[i]=controls[i].copy(move=0,charging=gestures[i].awaitingRelease)}
         syncGuest()
     }
     private fun requestPause(){
@@ -313,6 +313,13 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         android.os.Trace.beginSection("Wriggle.draw")
         canvas.drawColor(0xFF142A36.toInt());canvas.save();canvas.translate(ox,oy);canvas.scale(scale,scale);drawArena(canvas);canvas.restore()
         android.os.Trace.endSection()
+        // Commit only after the final trajectory and power meter have been rendered together.
+        if(screen()=="play"&&!paused){for(s in 0..1){
+            val q=gestures[s].consumeRelease()?:continue
+            val i=controls[s]
+            if(readyToShoot(s)){controls[s]=i.copy(aim=q.aim,charging=false,fire=i.fire+1,power=q.power,releaseAim=q.aim);pendingUntil[s]=System.nanoTime()+350_000_000L}
+            else controls[s]=i.copy(charging=false)
+        };syncGuest()}
         val end=System.nanoTime()
         if(screen()=="play"&&!paused){
             val cost=end-start+simNanos;frameCount++;frameCpu+=cost;frameWorst=max(frameWorst,cost);if(cost>16_666_667L)frameSlow++
@@ -556,14 +563,14 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(state.roundWinner!=-1||state.countdown>0f){clearControls();return true}
         when(actionMasked){
             MotionEvent.ACTION_DOWN,MotionEvent.ACTION_POINTER_DOWN->{
-                if(actionMasked==MotionEvent.ACTION_DOWN)clearControls()
+                if(actionMasked==MotionEvent.ACTION_DOWN)clearControls(keepReleased=true)
                 if(x !in 0f..WIDTH||y !in 0f..HEIGHT)return true
                 val s=side(x);if(!owns(s))return true
                 val f=fraction(s,x);val zone=actions.indices.firstOrNull{f>=boundaries[it]&&f<boundaries[it+1]}?:actions.lastIndex
                 val action=if(y>=deckTop)actions[zone]else return true
                 val role=when(action){"left","right"->"move";else->action}
                 val dir=if(action=="left")-1 else if(action=="right")1 else 0
-                if(role=="shoot"&&!readyToShoot(s))return true
+                if(role=="shoot"&&(!readyToShoot(s)||gestures[s].active))return true
                 if(gestures[s].active&&role!="move"&&role!="shoot")return true
                 if(!pointers.claim(id,s,role,dir))return true
                 when(role){
@@ -583,12 +590,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                     when(p.role){
                         "move"->controls[s]=i.copy(move=0)
                         "shoot"->{
-                            val q=gestures[s].release(x,y,canceled)
-                            if(q!=null&&readyToShoot(s)){
-                                controls[s]=i.copy(aim=q.aim,charging=false,fire=i.fire+1,power=q.power,releaseAim=q.aim)
-                                // Keep release payload immutable until the simulation has time to acknowledge it.
-                                pendingUntil[s]=System.nanoTime()+350_000_000L
-                            }else controls[s]=i.copy(charging=false)
+                            val valid=readyToShoot(s)&&gestures[s].requestRelease(x,y,canceled)
+                            if(!valid)gestures[s].cancel()
+                            val q=gestures[s].sample
+                            controls[s]=if(valid&&q!=null)i.copy(aim=q.aim,charging=true,power=q.power)else i.copy(charging=false)
                         }
                         "bomb","tide","repair"->{
                             val kind=when(p.role){"tide"->1;"repair"->2;else->0}
@@ -598,7 +603,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                         }
                     }
                 }
-                if(actionMasked==MotionEvent.ACTION_UP){clearControls();performClick()}
+                if(actionMasked==MotionEvent.ACTION_UP){clearControls(keepReleased=true);performClick()}
             }
         }
         syncGuest();invalidate();return true
