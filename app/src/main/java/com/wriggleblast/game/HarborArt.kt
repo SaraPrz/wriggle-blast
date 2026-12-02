@@ -236,8 +236,22 @@ internal class HarborArt(private val context:android.content.Context) {
         label(c,"NEXT",x+148f,y+21f,10f,cream,true,true)
         gem(c,x+148f,y+36f,if(bomb)ammo else next,11f)
     }
+    fun reward(c:Canvas,r:Reward,t:Float){
+        val x=r.x;val y=r.y+if(r.floating>=0f)sin(t*5f+r.id)*2f else 0f
+        c.save();c.translate(x,y)
+        if(r.kind==0){val scale=.35f+.65f*abs(cos(r.age*7f));c.scale(scale,1f);dot(c,0f,0f,11f,0xff573d31.toInt());dot(c,0f,0f,9f,0xfff1b84c.toInt());dot(c,0f,0f,6f,0xffffe39b.toInt());label(c,"·",0f,4f,15f,0xffab7234.toInt(),true,true)}
+        else{c.rotate(r.age*80f);val star=Path();for(i in 0..9){val q=i*PI/5-PI/2;val rr=if(i%2==0)15f else 6.5f;val xx=cos(q).toFloat()*rr;val yy=sin(q).toFloat()*rr;if(i==0)star.moveTo(xx,yy)else star.lineTo(xx,yy)};star.close();path(c,star,0xffffd66b.toInt(),0xff604632.toInt(),2f);dot(c,-2f,-2f,3f,0xfffff5c5.toInt())}
+        c.restore()
+    }
+    fun lightningArc(c:Canvas,a:LightningArc){
+        val f=(1f-a.age/.42f).coerceIn(0f,1f);if(f<=0)return
+        val dx=a.toX-a.x;val dy=a.toY-a.y;val length=hypot(dx,dy).coerceAtLeast(1f)
+        var x=a.x;var y=a.y
+        for(i in 1..5){val q=i/5f;val offset=if(i==5)0f else sin(a.id*.7f+i*2.1f)*12f;val nx=a.x+dx*q-dy/length*offset;val ny=a.y+dy*q+dx/length*offset;line(c,x,y,nx,ny,alpha(0xff54c7ff.toInt(),f*.75f),6f);line(c,x,y,nx,ny,alpha(0xfff2ffff.toInt(),f),2.6f);x=nx;y=ny}
+    }
     fun effect(c:Canvas,b:Burst){
         when(b.kind){
+            22->{val f=(b.ttl/.38f).coerceIn(0f,1f);for(j in 0..7){val q=j*PI/4;val rr=32f+(1-f)*30f;val xx=b.x+cos(q).toFloat()*rr;val yy=b.y+sin(q).toFloat()*rr;dot(c,xx,yy,4f*f,alpha(0xffa5f2ff.toInt(),f))}}
             21->{val f=(b.ttl/.38f).coerceIn(0f,1f);solid(alpha(0xffa5f2ff.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=2f;c.drawCircle(b.x,b.y,42f+(1-f)*18f,p);p.style=Paint.Style.FILL;label(c,"SHIELD ENDED",b.x,b.y-49f,12f,alpha(Color.WHITE,f),true,true)}
             20->{val f=(b.ttl/.38f).coerceIn(0f,1f);glowSpot(c,b.x,b.y,25f,alpha(0xffa5f2ff.toInt(),f));for(j in 0..4){val angle=j*PI*2/5;val dx=cos(angle).toFloat();val dy=sin(angle).toFloat();val rr=10f+(1-f)*30f;line(c,b.x,b.y,b.x+dx*rr,b.y+dy*rr,alpha(0xffa5f2ff.toInt(),f),2.5f);dot(c,b.x+dx*rr,b.y+dy*rr,2f,alpha(Color.WHITE,f))}}
             0->explosion(c,b)
@@ -382,7 +396,7 @@ internal class HarborArt(private val context:android.content.Context) {
         for(i in 0..4){val u=(age*1.5f+i*.21f)%1f;dot(c,b.x+(i-2)*9f,water+18f*(1f-u),2f+(i%3)*.65f,alpha(0xffddfff8.toInt(),fade*(1f-u)*.7f))}
     }
 
-    fun shield(c:Canvas,x:Float,water:Float,time:Float){glowSpot(c,x,water-39f,48f,0x3377e8ff);solid(0x33ffb3d4);c.drawOval(x-45f,water-89f,x+45f,water+12f,p);solid(alpha(Item.SHIELD.color,.8f));p.style=Paint.Style.STROKE;p.strokeWidth=3f;c.drawOval(x-45f,water-89f,x+45f,water+12f,p);p.style=Paint.Style.FILL;label(c,"SHIELD "+ceil(time).toInt(),x,water-94f,12f,Item.SHIELD.color,true,true)}
+    fun shield(c:Canvas,x:Float,water:Float,time:Float,hits:Int=2){glowSpot(c,x,water-39f,48f,if(hits>1)0x5577e8ff else 0x2277e8ff);solid(if(hits>1)0x33ffb3d4 else 0x17ffb3d4);c.drawOval(x-45f,water-89f,x+45f,water+12f,p);solid(alpha(Item.SHIELD.color,.8f));p.style=Paint.Style.STROKE;p.strokeWidth=if(hits>1)4f else 2f;c.drawOval(x-45f,water-89f,x+45f,water+12f,p);p.style=Paint.Style.FILL;label(c,"SHIELD "+hits+" · "+ceil(time).toInt(),x,water-94f,12f,Item.SHIELD.color,true,true)}
     fun boatFeedback(c:Canvas,x:Float,y:Float,hit:Float,pickup:Float,damage:Int,item:Int=0){
         if(hit>0f){
             val age=1f-hit
