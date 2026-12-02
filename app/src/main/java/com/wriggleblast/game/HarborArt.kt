@@ -316,14 +316,13 @@ internal class HarborArt(private val context:android.content.Context) {
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
     }
-    fun sinking(c:Canvas,side:Int,b:Boat,time:Float,motion:CaptainMotion){
+    fun sinking(c:Canvas,side:Int,b:Boat,time:Float,motion:CaptainMotion,age:Float=b.lifeTime,water:Float=b.water){
         if(b.phase==LifePhase.ELIMINATED||b.phase==LifePhase.ALIVE)return
-        val age=b.lifeTime
         val progress=(age/SinkingMotion.DURATION).coerceIn(0f,1f)
         if(b.phase==LifePhase.SINKING){
             c.save()
-            c.clipRect(side*500f,43f,(side+1)*500f,b.water+1f)
-            c.translate(b.x,b.water+SinkingMotion.depth(age))
+            c.clipRect(side*500f,43f,(side+1)*500f,water+1f)
+            c.translate(b.x,water+SinkingMotion.depth(age))
             c.rotate(SinkingMotion.tilt(age,b.deathCause),0f,-8f)
             character(c,side,0f,0f,if(b.deathCause==2)90f else b.aim,b.ammo,time,hit=true,motion=motion)
             c.restore()
@@ -333,13 +332,13 @@ internal class HarborArt(private val context:android.content.Context) {
         for(i in 0..2){
             val spread=24f+age*18f+i*12f
             solid(alpha(0xffcbfff3.toInt(),fade*.48f));p.style=Paint.Style.STROKE;p.strokeWidth=2f
-            c.drawOval(b.x-spread,b.water-4f-i*2f,b.x+spread,b.water+4f+i*3f,p);p.style=Paint.Style.FILL
+            c.drawOval(b.x-spread,water-4f-i*2f,b.x+spread,water+4f+i*3f,p);p.style=Paint.Style.FILL
         }
         for(i in 0..4){
             val u=(age*1.7f+i*.21f)%1f;val bx=b.x+(i-2)*9f+sin(age*4f+i)*3f
-            dot(c,bx,b.water+27f*(1f-u),2f+(i%3)*.65f,alpha(0xffddfff8.toInt(),fade*(1f-u)*.7f))
+            dot(c,bx,water+27f*(1f-u),2f+(i%3)*.65f,alpha(0xffddfff8.toInt(),fade*(1f-u)*.7f))
         }
-        if(age<.55f)label(c,"!",b.x,b.water-86f-age*12f,25f,alpha(cream,1f-age/.55f),true,true)
+        if(age<.55f)label(c,"!",b.x,water-86f-age*12f,25f,alpha(cream,1f-age/.55f),true,true)
     }
     fun boatFeedback(c:Canvas,x:Float,y:Float,hit:Float,pickup:Float,damage:Int,item:Int=0){
         if(hit>0f){

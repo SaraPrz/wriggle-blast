@@ -397,7 +397,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
                 art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s])
-            }else art.sinking(c,s,b,visualTime,captains[s])
+            }else art.sinking(c,s,b,visualTime,captains[s],if(interpolate)lanMotion.lifeTime(s,state,now)else b.lifeTime,wy)
         }
         state.shots.forEach{shot->if(interpolate){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}
         for(d in state.debris){val water=if(interpolate)lanMotion.water(d.side,state,now)else state.boats[d.side].water

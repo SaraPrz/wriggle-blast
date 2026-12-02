@@ -329,6 +329,11 @@ fun main() {
             check(e.spawnHazard(0,HazardKind.DUCK));h.publish(e.state)
             until{c.latest?.hazards?.size==1}
             val synced=checkNotNull(c.latest);check(synced.hazards==e.state.hazards&&MovingGate.top(synced.time)==MovingGate.top(e.state.time))
+            b.hp=10;b.lives=1;b.invuln=0f;e.state.shots.clear();e.state.shots+=Shot(0,b.x,b.water-17f,0f,0f,0,age=.5f)
+            e.step(FlightPhysics.DT,listOf(Input(),h.remote));h.publish(e.state)
+            until{c.latest?.boats?.get(1)?.phase==LifePhase.SINKING};check(c.latest!!.winner==-1&&c.latest!!.boats[1].lives==0)
+            repeat(160){e.step(FlightPhysics.DT,listOf(Input(),h.remote))};h.publish(e.state)
+            until{c.latest?.winner==0};check(c.latest!!.boats[1].phase==LifePhase.ELIMINATED)
         }finally{c.close();h.close()}
     }
     test("ceiling moves continuously and new rows enter above the rail"){
@@ -700,8 +705,8 @@ fun main() {
         repeat(75){e.step(1f/60,listOf(Input(),Input(aim=90f,fire=1,power=1f)))}
         check(st.cells.none{it==c})
     }
-    test("tactical bot prioritizes hittable matching groups"){
-        val e=Engine(25);val s=e.state;s.cells.clear();val b=s.boats[1];b.ammo=2
+    test("tactical bot prioritizes hittable matching groups against a protected rival"){
+        val e=Engine(25);val s=e.state;s.cells.clear();s.boats[0].invuln=6f;val b=s.boats[1];b.ammo=2
         for(col in 3..7)s.cells+=Cell(1,0,col,2)
         b.x=Cell(1,0,5,2).x
         val p=TacticalBot(kotlin.random.Random(1)).choose(s,1,BotDifficulty.HARD)

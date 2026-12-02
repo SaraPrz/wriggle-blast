@@ -8,6 +8,7 @@ internal class LanMotion {
     private var startAt=0L
     private val fromX=FloatArray(2)
     private val fromWater=FloatArray(2)
+    private val fromLifeTime=FloatArray(2)
     private val fromShotX=FloatArray(2)
     private val fromShotY=FloatArray(2)
     private val smoothShot=BooleanArray(2)
@@ -24,9 +25,10 @@ internal class LanMotion {
         val old=target
         for(s in 0..1){
             val b=next.boats[s];val before=old?.boats?.get(s)
-            val continuous=old!=null&&old.round==next.round&&before!=null&&before.lives==b.lives
+            val continuous=old!=null&&old.round==next.round&&before!=null&&before.lives==b.lives&&before.phase==b.phase&&before.respawnSerial==b.respawnSerial
             fromX[s]=if(continuous&&abs(before!!.x-b.x)<65f)boatX(s,old!!,now)else b.x
             fromWater[s]=if(continuous&&abs(before!!.water-b.water)<65f)water(s,old!!,now)else b.water
+            fromLifeTime[s]=if(continuous&&before!!.deathSerial==b.deathSerial)lifeTime(s,old!!,now)else b.lifeTime
             val shot=next.shots.firstOrNull{it.owner==s}
             val prior=old?.shots?.firstOrNull{it.owner==s}
             smoothShot[s]=continuous&&shot!=null&&prior!=null&&shot.age>=prior.age&&shot.color==prior.color&&shot.bomb==prior.bomb&&abs(shot.x-prior.x)<85f&&abs(shot.y-prior.y)<85f
@@ -49,6 +51,7 @@ internal class LanMotion {
     }
     fun boatX(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].x else mix(fromX[side],state.boats[side].x,fraction(now))
     fun water(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].water else mix(fromWater[side],state.boats[side].water,fraction(now))
+    fun lifeTime(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].lifeTime else mix(fromLifeTime[side],state.boats[side].lifeTime,fraction(now))
     fun debrisX(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.x,d.x,fraction(now))}?:d.x
     fun debrisY(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.y,d.y,fraction(now))}?:d.y
     fun debrisAngle(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.angle,d.angle,fraction(now))}?:d.angle
