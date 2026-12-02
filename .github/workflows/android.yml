@@ -15,8 +15,8 @@ on:
       - 'tools/package-audio.py'
       - 'tools/original-audio.py'
       - 'tools/verify-apk-audio.py'
-      - 'tools/import-claude-audio.py'
-      - 'audio-packs/claude/**'
+      - 'tools/import-audio-pack.py'
+      - 'audio-packs/original/**'
       - '**.gradle.kts'
       - '.github/workflows/android.yml'
 permissions:
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Require complete game source
         run: |
-          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide FlightPhysics TouchRoles LanMotion FrameMonitor DragShot ArcadeMotion; do
+          for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide FlightPhysics TouchRoles LanMotion FrameMonitor DragShot ArcadeMotion OriginalAudioPack; do
             test -s "app/src/main/java/com/wriggleblast/game/$f.kt"
           done
       - uses: actions/setup-java@v4
@@ -47,15 +47,16 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Core JVM tests
         run: bash tests/run-core-tests.sh
-      - name: Import exact supplied Claude pack or block publication
+      - name: Import exact supplied original audio pack or block publication
         run: |
-          if [ ! -f audio-packs/claude/Wriggle_Blast_Audio_Pack.zip ]; then
+          if [ ! -f audio-packs/original/Wriggle_Blast_Audio_Pack.zip ]; then
             echo '::warning::Exact audio archive not yet in repository; compile source only, then fail release gate.'
             gradle :app:compileReleaseKotlin --no-daemon
-            echo '::error::Required audio-packs/claude/Wriggle_Blast_Audio_Pack.zip missing. No partial release.'
+            echo '::error::Required audio-packs/original/Wriggle_Blast_Audio_Pack.zip missing. No partial release.'
             exit 1
           fi
-          python3 tools/import-claude-audio.py
+          test "$(git hash-object audio-packs/original/Wriggle_Blast_Audio_Pack.zip)" = '9293c1ba898ab36b9e244551040382fdb31a214d'
+          python3 tools/import-audio-pack.py
       - name: Install audio packaging dependency
         run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
       - name: Package licensed audio and verify decoding

@@ -13,13 +13,14 @@ import kotlin.random.Random
 /** Pack catalog generated from the exact supplied archive. No network or synthesis at runtime.
  * One-shots only in this pool. Music continues through DuelAudio's streaming MediaPlayer.
  * Voices are loaded for at most two active captains, plus a temporary preview selection. */
-internal class ClaudeAudio(private val context:Context) {
+internal class OriginalAudioPack(private val context:Context) {
     private data class Entry(val names:List<String>,val gain:Float,val priority:Int,val duration:Float,val stereo:Boolean,val loop:Boolean)
     private val catalog=linkedMapOf<String,Entry>()
     private val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private var pool:SoundPool?=null
     private val loaded=mutableMapOf<String,IntArray>()
     private val ready=mutableSetOf<Int>()
+    private val failedSamples=mutableSetOf<Int>()
     private val lastVariant=mutableMapOf<String,Int>()
     private val lastTime=mutableMapOf<String,Long>()
     private val voiceAt=LongArray(2)
@@ -46,9 +47,9 @@ internal class ClaudeAudio(private val context:Context) {
     private val maxBytes=16L*1024*1024
     private val core=listOf("cannon_fire","cannon_reload","projectile_bounce","projectile_miss","direct_hit","bomb_launch","bomb_explosion","lightning_launch","lightning_chain","lightning_impact","block_hit","block_recolor","block_match_small","block_match_medium","block_match_large","block_chain","block_detach","block_water_impact","supply_release","supply_splash","item_pickup","item_select","item_armed","item_unavailable","heal_activate","pump_activate","tide_activate","shield_activate","shield_absorb","shield_break","shield_expire","falling_warning","anvil_fall","anvil_impact","safe_fall","safe_impact","tire_bounce","rubber_duck_squeak","heavy_object_splash","small_splash","medium_splash","large_splash","water_rising","water_lowering","gate_open","gate_close","gate_relocate","ceiling_warning","round_countdown","round_start","button_tap","button_back","menu_open","character_select","match_start","victory_jingle","defeat_jingle","draw_jingle","round_complete","sink_layer_creak","sink_layer_splash","sink_layer_bubbles","sink_layer_disappear")
     init {
-        try{context.assets.open("claude_audio/catalog.tsv").bufferedReader().useLines{lines->lines.forEach{line->
+        try{context.assets.open("original_audio/catalog.tsv").bufferedReader().useLines{lines->lines.forEach{line->
             val p=line.split('\t');if(p.size==7)catalog[p[0]]=Entry(p[6].split(','),p[1].toFloat(),PackAudioRules.priority(p[2].toInt()),p[3].toFloat(),p[4]=="stereo",p[5].startsWith("yes"))
-        }}}catch(ex:Exception){android.util.Log.e("WriggleAudio","Claude catalog unavailable",ex)}
+        }}}catch(ex:Exception){android.util.Log.e("WriggleAudio","Original pack catalog unavailable",ex)}
     }
     private fun bytes(e:Entry)=ceil(e.duration*44100*2*(if(e.stereo)2 else 1)).toLong()*e.names.size
     private fun load(key:String){
@@ -72,7 +73,7 @@ internal class ClaudeAudio(private val context:Context) {
         enabled=value
         if(!value){releasePool();return}
         val p=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build();pool=p
-        p.setOnLoadCompleteListener{sp,id,status->if(pool===sp&&status==0&&loaded.values.any{it.contains(id)})ready.add(id)else if(status!=0)android.util.Log.w("WriggleAudio","Claude sample load failed: "+id)}
+        p.setOnLoadCompleteListener{sp,id,status->if(pool===sp&&status==0&&loaded.values.any{it.contains(id)})ready.add(id)else if(status!=0){failedSamples.add(id);android.util.Log.w("WriggleAudio","Original pack sample load failed: "+id)}}
         core.forEach(::load)
         current.filter{it>=0}.distinct().forEach{voiceKeys(it).forEach(::load)}
         syncEnvironment()
@@ -89,24 +90,26 @@ internal class ClaudeAudio(private val context:Context) {
         voiceKeys(id).forEach(::load)
     }
     private fun stream(key:String,volume:Float,pan:Float,throttle:Boolean=true,previewing:Boolean=false):Int{
-        if(!enabled||(frozen&&!previewing)||volume<=0)return 0
-        val p=pool?:return 0;val e=catalog[key]?:return 0
-        load(key);val ids=loaded[key]?:return 0
-        val choices=ids.filter{it in ready};if(choices.isEmpty())return 0
-        val now=SystemClock.elapsedRealtime();val gap=when{key.contains("splash")||key.contains("impact")->180L;key.startsWith("block_")->100L;else->65L}
+        if(volume<=0||(frozen&&!previewing))return -2
+        if(!enabled)return -3
+        val p=pool?:return -3;val e=catalog[key]?:return -3
+        load(key);val ids=loaded[key]?:return -4
+        if(ids.all{it==0})return -3
+        val choices=ids.filter{it in ready};if(choices.isEmpty())return if(ids.filter{it!=0}.all{it in failedSamples})0 else -4
+        val now=SystemClock.elapsedRealtime();val gap=when{key.contains("splash")||key.contains("impact")->180L;key.startsWith("block_")->230L;key=="item_pickup"->240L;else->65L}
         if(throttle&&now-(lastTime[key]?:-10000L)<gap)return -1
         val previous=lastVariant[key]?:0
         val previousIndex=choices.indexOf(previous)
         val id=choices[PackAudioRules.variant(choices.size,previousIndex,Random.nextInt())]
-        lastVariant[key]=id;lastTime[key]=now
+        lastVariant[key]=id
         val v=(volume*e.gain).coerceIn(0f,.9f)
         val side=pan.coerceIn(-1f,1f)
-        return p.play(id,v*(1f-max(0f,side)*.45f),v*(1f-max(0f,-side)*.45f),e.priority,0,1f)
+        val result=p.play(id,v*(1f-max(0f,side)*.45f),v*(1f-max(0f,-side)*.45f),e.priority,0,1f);if(result>0)lastTime[key]=now;return result
     }
     fun play(key:String,volume:Float,pan:Float,previewing:Boolean=false):Boolean{
-        if(!enabled||key !in catalog)return false
-        // A throttled or loading event is consumed, not duplicated with a legacy effect.
-        val id=stream(key,volume,pan,!previewing,previewing);if(previewing&&id>0)previewStreams.add(id);return true
+        val id=stream(key,volume,pan,!previewing,previewing);if(previewing&&id>0)previewStreams.add(id)
+        val delivery=PackAudioRules.delivery(id);if(key.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate $key $delivery")
+        return !delivery.fallback
     }
     fun voice(side:Int,id:Int,reaction:String,volume:Float,pan:Float){
         if(side !in 0..1||!enabled||frozen||volume<=0)return
@@ -144,9 +147,9 @@ internal class ClaudeAudio(private val context:Context) {
             // CI enforces uncompressed raw resources for the exact pack.
             val fd=context.resources.openRawResourceFd(res)?:throw java.io.IOException("Missing raw descriptor")
             fd.use{mp.setDataSource(it.fileDescriptor,it.startOffset,it.length)};mp.isLooping=loop
-            mp.setOnPreparedListener{onReady(it)};mp.setOnErrorListener{m,what,extra->android.util.Log.e("WriggleAudio","Claude streaming $key: $what/$extra");onError(m);true}
+            mp.setOnPreparedListener{onReady(it)};mp.setOnErrorListener{m,what,extra->android.util.Log.e("WriggleAudio","Original pack streaming $key: $what/$extra");onError(m);true}
             mp.prepareAsync();return mp
-        }catch(ex:Exception){android.util.Log.e("WriggleAudio","Claude streaming $key",ex);mp.release();return null}
+        }catch(ex:Exception){android.util.Log.e("WriggleAudio","Original pack streaming $key",ex);mp.release();return null}
     }
     fun environment(match:Boolean,volume:Float){inMatch=match;environmentVolume=volume.coerceIn(0f,1f);syncEnvironment()}
     private fun syncEnvironment(){
@@ -165,6 +168,6 @@ internal class ClaudeAudio(private val context:Context) {
     private fun stopCue(){val had=cue!=null;cue?.release();cue=null;cueReady=false;if(had)onDuck?.invoke()}
     fun paused(value:Boolean){if(frozen==value)return;frozen=value;if(value){cancelPreview();pool?.autoPause()}else pool?.autoResume();syncEnvironment();syncCue();onDuck?.invoke()}
     fun reset(){cancelPreview();stopCue();sinkStreams.forEach{list->list.forEach{pool?.stop(it)};list.clear()};voiceStream.forEach{pool?.stop(it)};voiceStream.fill(0);voiceAt.fill(0);sinkSerial.fill(0);sinkMask.fill(0);lastTime.clear()}
-    private fun releasePool(){reset();ambient?.release();ambient=null;ambientReady=false;pool?.release();pool=null;loaded.clear();ready.clear();lastVariant.clear();decodedBudget=0}
+    private fun releasePool(){reset();ambient?.release();ambient=null;ambientReady=false;pool?.release();pool=null;loaded.clear();ready.clear();failedSamples.clear();lastVariant.clear();decodedBudget=0}
     fun release(){enabled=false;releasePool()}
 }

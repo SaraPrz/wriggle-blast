@@ -22,7 +22,7 @@ fun main() {
         }
         val roles=TouchRoles();check(roles.claim(1,0,"item5"));check(!roles.claim(3,0,"item0"));check(roles.claim(3,1,"item0"));check(roles.claim(2,0,"move",1));check(roles.release(1)?.role=="item5"&&roles.direction(0)==1)
     }
-    test("Claude audio priority, variant and lifecycle rules"){
+    test("Original audio priority, variant and lifecycle rules"){
         check(PackAudioRules.priority(1)>PackAudioRules.priority(5))
         check(PackAudioRules.species[1]=="ghost"&&PackAudioRules.species.size==6)
         for(n in 2..4)for(previous in 0 until n)for(draw in -9..9){val v=PackAudioRules.variant(n,previous,draw);check(v in 0 until n&&v!=previous)}
@@ -44,6 +44,10 @@ fun main() {
     test("seeded board bag avoids repeats and variations preserve fairness"){
         val a=BoardBag(13);val b=BoardBag(13);val seen=mutableSetOf<Int>()
         repeat(BoardLayouts.patterns.size){val i=a.next();check(i==b.next()&&seen.add(i));val v=a.variation();check(v==b.variation());val x=BoardLayouts.cells(i,0,variation=v);val y=BoardLayouts.cells(i,1,variation=v);check(x.map{Triple(it.row,it.col,it.color)}==y.map{Triple(it.row,it.col,it.color)}&&x.map{it.supply}==y.map{it.supply})}
+    }
+    test("audio migration and delivery fallback semantics"){
+        check(PackAudioRules.musicIndex("music_01_main_menu",0)==1&&PackAudioRules.musicIndex("music_02_arcade_duel",0)==6&&PackAudioRules.musicIndex("music_04_floating_adventure",0)==7&&PackAudioRules.musicIndex("music_05_island_trouble",0)==8)
+        check(!PackAudioRules.delivery(-1).fallback&&!PackAudioRules.delivery(-2).fallback&&PackAudioRules.delivery(-4).fallback&&PackAudioRules.delivery(0).fallback&&PackAudioRules.delivery(-3).fallback)
     }
     test("matching group destroyed, disconnected cells fall"){
         val e=Engine(1);val s=e.state;s.cells.clear();val a=Cell(0,0,1,1);val b=Cell(0,1,1,1);val c=Cell(0,2,1,2);val d=Cell(0,0,8,2);s.cells.addAll(listOf(a,b,c,d));e.impact(Shot(0,a.x,a.y,0f,0f,1),a);check(s.cells==listOf(d));check(s.debris.any{!it.crate&&it.color==2})

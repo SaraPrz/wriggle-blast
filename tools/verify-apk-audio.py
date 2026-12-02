@@ -38,12 +38,13 @@ with zipfile.ZipFile(apk_path) as apk:
 print("APK_AUDIO six compiled music resources decode with audible signal; 54 required effects mapped")
 
 with zipfile.ZipFile(apk_path) as apk:
-    packaged=json.loads(apk.read("assets/claude_audio/sha256.json"))
-    source=json.loads(pathlib.Path("app/src/main/assets/claude_audio/sha256.json").read_text())
-    assert packaged==source and len(source)==361
-    catalog=apk.read("assets/claude_audio/catalog.tsv").decode()
+    packaged=json.loads(apk.read("assets/original_audio/sha256.json"))
+    source=json.loads(pathlib.Path("app/src/main/assets/original_audio/sha256.json").read_text())
+    assert packaged==source and len(source)==358
+    assert all('original_pack_'+key not in source and 'original_pack_'+key not in mapping for key in ('music_01_main_menu','music_03_mischievous_waters','music_06_rising_tension'))
+    catalog=apk.read("assets/original_audio/catalog.tsv").decode()
     names=[name for row in catalog.splitlines() for name in row.split("\t")[6].split(",")]
-    assert len(names)==361 and set(names)==set(source)
+    assert len(names)==358 and set(names)==set(source)
     assert not any("generator_source/" in n or "/previews/" in n for n in apk.namelist())
     def check_pack(name):
         paths=mapping.get(name,set());assert len(paths)==1,(name,paths)
@@ -58,9 +59,9 @@ with zipfile.ZipFile(apk_path) as apk:
         samples=array.array("h");samples.frombytes(raw)
         rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768
         assert len(samples)>0 and rms>.0001,(name,len(samples),rms)
-        if name.startswith("claude_music_"):assert len(samples)>8000*5
+        if name.startswith("original_pack_music_"):assert len(samples)>8000*5
         return name,len(samples)/8000,rms
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
         for name,duration,rms in executor.map(check_pack,sorted(source)):
-            if name.startswith("claude_music_"):print(f"APK_CLAUDE {name} duration={duration:.2f} rms={rms:.5f}")
-print("APK_CLAUDE all 361 exact original resources mapped, decoded, non-silent; previews and generator excluded")
+            if name.startswith("original_pack_music_"):print(f"APK_ORIGINAL_PACK {name} duration={duration:.2f} rms={rms:.5f}")
+print("APK_ORIGINAL_PACK all 358 selected original resources mapped, decoded, non-silent; previews and generator excluded")

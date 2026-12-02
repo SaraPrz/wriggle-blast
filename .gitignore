@@ -6,3 +6,7 @@ local.properties
 *.apk
 
 /app/src/main/res/raw/*.ogg
+
+# Generated audio pack runtime resources
+/app/src/main/res/raw/original_pack_*.ogg
+/app/src/main/assets/original_audio/
