@@ -331,7 +331,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val now=System.nanoTime()
         for(s in 0..1)art.water(c,s*500f,500f,if(mode=="guest")lanMotion.water(s,state,now)else state.boats[s].water,visualTime)
         for(s in 0..1)art.wood(c,s*500f+5,43f,480f,7f)
-        c.save();if(shake>.1f)c.translate(sin(visualTime*67f)*shake,cos(visualTime*59f)*shake*.35f)
+        c.save();if(shake>.1f&&!gestures.any{it.active})c.translate(sin(visualTime*67f)*shake,cos(visualTime*59f)*shake*.35f)
         state.cells.forEach{art.liveGem(c,it,visualTime,state.boats[it.side].ammo)}
         art.barrier(c,state.gateOpen,state.time)
         for(s in 0..1){
@@ -351,8 +351,6 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         state.debris.forEach{art.floatingItem(c,it,state.boats[it.side].water,visualTime)}
         state.bursts.take(24).forEach{b->val side=if(b.x<500f)0 else 1;val water=state.boats[side].water;if(abs(b.y-water)<9f)art.waterImpact(c,b.x,water,(1f-b.ttl/.38f).coerceIn(0f,1f))else art.explosion(c,b)}
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
-        // Draw the complete guide above gems, cannon, water and effects, not behind them.
-        if(screen()=="play")for(s in 0..1)if(owns(s)&&gestures[s].active)trajectory(c,s)
         c.restore()
         if(matchFlash>0f&&screen()=="play"){art.label(c,"MATCH ×$matchSize",500f,102f-(1f-matchFlash)*10f,23f,((matchFlash*255).toInt() shl 24) or 0xffe6a1,true,true)}
         for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu")
@@ -361,6 +359,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         art.button(c,548f,44f,78f,32f,"Ⅱ",0xff365e83.toInt())
         if(mode=="practice"){art.button(c,635f,44f,96f,32f,"RESET",0xff527b97.toInt());art.button(c,737f,44f,116f,32f,if(diagnostics)"TRACE ON"else "TRACE OFF",0xff527b97.toInt());if(diagnostics)drawDiagnostics(c)}
         if(mode=="cpu")art.label(c,difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
+        // Foreground guide is not hidden by gems, effects or arena HUD.
+        if(screen()=="play")for(s in 0..1)if(owns(s)&&gestures[s].active)trajectory(c,s)
         if(mode=="split"){drawControls(c,0,0f,500f);drawControls(c,1,500f,500f)}
         else drawControls(c,if(mode=="guest")1 else 0,0f,1000f)
         when(screen()){
@@ -418,6 +418,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             when(k){
                 0,1->art.button(c,bx,480f,bw,67f,if(k==0)"◀"else "▶",0xff477d9f.toInt(),k==0&&i.move<0||k==1&&i.move>0)
                 else->{
+                    if(g.active)continue
                     val enabled=b.items(k-2)>0
                     val col=if(!enabled)0xff64747c.toInt()else when(k){2->0xffbd7e46.toInt();3->0xff278dab.toInt();else->0xff55996a.toInt()}
                     art.button(c,bx,489f,bw,40f,"",col)
@@ -438,20 +439,19 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.line(c,cx,cy-10f,cx+7f,cy-2f,0xffffdfa1.toInt(),3.4f)
             art.label(c,if(ready)"DRAG TO SHOOT"else "RELOADING",cx,542f,if(w<600f)12f else 19f,Color.WHITE,true,true)
             art.gem(c,padX+23f,507f,b.ammo,if(w<600f)10f else 16f)
-            art.label(c,"RELEASE",padX+padW-38f,503f,if(w<600f)9f else 13f,0xffe6e9e9.toInt(),true,true)
+            
         }else{
             val q=g.sample
             art.label(c,if(q==null)"DRAG UP TO AIM"else "RELEASE TO SHOOT",cx,542f,if(w<600f)12f else 18f,Color.WHITE,true,true)
             // Origin and vector are secondary feedback; the actual trajectory and meter stay in the arena.
-            art.line(c,g.originX,g.originY,g.fingerX,g.fingerY,0xffa8cad7.toInt(),3f)
             art.dot(c,g.originX,g.originY,11f,0xff12283d.toInt())
             art.dot(c,g.originX,g.originY,8f,if(q==null)0xffffda8b.toInt()else 0xffa7d7e5.toInt())
-            art.dot(c,g.fingerX,g.fingerY,7f,0xffe7f8ff.toInt())
-            val barX=x+w*.08f;val barW=w*.38f
-            art.panel(c,barX,413f,barW,49f,10f)
-            art.label(c,if(q==null)"0% · CANCEL"else "POWER ${(q.power*100).roundToInt()}%",barX+barW*.5f,432f,if(w<600f)13f else 20f,Color.WHITE,true,true)
-            art.meter(c,barX+9f,443f,barW-18f,q?.power?:0f)
-            for(k in 1..3){val xx=barX+9f+(barW-18f)*k/4f;art.line(c,xx,443f,xx,451f,0xff182e46.toInt(),1.7f)}
+            val barX=x+w*boundaries[2]+3f;val barW=w*(boundaries[5]-boundaries[2])-6f
+            art.panel(c,barX,480f,barW,67f,9f)
+            art.label(c,"POWER",barX+barW*.5f,496f,if(w<600f)10f else 14f,0xffffdfa1.toInt(),true,true)
+            art.label(c,"${((q?.power?:0f)*100).roundToInt()}%",barX+barW*.5f,520f,if(w<600f)18f else 27f,Color.WHITE,true,true)
+            art.meter(c,barX+8f,530f,barW-16f,q?.power?:0f)
+            for(k in 1..3){val xx=barX+8f+(barW-16f)*k/4f;art.line(c,xx,530f,xx,538f,0xff182e46.toInt(),1.7f)}
         }
     }
     private fun modal(c:Canvas,title:String,sub:String){
@@ -564,6 +564,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 val role=when(action){"left","right"->"move";else->action}
                 val dir=if(action=="left")-1 else if(action=="right")1 else 0
                 if(role=="shoot"&&!readyToShoot(s))return true
+                if(gestures[s].active&&role!="move"&&role!="shoot")return true
                 if(!pointers.claim(id,s,role,dir))return true
                 when(role){
                     "move"->{controls[s]=controls[s].copy(move=dir);sound?.play(DuelAudio.TAP,.20f)}
