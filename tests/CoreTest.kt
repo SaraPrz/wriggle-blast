@@ -266,7 +266,7 @@ fun main() {
         check(actual.bomb&&b.bombs==1&&b.ammo==ammo&&b.useSerial==1&&!b.bombSelected)
         check(abs(actual.vx-expected.vx)<.001f&&abs(actual.vy-expected.vy-G*FlightPhysics.DT)<.001f)
         repeat(10){e.step(FlightPhysics.DT,listOf(command,Input()))};check(b.bombs==1)
-        e.step(FlightPhysics.DT,listOf(command.copy(fire=2),Input()));check(b.bombs==1&&b.useSerial==1)
+        e.step(FlightPhysics.DT,listOf(command.copy(fire=2),Input()));check(b.bombs==1&&b.useSerial==1&&b.seenFire==2)
     }
     test("full inventory leaves falling and floating crates available"){
         val e=Engine(51);val b=e.state.boats[0];b.bombs=5
@@ -290,7 +290,7 @@ fun main() {
             e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=1),Input()))
             check(prior-rival.water<4f&&rival.water<=prior);prior=rival.water
         }
-        check(rival.water<start-34f&&abs(rival.waterSurge)<.1f&&b.useSerial==2)
+        check(rival.water<start-34f&&abs(rival.waterSurge)<.1f&&b.useSerial==2&&b.seenSpecial==3)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,e.state)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==e.state)
     }
@@ -307,8 +307,26 @@ fun main() {
     }
     test("large matches reward one supply and recolors emit a distinct event"){
         val e=Engine(54);val s=e.state;s.cells.clear();for(i in 0..4)s.cells+=Cell(0,0,i,1)
-        e.impact(Shot(0,50f,65f,0f,0f,1),s.cells.first());check(s.debris.count{it.crate}==1)
-        val c=Cell(0,0,1,2);s.cells+=c;e.impact(Shot(0,c.x,c.y,0f,0f,3),c);check(c.color==3&&s.bursts.any{it.kind==1})
+        e.impact(Shot(0,50f,65f,0f,0f,1),s.cells.first());check(s.debris.count{it.crate}==1&&s.boats[0].matchCount==5&&s.boats[0].impactKind==0)
+        val c=Cell(0,0,1,2);s.cells+=c;e.impact(Shot(0,c.x,c.y,0f,0f,3),c);check(c.color==3&&s.bursts.any{it.kind==1}&&s.boats[0].impactKind==1&&s.boats[0].impactSerial==2)
+    }
+    test("LAN acknowledges bomb release and synchronizes its consumption and surge"){
+        val port=ServerSocket(0).use{it.localPort};val h=Lan(true,port=port);val c=Lan(false,"127.0.0.1",port)
+        fun until(condition:()->Boolean){val end=System.nanoTime()+4_000_000_000L;while(!condition()&&System.nanoTime()<end)Thread.sleep(10);check(condition())}
+        val e=Engine(55);val b=e.state.boats[1];b.bombs=1;b.tides=1
+        h.publish(e.state);h.start()
+        try{
+            until{h.status.startsWith("Waiting")};c.start();h.localReady=true;c.localReady=true;until{h.bothReady&&c.bothReady}
+            c.local=Input(armedBomb=true);until{h.remote.armedBomb};e.step(FlightPhysics.DT,listOf(Input(),h.remote));h.publish(e.state)
+            until{c.latest?.boats?.get(1)?.bombSelected==true};check(c.latest!!.boats[1].bombs==1)
+            c.local=Input(fire=1,bombSelected=true,power=.7f,releaseAim=90f);until{h.remote.fire==1}
+            e.step(FlightPhysics.DT,listOf(Input(),h.remote));h.publish(e.state);until{c.latest?.boats?.get(1)?.seenFire==1}
+            check(c.latest!!.boats[1].bombs==0&&c.latest!!.shots.single().bomb)
+            repeat(60){e.step(FlightPhysics.DT,listOf(Input(),h.remote))}
+            c.local=c.local.copy(special=1,weapon=1);until{h.remote.special==1}
+            e.step(FlightPhysics.DT,listOf(Input(),h.remote));h.publish(e.state);until{c.latest?.boats?.get(1)?.seenSpecial==1}
+            check(c.latest!!.boats[1].tides==0&&c.latest!!.boats[0].waterSurge<0f)
+        }finally{c.close();h.close()}
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)

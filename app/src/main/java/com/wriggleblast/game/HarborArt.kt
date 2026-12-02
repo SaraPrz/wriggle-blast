@@ -68,8 +68,9 @@ internal class HarborArt(private val context:android.content.Context) {
         solid(Color.WHITE);p.shader=LinearGradient(0f,0f,33f,0f,0x55233c4e,0x00233c4e,Shader.TileMode.CLAMP);c.drawRect(0f,42f,33f,492f,p)
         p.shader=LinearGradient(967f,0f,1000f,0f,0x00233c4e,0x55233c4e,Shader.TileMode.CLAMP);c.drawRect(967f,42f,1000f,492f,p);p.shader=null
     }
-    fun water(c:Canvas,x:Float,w:Float,y:Float,t:Float){
-        fun surface(i:Int)=y+sin(i*.33f+t*3.1f)*3.2f+sin(i*.15f-t*1.6f)*1.5f
+    fun water(c:Canvas,x:Float,w:Float,y:Float,t:Float,surge:Float=0f){
+        val strength=(abs(surge)/35f).coerceIn(0f,1f)
+        fun surface(i:Int)=y+sin(i*.33f+t*3.1f)*(3.2f+strength*2f)+sin(i*.15f-t*1.6f)*1.5f
         val q=Path().apply{moveTo(x,surface(0));for(i in 1..32)lineTo(x+i*w/32,surface(i*3));lineTo(x+w,560f);lineTo(x,560f);close()}
         solid(Color.WHITE);p.shader=LinearGradient(0f,y,0f,560f,intArrayOf(0xff47d8d1.toInt(),0xff149eb5.toInt(),0xff185b8a.toInt()),floatArrayOf(0f,.35f,1f),Shader.TileMode.CLAMP)
         c.drawPath(q,p);p.shader=null
