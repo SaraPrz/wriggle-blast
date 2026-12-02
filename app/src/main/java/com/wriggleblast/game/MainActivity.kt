@@ -131,7 +131,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val selectedBomb=BooleanArray(2)
     private val ammoPulse=FloatArray(2)
     private val lastAmmo=IntArray(2){-1}
-    private val displayedHealth=FloatArray(2){100f}
+    private val displayedHealth=FloatArray(2){state.boats[it].hp.toFloat()}
     private val lastUseSerial=IntArray(2)
     private val useNotice=FloatArray(2)
     private val usedKind=IntArray(2)
@@ -194,7 +194,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private var lastSoundAt=0L
     private var lastShotAt=LongArray(2)
     private var lastCharges=IntArray(2)
-    private var lastHealth=intArrayOf(100,100)
+    private var lastHealth=IntArray(2){state.boats[it].hp}
     private var lastLives=intArrayOf(2,2)
     private var lastWinner=-1
     private var lastRoundWinner=-1

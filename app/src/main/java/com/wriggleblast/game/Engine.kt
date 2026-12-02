@@ -192,7 +192,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     private fun damage(side:Int,amount:Int) {
         val b=state.boats[side]; if(practice||b.invuln>0 || b.lives<=0) return
         b.hp=(b.hp-amount).coerceAtLeast(0); b.invuln=.8f; burst(b.x,b.water-15,0)
-        if(b.hp==0) { b.lives--; if(b.lives>0) { b.hp=100; b.water=440f; b.x=side*500+250f; b.invuln=2f } }
+        if(b.hp==0) { b.lives--; if(b.lives>0) { b.hp=100; b.water=440f; b.waterSurge=0f; b.x=side*500+250f; b.invuln=2f } }
     }
     private fun burst(x:Float,y:Float,c:Int,kind:Int=0) { state.bursts+=Burst(x,y,c,if(kind==2).55f else if(kind in 4..6).7f else .38f,kind) }
     private fun neighbors(c:Cell):List<Cell> = state.cells.filter { it.side==c.side && it!==c && (it.x-c.x).pow(2)+(it.y-c.y).pow(2)<40f.pow(2) }

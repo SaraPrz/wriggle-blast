@@ -167,12 +167,12 @@ internal class HarborArt(private val context:android.content.Context) {
         path(c,poly(48f,85f,14f,66f,22f,60f,48f,76f,74f,60f,82f,66f),shade(color,.54f))
         line(c,24f,29f,43f,18f,0xeaffffff.toInt(),2.5f);line(c,18f,32f,18f,43f,0x8cffffff.toInt(),1.8f)
         // Each color has its own etched symbol, so matches don't rely only on hue.
-        val mark=alpha(shade(color,.38f),.65f);val hi=0x9cffffff.toInt()
+        val mark=shade(color,.24f);val hi=0xeaffffff.toInt()
         when(i){
             0->{path(c,poly(48f,30f,62f,46f,48f,62f,34f,46f),mark,hi,1.4f)}
-            1->{dot(c,48f,46f,12f,mark);dot(c,45f,43f,5f,hi)}
+            1->{dot(c,48f,46f,14f,mark);dot(c,45f,43f,5f,hi)}
             2->{path(c,poly(48f,31f,64f,58f,32f,58f),mark,hi,1.4f)}
-            3->{rect(c,37f,35f,22f,22f,mark,3f);line(c,38f,36f,57f,36f,hi,1.3f)}
+            3->{rect(c,34f,32f,28f,28f,mark,3f);line(c,38f,36f,57f,36f,hi,1.3f)}
             4->{val star=Path().apply{for(k in 0..9){val a=k*PI/5-PI/2;val rr=if(k%2==0)15f else 6f;val x=48+cos(a).toFloat()*rr;val y=46+sin(a).toFloat()*rr;if(k==0)moveTo(x,y)else lineTo(x,y)};close()};path(c,star,mark,hi,1.3f)}
             else->{line(c,37f,36f,59f,57f,mark,5f);line(c,59f,36f,37f,57f,mark,5f);line(c,37f,35f,59f,56f,hi,1.4f)}
         }

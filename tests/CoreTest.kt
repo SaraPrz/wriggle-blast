@@ -271,7 +271,7 @@ fun main() {
     test("full inventory leaves falling and floating crates available"){
         val e=Engine(51);val b=e.state.boats[0];b.bombs=5
         val d=Debris(0,b.x,b.water-20f,20f,1,true,item=1);e.state.debris+=d
-        repeat(30){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        repeat(60){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
         check(d in e.state.debris&&d.waterAge>=0f&&b.charges==5&&b.pickupSerial==0)
         check(b.spend(0));e.step(FlightPhysics.DT,listOf(Input(),Input()))
         check(d !in e.state.debris&&b.tides==1&&b.pickupSerial==1)
