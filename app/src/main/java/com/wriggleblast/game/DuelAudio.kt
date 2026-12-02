@@ -119,7 +119,7 @@ internal class DuelAudio(private val context:Context) {
         }catch(ex:Exception){failed(ex.javaClass.simpleName)}
     }
     fun setMatch(value:Boolean){inMatch=value;gamePaused=false;resetRoundAudio();if(!value)pack.captains(-1,-1);pack.paused(paused||!focusGranted);pack.environment(value,sfx/100f);syncMusic()}
-    fun setGamePaused(value:Boolean){if(gamePaused!=value){gamePaused=value;pack.paused(paused||value||!focusGranted)}}
+    fun setGamePaused(value:Boolean){if(gamePaused!=value){gamePaused=value;pack.paused(paused||value||!focusGranted);if(value)pool.autoPause()else if(!paused&&focusGranted&&sfx>0)pool.autoResume()}}
     fun captains(a:Int,b:Int){if(preset>=3&&voicesEnabled)pack.captains(a,b)}
     fun resetRoundAudio(){pack.reset();curatedSerial.fill(0);curatedMask.fill(0);lastRewardAt=0L}
     fun outcome(result:Int,local:Int,split:Boolean,final:Boolean){
@@ -135,7 +135,7 @@ internal class DuelAudio(private val context:Context) {
         for(i in offsets.indices)if(age>=offsets[i]&&curatedMask[side] and (1 shl i)==0){curatedMask[side]=curatedMask[side] or (1 shl i);if(age-offsets[i]<.35f){when(i){0->legacy(THUD,.32f,.92f,pan);1->legacy(SPLASH,.60f,1f,pan);2->pack.play("sink_layer_bubbles",sfx/100f*.22f,pan)}}}
     }
     fun legacySink(start:Boolean,pan:Float){if(preset<3)play(if(start)SINK_START else SINK_END,if(start).93f else .85f,pan=pan)}
-    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(released||paused||gamePaused||!focusGranted||sfx==0)return;if((preset==3||preset==4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan)}
+    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(released||paused||gamePaused||!focusGranted||sfx==0)return;if((preset==3||preset==4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
     fun reward(star:Boolean,pan:Float){val now=android.os.SystemClock.elapsedRealtime();if(now-lastRewardAt<220L)return;lastRewardAt=now;legacy(if(star)WIN else PICKUP,if(star).42f else .31f,if(star)1f else 1.12f,pan)}
     fun refresh(){voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100);sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0)pool.autoPause()else if(!paused&&focusGranted)pool.autoResume();pack.environment(inMatch,sfx/100f);syncMusic()}
     private fun syncMusic(){
@@ -153,19 +153,19 @@ internal class DuelAudio(private val context:Context) {
         if(preset>=3){val name=packEvents[kind];if(name.isEmpty())return;if((preset==3||name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return}
         legacy(kind,volume,rate,pan)
     }
-    private fun legacy(kind:Int,volume:Float,rate:Float,pan:Float){
-        if(released||paused||!focusGranted||sfx==0||kind !in ids.indices)return
+    private fun legacy(kind:Int,volume:Float,rate:Float,pan:Float):AudioDelivery{
+        if(released||paused||!focusGranted||sfx==0)return AudioDelivery.MUTED
+        if(kind !in ids.indices)return AudioDelivery.MISSING
         val id=if(preset==4&&kind in listOf(TAP,GEM,PICKUP,RECOLOR,THUD,BLAST,SHIELD)&&ready.contains(alternate[kind]))alternate[kind]else if(preset==4&&kind==COUNT&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(assetPack[kind]))assetPack[kind]else if((kind==SINK_START||kind==SINK_END)&&ready.contains(original[kind]))original[kind]else if(preset==2&&ready.contains(original[kind]))original[kind]else if(preset==1&&alternate[kind]!=0&&ready.contains(alternate[kind]))alternate[kind]else ids[kind]
-        if(!ready.contains(id))return
+        if(!ready.contains(id))return if(id==0)AudioDelivery.MISSING else AudioDelivery.NOT_READY
         val now=android.os.SystemClock.elapsedRealtime()
         val sinking=kind==SINK_START||kind==SINK_END
         val gap=when(kind){SINK_START,SINK_END->0L;SPLASH,DROP,HIT,THUD,BOING,SURPRISE->180L;GEM,RECOLOR->230L;PICKUP->240L;TAP->100L;else->65L}
-        if(lastPlayed[kind]!=0L&&now-lastPlayed[kind]<gap)return
-        lastPlayed[kind]=now
+        if(lastPlayed[kind]!=0L&&now-lastPlayed[kind]<gap)return AudioDelivery.THROTTLED
         val gain=when(kind){BLAST,THUD,HURT->.52f;HIT,RECOLOR,GEM->.66f;SPLASH,DROP->.70f;else->.88f}
         val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f*gain).coerceIn(0f,.85f)
         val varied=if(kind in listOf(SHOT,BOMB_LAUNCH,GEM,THUD,BLAST,PICKUP,SHIELD,DROP))rate*(.97f+(playCounts[kind]++%4)*.02f)else rate
-        pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE)3 else 1,0,varied.coerceIn(.86f,1.14f))
+        val stream=pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE||kind==GATE)3 else 1,0,varied.coerceIn(.86f,1.14f));if(stream>0)lastPlayed[kind]=now;return PackAudioRules.delivery(stream)
     }
     private fun previewSequence(vararg cues:Pair<Long,Int>){
         previewHandler.removeCallbacksAndMessages(null)

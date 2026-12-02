@@ -183,7 +183,12 @@ internal class HarborArt(private val context:android.content.Context) {
         val c=Canvas(bm);val color=gems[i]
         path(c,gemPath(48f,49f,43f),shade(color,.62f),0xff31404b.toInt(),3.4f)
         path(c,gemPath(48f,45f,38f),color)
-        path(c,gemPath(48f,43f,31f),glow(color,.18f))
+        path(c,gemPath(48f,43f,31f),glow(color,.22f))
+        // Baked broad crystal facets: clear silhouettes without extra per-frame work.
+        path(c,poly(18f,35f,38f,15f,58f,15f,73f,35f,55f,28f,37f,28f),glow(color,.40f))
+        path(c,poly(18f,52f,29f,70f,48f,81f,48f,68f,34f,61f),shade(color,.76f))
+        path(c,poly(78f,52f,67f,70f,48f,81f,48f,68f,62f,61f),shade(color,.69f))
+        line(c,30f,26f,42f,20f,glow(color,.66f),2.3f)
         bez(c,glow(color,.70f),4.4f){moveTo(23f,32f);quadTo(26f,23f,40f,17f);quadTo(48f,13f,54f,18f)}
         oval(c,20f,37f,5f,9f,glow(color,.65f))
         bez(c,shade(color,.84f),3f){moveTo(31f,73f);quadTo(48f,83f,66f,71f)}

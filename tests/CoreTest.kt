@@ -49,6 +49,20 @@ fun main() {
         check(PackAudioRules.musicIndex("music_01_main_menu",0)==1&&PackAudioRules.musicIndex("music_02_arcade_duel",0)==6&&PackAudioRules.musicIndex("music_04_floating_adventure",0)==7&&PackAudioRules.musicIndex("music_05_island_trouble",0)==8)
         check(!PackAudioRules.delivery(-1).fallback&&!PackAudioRules.delivery(-2).fallback&&PackAudioRules.delivery(-4).fallback&&PackAudioRules.delivery(0).fallback&&PackAudioRules.delivery(-3).fallback)
     }
+    test("all types independently collect simultaneously; full floating items remain available"){
+        val e=Engine(91);val st=e.state;st.cells.clear();val b=st.boats[0]
+        for(k in 0 until ITEM_TYPES){repeat(Item.capacity(k)-1){check(b.collect(k))};st.debris+=Debris(0,b.x,b.water-4f,0f,0,true,waterAge=0f,item=k)}
+        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==14)
+        for(k in 0 until ITEM_TYPES)st.debris+=Debris(0,b.x,b.water-4f,0f,0,true,waterAge=0f,item=k)
+        repeat(30){e.step(.016f,listOf(Input(),Input()))};check(st.debris.size==6&&b.fullRejections==6&&b.charges==14)
+        for(k in 0 until ITEM_TYPES)check(b.spend(k))
+        e.step(.016f,listOf(Input(),Input()));check(st.debris.isEmpty()&&b.charges==14)
+    }
+    test("ordinary ceiling progression never creates arcade points or collectible rewards"){
+        val e=Engine(52);val st=e.state;st.cells.clear();st.time=250f;st.cells+=Cell(0,7,5,0)
+        e.step(.016f,listOf(Input(),Input()))
+        check(st.rewards.isEmpty()&&st.boats.all{it.arcade.total==0})
+    }
     test("matching group destroyed, disconnected cells fall"){
         val e=Engine(1);val s=e.state;s.cells.clear();val a=Cell(0,0,1,1);val b=Cell(0,1,1,1);val c=Cell(0,2,1,2);val d=Cell(0,0,8,2);s.cells.addAll(listOf(a,b,c,d));e.impact(Shot(0,a.x,a.y,0f,0f,1),a);check(s.cells==listOf(d));check(s.debris.any{!it.crate&&it.color==2})
     }
@@ -512,7 +526,8 @@ fun main() {
         val c=s.cells.first{it.side==0&&it.color==0}
         e.impact(Shot(0,c.x,c.y,0f,0f,0),c)
         check(s.boats[0].matchCount==10&&s.boats[0].detachedCount==6)
-        check(s.debris.count{!it.crate}==5&&s.debris.filter{it.crate}.map{it.item}.sorted()==listOf(0,1))
+        check(s.debris.count{!it.crate}==5&&s.debris.count{it.crate}==3&&s.debris.filter{it.crate}.map{it.item}.containsAll(listOf(0,1)))
+        check(s.rewards.count{it.kind==0}==3&&s.rewards.count{it.kind==1}==1&&s.boats[0].arcade.total==130)
         check(s.bursts.count{it.kind==7}==10)
     }
     test("LAN motion interpolates identified debris without changing authoritative positions"){

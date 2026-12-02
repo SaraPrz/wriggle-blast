@@ -53,7 +53,7 @@ data class ArcadeScore(var round:Int=0,var total:Int=0,var successful:Int=0,var 
     val multiplier get()=combo.coerceIn(1,3)
     fun impact(matched:Int,loose:Int){if(matched<=0){combo=0;return};successful++;destroyed+=matched;detached+=loose;largest=max(largest,matched);combo++;bestCombo=max(bestCombo,combo);add((matched*10+loose*5)*multiplier)}
     fun add(points:Int){round+=points;total+=points}
-    fun collect(kind:Int,time:Float){val points=if(kind==1)100 else 25;add(points);rewards++;rewardSerial++;lastReward=points;rewardAt=time}
+    fun collect(kind:Int,time:Float){val points=if(kind==1)100 else 25;add(points);rewards++;rewardSerial++;lastReward=if(time-rewardAt<.15f)lastReward+points else points;rewardAt=time}
     fun nextRound()=copy(round=0,combo=0,rewardAt=-100f)
 }
 data class Reward(val id:Int,val owner:Int,val kind:Int,var x:Float,var y:Float,var vx:Float=0f,var vy:Float=0f,var age:Float=0f,var floating:Float=-1f)
@@ -85,6 +85,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     private var boardVariation=practiceBoard?.let{it/BoardLayouts.patterns.size}?:boardBag.variation()
     private val lastBonusAt=FloatArray(2){-100f}
     private val lastStarAt=FloatArray(2){-100f}
+    private val lastFullAt=Array(2){FloatArray(ITEM_TYPES){-100f}}
     private var nextSupplyAt=18f
     private val supplyRotation=IntArray(2)
     internal val releases=Array(2){IntArray(ITEM_TYPES)}
@@ -255,7 +256,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                 FallingMotion.fall(d,t)
                 if(abs(d.x-b.x)<34&&abs(d.y-(b.water-15))<23&&b.active){
                     if(!d.crate){val hp=b.hp;damage(d.side,16);trace(d.id)?.apply{impact=state.time;damage=hp-b.hp};di.remove();continue}
-                    if(b.collect(d.item)){trace(d.id)?.impact=state.time;pickups[d.side][d.item]++;burst(d.x,d.y,d.item,6);di.remove();continue}else full(b,d.item)
+                    if(b.collect(d.item)){trace(d.id)?.impact=state.time;pickups[d.side][d.item]++;burst(d.x,d.y,d.item,6);di.remove();continue}else full(d.side,b,d.item)
                 }
                 if(d.y>=b.water){
                     FallingMotion.land(d,b.water)
@@ -266,7 +267,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             }else{
                 FallingMotion.float(d,b.water,t)
                 if(d.crate&&d.waterAge<CRATE_FLOAT){
-                    if(abs(d.x-b.x)<50&&b.active){if(b.collect(d.item)){trace(d.id)?.impact=state.time;pickups[d.side][d.item]++;burst(d.x,d.y,d.item,6);di.remove()}else full(b,d.item)}
+                    if(abs(d.x-b.x)<50&&b.active){if(b.collect(d.item)){trace(d.id)?.impact=state.time;pickups[d.side][d.item]++;burst(d.x,d.y,d.item,6);di.remove()}else full(d.side,b,d.item)}
                 }else{
                     val age=d.waterAge-(if(d.crate)CRATE_FLOAT else 0f)
                     if(age>=1.15f||d.y>HEIGHT+20f){if(d.crate)expirations[d.side][d.item]++;di.remove()}
@@ -278,7 +279,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(state.finalizing)state.shots.clear()
         advanceLife(t,state.finalizing);ageBursts(t);finishRoundIfReady()
     }
-    private fun full(b:Boat,kind:Int){if(!Item.valid(kind))return;if(b.fullKind!=kind||state.time-b.fullAt>=1.2f){b.fullKind=kind;b.fullAt=state.time;b.fullRejections++}}
+    private fun full(side:Int,b:Boat,kind:Int){if(!Item.valid(kind))return;if(state.time-lastFullAt[side][kind]>=1.2f){lastFullAt[side][kind]=state.time;b.fullKind=kind;b.fullAt=state.time;b.fullRejections++}}
     private fun advanceRewards(dt:Float){
         val it=state.rewards.iterator()
         while(it.hasNext()){
@@ -302,7 +303,8 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(slots>coins&&removed.size+loose>=8&&state.time-lastStarAt[side]>=8f){state.rewards+=Reward(nextEventId++,side,1,hit.x,hit.y,14f,-65f);lastStarAt[side]=state.time}
         if(removed.size+loose>=10&&state.time-lastBonusAt[side]>=16f&&state.debris.count{it.side==side&&it.crate}<6){
             val kind=Supplies.kind(state.boats[side].arcade.successful+state.round)
-            releaseCell(hit.copy(supply=kind),false,FallCause.MATCH_SUPPLY,p);lastBonusAt[side]=state.time
+            val bonus=cells.lastOrNull{!Item.valid(it.supply)}?:return
+            releaseCell(bonus.copy(supply=kind),false,FallCause.MATCH_SUPPLY,p);lastBonusAt[side]=state.time
         }
     }
     private fun waterChange(side:Int,delta:Float,cause:Int,responsible:Int?=null,sourceId:Int?=null):Float{
@@ -428,7 +430,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     }
     private fun resetRound(){
         fallHistory.clear();waterHistory.clear();state.waterNotices.clear();nextSupplyAt=18f;supplyRotation.fill(0);for(side in 0..1)lastRelease[side].fill(-1f);state.round++;state.roundWinner=-1;state.time=0f;state.countdown=3f;ceilingAnchor=0
-        state.cells.clear();state.shots.clear();state.debris.clear();state.bursts.clear();state.rewards.clear();state.lightningArcs.clear();lastBonusAt.fill(-100f);lastStarAt.fill(-100f);if(practiceBoard==null){layoutIndex=boardBag.next();boardVariation=boardBag.variation()};state.hazards.clear();state.pendingPunishments.clear();lastHazard.fill(-100f);nextArenaEvent=38f;eventSide=state.round%2
+        state.cells.clear();state.shots.clear();state.debris.clear();state.bursts.clear();state.rewards.clear();state.lightningArcs.clear();lastBonusAt.fill(-100f);lastStarAt.fill(-100f);lastFullAt.forEach{it.fill(-100f)};if(practiceBoard==null){layoutIndex=boardBag.next();boardVariation=boardBag.variation()};state.hazards.clear();state.pendingPunishments.clear();lastHazard.fill(-100f);nextArenaEvent=38f;eventSide=state.round%2
         for(s in 0..1){state.boats[s]=Boat(s*500+250f,ammo=rng.nextInt(COLORS),next=rng.nextInt(COLORS),seenFire=lastFire[s],seenSpecial=lastSpecial[s],characterId=state.boats[s].characterId,waterCause=6,waterNoticeAt=0f,arcade=state.boats[s].arcade.nextRound(),fullRejections=state.boats[s].fullRejections);populate(s);velocity[s]=0f};startingAmmo()
     }
     private fun launch(side:Int,power:Float,bomb:Boolean,aim:Float=state.boats[side].aim,lightning:Boolean=false) {
@@ -452,13 +454,14 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         return found
     }
     private fun recordImpact(side:Int,kind:Int,matched:Int=0,detached:Int=0){val b=state.boats[side];b.impactSerial++;b.impactKind=kind;b.matchCount=matched;b.detachedCount=detached;b.arcade.impact(matched,detached)}
-    internal fun lightningChain(hit:Cell):Set<Cell>{
-        if(hit.color==GRAY)return emptySet()
-        val found=linkedSetOf(hit);val queue=ArrayDeque<Cell>();queue.add(hit)
+    internal fun lightningChain(hit:Cell):Set<Cell> = lightningPlan(hit).keys
+    private fun lightningPlan(hit:Cell):LinkedHashMap<Cell,Cell?>{
+        val found=linkedMapOf<Cell,Cell?>();if(hit.color==GRAY)return found
+        found[hit]=null;val queue=ArrayDeque<Cell>();queue.add(hit)
         while(queue.isNotEmpty()&&found.size<LIGHTNING_LIMIT){
             val from=queue.removeFirst()
             val next=state.cells.filter{it.side==hit.side&&it.color==hit.color&&it !in found&&(it.x-from.x).pow(2)+(it.y-from.y).pow(2)<=LIGHTNING_REACH.pow(2)}.sortedWith(compareBy<Cell>{(it.x-from.x).pow(2)+(it.y-from.y).pow(2)}.thenBy{it.row}.thenBy{it.col})
-            for(c in next){if(found.size>=LIGHTNING_LIMIT)break;if(found.add(c))queue.add(c)}
+            for(c in next){if(found.size>=LIGHTNING_LIMIT)break;if(c !in found){found[c]=from;queue.add(c)}}
         }
         return found
     }
@@ -467,8 +470,9 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         val area=state.cells.filter { it.side==hit.side && (it.x-hit.x).pow(2)+(it.y-hit.y).pow(2)<(if(p.bomb) BOMB_RADIUS else 44f).pow(2) }
         if(p.lightning&&hit.color==GRAY){recordImpact(p.owner,6);return}
         if(p.lightning||p.bomb || (hit.color==p.color && hit.color!=GRAY)) {
-            val removed=if(p.lightning)lightningChain(hit) else if(p.bomb) area.toSet() else flood(listOf(hit)){it.color==p.color}
-            if(p.lightning){var from=hit;for((index,c) in removed.withIndex()){if(c!=hit)state.lightningArcs+=LightningArc(nextEventId++,from.x,from.y,c.x,c.y,-index*.045f);from=c}}
+            val links=if(p.lightning)lightningPlan(hit)else null
+            val removed=links?.keys?:if(p.bomb)area.toSet()else flood(listOf(hit)){it.color==p.color}
+            if(links!=null)for((index,entry) in links.entries.withIndex()){val from=entry.value?:continue;val c=entry.key;state.lightningArcs+=LightningArc(nextEventId++,from.x,from.y,c.x,c.y,-index*.045f)}
             removed.forEach { burst(it.x,it.y,it.color,if(p.lightning)20 else 7) }
             removed.forEach{releaseCell(it,false,FallCause.MATCH_SUPPLY,p)}
             state.cells.removeAll(removed)
