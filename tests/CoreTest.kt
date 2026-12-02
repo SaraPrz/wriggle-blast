@@ -326,6 +326,9 @@ fun main() {
             c.local=c.local.copy(special=1,weapon=1);until{h.remote.special==1}
             e.step(FlightPhysics.DT,listOf(Input(),h.remote));h.publish(e.state);until{c.latest?.boats?.get(1)?.seenSpecial==1}
             check(c.latest!!.boats[1].tides==0&&c.latest!!.boats[0].waterSurge<0f)
+            check(e.spawnHazard(0,HazardKind.DUCK));h.publish(e.state)
+            until{c.latest?.hazards?.size==1}
+            val synced=checkNotNull(c.latest);check(synced.hazards==e.state.hazards&&MovingGate.top(synced.time)==MovingGate.top(e.state.time))
         }finally{c.close();h.close()}
     }
     test("ceiling moves continuously and new rows enter above the rail"){
@@ -507,12 +510,28 @@ fun main() {
         val a=Hazard(1,0,HazardKind.ANVIL,200f);val d=Hazard(2,0,HazardKind.DUCK,200f);val tire=Hazard(3,0,HazardKind.TIRE,200f)
         repeat(60){HazardMotion.step(a,440f,FlightPhysics.DT);HazardMotion.step(d,440f,FlightPhysics.DT)}
         check(a.y>d.y&&a.vy>d.vy)
-        repeat(600){HazardMotion.step(tire,440f,FlightPhysics.DT)}
-        check(tire.bounced&&tire.waterAge>0f&&HazardMotion.expired(tire))
+        repeat(360){HazardMotion.step(tire,440f,FlightPhysics.DT)}
+        check(tire.bounced&&tire.waterAge>0f&&!HazardMotion.expired(tire))
+        repeat(360){HazardMotion.step(tire,440f,FlightPhysics.DT)}
+        check(HazardMotion.expired(tire))
         s.hazards.clear();val b=s.boats[0];b.invuln=0f
         s.hazards+=Hazard(4,0,HazardKind.SAFE,b.x,y=b.water-39f,vy=170f)
         e.step(FlightPhysics.DT,listOf(Input(),Input()));check(b.hp==82)
         repeat(120){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.hp==82&&s.hazards.isEmpty())
+    }
+    test("practice cycles through all four hazards with bounded lifetimes"){
+        val e=Engine(923,practice=true);val s=e.state;val kinds=mutableSetOf<HazardKind>();val hp=s.boats[0].hp
+        repeat(60*50){e.step(FlightPhysics.DT,listOf(Input(),Input()));check(s.hazards.size<=4);kinds.addAll(s.hazards.map{it.kind})}
+        check(kinds.size==4&&s.boats[0].hp>=hp&&s.winner==-1)
+    }
+    test("competitive escaped shot schedules a rate-limited consequence"){
+        val e=Engine(924);val s=e.state;s.cells.clear()
+        s.shots+=Shot(0,2f,200f,-600f,0f,0)
+        e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(s.shots.isEmpty()&&s.hazards.single().side==0&&s.hazards.single().warning>1f)
+        s.shots+=Shot(0,2f,200f,-600f,0f,0)
+        e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(s.hazards.size==1&&canFire(s,0))
     }
     test("hazards and gate geometry survive snapshot roundtrip"){
         val s=Engine(912).state;s.time=7.1f

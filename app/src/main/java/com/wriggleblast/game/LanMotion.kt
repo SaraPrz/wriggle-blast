@@ -15,6 +15,9 @@ internal class LanMotion {
     private var fromDebris=HashMap<Int,DebrisPose>()
     private var nextDebris=HashMap<Int,DebrisPose>()
     private val oldDebris=HashMap<Int,Debris>()
+    private var fromHazards=HashMap<Int,DebrisPose>()
+    private var nextHazards=HashMap<Int,DebrisPose>()
+    private val oldHazards=HashMap<Int,Hazard>()
     private fun fraction(now:Long)=((now-startAt)/40_000_000f).coerceIn(0f,1f)
     private fun mix(a:Float,b:Float,t:Float)=a+(b-a)*t
     fun observe(next:State,now:Long){
@@ -38,6 +41,10 @@ internal class LanMotion {
         for(d in next.debris){val prior=oldDebris[d.id]?:continue
             if(kotlin.math.abs(prior.x-d.x)<60f&&kotlin.math.abs(prior.y-d.y)<60f)nextDebris[d.id]=DebrisPose(debrisX(prior,now),debrisY(prior,now),debrisAngle(prior,now))}
         val tmp=fromDebris;fromDebris=nextDebris;nextDebris=tmp
+        oldHazards.clear();if(old!=null&&old.round==next.round)for(h in old.hazards)oldHazards[h.id]=h
+        nextHazards.clear()
+        for(h in next.hazards){val prior=oldHazards[h.id]?:continue;if(abs(prior.y-h.y)<70f)nextHazards[h.id]=DebrisPose(h.x,hazardY(prior,now),hazardAngle(prior,now))}
+        val tmpHazards=fromHazards;fromHazards=nextHazards;nextHazards=tmpHazards
         target=next;startAt=now
     }
     fun boatX(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].x else mix(fromX[side],state.boats[side].x,fraction(now))
@@ -45,6 +52,8 @@ internal class LanMotion {
     fun debrisX(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.x,d.x,fraction(now))}?:d.x
     fun debrisY(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.y,d.y,fraction(now))}?:d.y
     fun debrisAngle(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.angle,d.angle,fraction(now))}?:d.angle
+    fun hazardY(h:Hazard,now:Long)=fromHazards[h.id]?.let{mix(it.y,h.y,fraction(now))}?:h.y
+    fun hazardAngle(h:Hazard,now:Long)=fromHazards[h.id]?.let{mix(it.angle,h.angle,fraction(now))}?:h.angle
     fun shotX(shot:Shot,now:Long)=if(smoothShot[shot.owner])mix(fromShotX[shot.owner],shot.x,fraction(now))else shot.x
     fun shotY(shot:Shot,now:Long)=if(smoothShot[shot.owner])mix(fromShotY[shot.owner],shot.y,fraction(now))else shot.y
 }

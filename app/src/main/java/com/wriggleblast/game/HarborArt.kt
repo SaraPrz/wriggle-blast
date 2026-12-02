@@ -189,7 +189,7 @@ internal class HarborArt(private val context:android.content.Context) {
             }
         }
     }}
-    fun hazard(c:Canvas,h:Hazard,water:Float,time:Float){
+    fun hazard(c:Canvas,h:Hazard,water:Float,time:Float,y:Float=h.y,angle:Float=h.angle){
         val dangerous=h.kind.damage>0
         if(h.waterAge<0f){
             val color=if(dangerous)0xffffb16e.toInt()else 0xffc9f8b5.toInt()
@@ -200,8 +200,8 @@ internal class HarborArt(private val context:android.content.Context) {
                 return
             }
         }
-        c.save();c.rotate(h.angle,h.x,h.y)
-        val r=h.kind.radius*1.25f;bitmapRect.set(h.x-r,h.y-r,h.x+r,h.y+r);solid(Color.WHITE);c.drawBitmap(hazardSprites[h.kind.ordinal],null,bitmapRect,p);c.restore()
+        c.save();c.rotate(angle,h.x,y)
+        val r=h.kind.radius*1.25f;bitmapRect.set(h.x-r,y-r,h.x+r,y+r);solid(Color.WHITE);c.drawBitmap(hazardSprites[h.kind.ordinal],null,bitmapRect,p);c.restore()
         if(h.waterAge>=0f&&h.waterAge<h.kind.floatTime)line(c,h.x-r,water+3f,h.x+r,water+3f,0x99dcfff5.toInt(),2f)
     }
     private fun gemPath(x:Float,y:Float,r:Float):Path=Path().apply{for(i in 0..5){val a=(i*60+30)*PI/180;val xx=x+cos(a).toFloat()*r;val yy=y+sin(a).toFloat()*r;if(i==0)moveTo(xx,yy)else lineTo(xx,yy)};close()}

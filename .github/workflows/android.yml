@@ -96,4 +96,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v0.15.0-playtest-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.15.0 — moving gate and playful hazards" --notes "Moving gate, outer exits, four original falling hazards, more capable Easy CPU, clearer supply marks. Accepted drag controls and pacing retained. LAN protocol 13. Physical gameplay and audio acceptance pending." --prerelease
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.15.0 — moving gate and playful hazards" --notes "Moving gate, outer exits, four original falling hazards, more capable Easy CPU, clearer supply marks. Accepted drag controls and pacing retained. LAN protocol 13. Two selectable SFX mixes, three licensed selectable music tracks, hazard interpolation. Physical gameplay and audio acceptance pending." --prerelease
