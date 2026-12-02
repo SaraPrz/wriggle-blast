@@ -43,8 +43,8 @@ internal object Ceiling {
     fun anchor(distance:Float)=-2*ceil(distance/64f).toInt()
     fun warning(time:Float,practice:Boolean,pacing:MatchPacing=MatchPacing.DUEL)=!practice&&time in (pacing.start-5f)..pacing.start
     // New rows enter behind the ceiling rail, not inside the visible board.
-    fun pair(cells:MutableList<Cell>,anchor:Int,offset:Float,round:Int){
-        for(s in 0..1)for(row in anchor..anchor+1)for(col in 0 until COLS){
+    fun pair(cells:MutableList<Cell>,anchor:Int,offset:Float,round:Int,onlySide:Int=-1){
+        for(s in if(onlySide in 0..1)onlySide..onlySide else 0..1)for(row in anchor..anchor+1)for(col in 0 until COLS){
             val pair=-anchor/2;val phase=Math.floorMod(pair+round,8);val band=when(phase){0->(col+row-anchor)/2;1->abs(col-5)/2;2->(col+(row-anchor)*2)/3;3->(if(col<5)col else 10-col)/2;4->(col+pair%3)/3;5->(col*col/7+row-anchor);6->(col/2+(if(col%4<2)0 else row-anchor));else->(abs(col-((pair*3)%11))/3+row-anchor)};val color=Math.floorMod(band+pair+round,COLORS)
             cells.add(Cell(s,row,col,color,offset,Supplies.incoming(row,col,anchor,round)))
         }
