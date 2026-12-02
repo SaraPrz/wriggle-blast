@@ -449,6 +449,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     }
     private fun drawDiagnostics(c:Canvas){
         for((i,event) in engine.fallHistory.takeLast(3).asReversed().withIndex())art.label(c,"#${event.id} ${event.cause} P${event.side+1} ${event.source}",550f,197f+i*16f,12f,Color.WHITE,false)
+        engine.waterHistory.lastOrNull()?.let{event->art.label(c,"WATER #${event.id} ${event.cause} P${event.side+1} ${event.acceptedRise}",550f,246f,12f,Color.WHITE,false)}
         val predicted=engine.lastPrediction[0];val actual=engine.lastImpact[0]
         if(predicted!=null&&actual!=null){
             val error=hypot(predicted.x-actual.x,predicted.y-actual.y)

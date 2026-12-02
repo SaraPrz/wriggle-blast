@@ -814,6 +814,14 @@ fun main() {
         e.punish(p);e.punish(p)
         val f=e.fallHistory.single();check(f.cause==FallCause.ESCAPED_SHOT&&f.responsible==0&&f.x==123f&&f.activated!=null)
     }
+    test("water trace attributes Tide and Pump to the activating player"){
+        val e=Engine(93,practice=true);val s=e.state
+        s.boats[0].tides=1;s.boats[1].pumps=1;s.boats[1].water=390f
+        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=1),Input(special=1,weapon=3)))
+        val tide=e.waterHistory.first();val pump=e.waterHistory.last()
+        check(tide.cause==WaterCause.TIDE&&tide.side==1&&tide.responsible==0&&abs(tide.acceptedRise-35f)<.01f)
+        check(pump.cause==WaterCause.PUMP&&pump.side==1&&pump.responsible==1&&abs(pump.acceptedRise+22f)<.01f)
+    }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)
     }
