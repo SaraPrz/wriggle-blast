@@ -9,3 +9,5 @@
 Effects are shortened, filtered, normalized and transcoded; selected Tide/bomb cues are pitch-shifted. Music is normalized and transcoded. The exact mapping and hashes printed at build time are in tools/package-audio.py and the workflow log. Run `python3 tools/package-audio.py` before local Gradle builds (curl and ffmpeg required). Downloads occur only at build time. APK contains all audio files, no runtime Internet requirement. This is a new licensed-asset mix, not a claim of professional subjective audio quality; the environment cannot audition recordings.
 
 0.15: removed Sneaky Snitch. Two presets share common effects and have alternative recordings or softer edits for selected categories. Music selection previews immediately, no restart. All three are candidates selected from descriptions, not auditioned here.
+
+0.17: alternate CC0 Kenney wood/soft/glass impacts, pickup cues and creak, plus existing CC0 bloop for sinking. Same three music tracks. No listening validation available.

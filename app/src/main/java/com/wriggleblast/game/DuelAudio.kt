@@ -15,15 +15,15 @@ internal class DuelAudio(private val context:Context) {
         const val BLAST=4; const val WIN=5; const val TAP=6; const val COUNT=7
         const val GO=8; const val LOSE=9; const val POWER=10; const val GEM=11
         const val GATE=12; const val HURT=13; const val CHARGE=14; const val SURGE=15
-        const val REPAIR=16; const val RECOLOR=17; const val BOMB_LAUNCH=18; const val DROP=19; const val BOING=20; const val SURPRISE=21; const val THUD=22
+        const val REPAIR=16; const val RECOLOR=17; const val BOMB_LAUNCH=18; const val DROP=19; const val BOING=20; const val SURPRISE=21; const val THUD=22; const val SINK_START=23; const val SINK_END=24
     }
     private val prefs=context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private var sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0)
     private var musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0)
     private val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val pool=SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attributes).build()
-    private val ids=IntArray(23)
-    private val alternate=IntArray(23)
+    private val ids=IntArray(25)
+    private val alternate=IntArray(25)
     private var preset=prefs.getInt("sfxPreset",1).coerceIn(0,1)
     private var track=prefs.getInt("musicTrack",0).coerceIn(0,2)
     private val musicNames=arrayOf("Pirate Ship Theme — nautical","Faster Does It — lively jazz","Carefree — relaxed")
@@ -35,8 +35,8 @@ internal class DuelAudio(private val context:Context) {
     private var inMatch=false
     private var previewDialog:AlertDialog?=null
     private val previewHandler=android.os.Handler(android.os.Looper.getMainLooper())
-    private val lastPlayed=LongArray(23)
-    private val playCounts=IntArray(23)
+    private val lastPlayed=LongArray(25)
+    private val playCounts=IntArray(25)
     init {
         pool.setOnLoadCompleteListener{_,id,status->if(status==0)ready.add(id)}
         for(kind in ids.indices){
@@ -122,7 +122,7 @@ internal class DuelAudio(private val context:Context) {
         choices("Music (live preview)",musicNames,track){i->if(i!=track){track=i;prefs.edit().putInt("musicTrack",i).apply();loadMusic()}}
         body.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
         body.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
-        body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{previewSequence(0L to SURGE,1950L to SPLASH,2550L to LOSE)}})
+        body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
         val names=arrayOf("Cannon" to SHOT,"Match" to GEM,"Bomb" to BLAST,"Water" to SPLASH,"Supply" to PICKUP,"Repair" to REPAIR)
         for(row in names.toList().chunked(3)){
             val line=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL}

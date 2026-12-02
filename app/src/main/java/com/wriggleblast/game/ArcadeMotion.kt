@@ -160,13 +160,18 @@ enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val 
     TIRE(650f,300f,21f,0,4f,115f),
     DUCK(520f,240f,19f,0,5f,28f)
 }
-data class Hazard(val id:Int,val side:Int,val kind:HazardKind,val x:Float,var y:Float=25f,var vy:Float=0f,var angle:Float=0f,var spin:Float=0f,var warning:Float=0f,var waterAge:Float=-1f,var contacted:Boolean=false,var bounced:Boolean=false)
+data class Hazard(val id:Int,val side:Int,val kind:HazardKind,val x:Float,var y:Float=25f,var vy:Float=0f,var angle:Float=0f,var spin:Float=0f,var warning:Float=0f,var waterAge:Float=-1f,var contacted:Boolean=false,var bounced:Boolean=false,val shotId:Int=0,val escapedAt:Float=-1f,var elapsed:Float=0f)
 internal object HazardMotion {
     fun step(h:Hazard,water:Float,dt:Float){
-        if(h.warning>0f){h.warning=(h.warning-dt).coerceAtLeast(0f);return}
+        h.elapsed+=dt
+        if(h.warning>0f){h.warning=(h.warning-dt).coerceAtLeast(0f);if(h.shotId==0)return}
+        // Punishment warnings overlap visible motion. At high water the approach slows
+        // until a minimum dodge window has elapsed, then normal gravity resumes.
         if(h.waterAge<0f){
             h.vy=(h.vy+h.kind.gravity*dt).coerceAtMost(h.kind.terminal)
-            h.y+=h.vy*dt;h.angle+=h.spin*dt
+            val next=h.y+h.vy*dt
+            val approach=if(h.shotId!=0&&h.elapsed<.65f&&h.kind.damage>0)min(next,water-56f)else next
+            h.y=max(h.y,approach);h.angle+=h.spin*dt
             if(h.y>=water){
                 h.y=water
                 if(h.kind==HazardKind.TIRE&&!h.bounced){h.bounced=true;h.vy=-65f;h.spin*=.6f}
@@ -180,6 +185,7 @@ internal object HazardMotion {
             }else{h.y=water+(h.waterAge-h.kind.floatTime)*55f;h.spin*=exp(-dt*4f);h.angle+=h.spin*dt}
         }
     }
+    fun punishment(id:Int,shot:Shot,kind:HazardKind,time:Float)=Hazard(id,shot.owner,kind,shot.launchX,y=25f,vy=if(kind.damage>0)160f else 100f,spin=kind.spin,warning=.48f,shotId=shot.id,escapedAt=time)
     fun warning(kind:HazardKind,pacing:MatchPacing)=if(kind.damage==0).3f else if(pacing==MatchPacing.EASY)1.3f else .95f
     // Relative swept segment against boat bounds, including the boat's movement during the tick.
     fun intersectsBoat(h:Hazard,oldY:Float,oldX:Float,oldWater:Float,x:Float,water:Float):Boolean{

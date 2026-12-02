@@ -4,9 +4,9 @@ import kotlin.math.*
 
 /** Single flight integrator for the authoritative game and the visual/AI forecast. */
 internal object FlightPhysics {
-    fun create(owner:Int,x:Float,water:Float,aim:Float,power:Float,color:Int,bomb:Boolean=false):Shot{
+    fun create(owner:Int,x:Float,water:Float,aim:Float,power:Float,color:Int,bomb:Boolean=false,id:Int=0,launchTime:Float=0f):Shot{
         val a=aim*PI.toFloat()/180f;val v=launchSpeed(power)
-        return Shot(owner,x+cos(a)*MUZZLE,water-PIVOT-sin(a)*MUZZLE,cos(a)*v,-sin(a)*v,color,bomb)
+        return Shot(owner,x+cos(a)*MUZZLE,water-PIVOT-sin(a)*MUZZLE,cos(a)*v,-sin(a)*v,color,bomb,launchX=x,id=id,launchTime=launchTime)
     }
     const val MUZZLE=35f
     const val PIVOT=24f

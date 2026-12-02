@@ -62,7 +62,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.panel(c,97f,433f,186f,42f);art.label(c,"COCO",190f,460f,23f,0xffffdf9b.toInt(),true,true);art.panel(c,373f,433f,186f,42f);art.label(c,"FINLEY",466f,460f,23f,0xffffdf9b.toInt(),true,true)
         art.panel(c,648f,78f,319f,402f,22f);art.label(c,"CHOOSE A DUEL",807f,113f,24f,0xffffe8bb.toInt(),true,true)
         for(i in buttons.indices)art.button(c,672f,130f+i*66,270f,53f,buttons[i].first,colors[i])
-        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,"AUDIO SETTINGS",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,"AUDIO CREDITS",0xff347e9f.toInt());art.button(c,612f,506f,145f,40f,if(prefs.getBoolean("haptics",false))"HAPTIC ON"else "HAPTIC OFF",0xff347e9f.toInt());art.label(c,"0.16 PLAYTEST",858f,532f,16f,0xffe6f5eb.toInt(),true,true)
+        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,"AUDIO SETTINGS",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,"AUDIO CREDITS",0xff347e9f.toInt());art.button(c,612f,506f,145f,40f,if(prefs.getBoolean("haptics",false))"HAPTIC ON"else "HAPTIC OFF",0xff347e9f.toInt());art.label(c,"0.17 PLAYTEST",858f,532f,16f,0xffe6f5eb.toInt(),true,true)
         c.restore();postInvalidateDelayed(33)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
@@ -249,14 +249,14 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             }
             if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.play(DuelAudio.PICKUP,.7f,rate=.9f+.12f*b.lastPickup,pan=pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
             if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};if(b.lastUse!=0)sound?.play(if(b.lastUse==1)DuelAudio.SURGE else DuelAudio.REPAIR,.48f,pan=pan)}
-            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT OF ARENA";else->"DIRECT HIT"};sound?.play(when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;else->DuelAudio.HIT},.64f,pan=pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
+            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";else->"DIRECT HIT"};sound?.play(when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;else->DuelAudio.HIT},.64f,pan=pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
             if(b.deathSerial!=lastDeath[s]){
-                lastDeath[s]=b.deathSerial;captains[s].trigger(7);sound?.play(DuelAudio.SURGE,.55f,rate=.9f,pan=pan);haptic(s);lastSoundAt=now
+                lastDeath[s]=b.deathSerial;captains[s].trigger(7);sound?.play(DuelAudio.SINK_START,.55f,pan=pan);haptic(s);lastSoundAt=now
             }else if(b.active&&b.hp<lastHealth[s]){
                 captains[s].trigger(4);haptic(s);hitPulse[s]=1f;damageAmount[s]=lastHealth[s]-b.hp
             }
             if(b.deathSerial>0&&b.deathSerial!=lastSubmerged[s]&&(b.phase==LifePhase.SUBMERGED||b.phase==LifePhase.ELIMINATED)){
-                lastSubmerged[s]=b.deathSerial;sound?.play(DuelAudio.SPLASH,.46f,rate=.9f,pan=pan);lastSoundAt=now
+                lastSubmerged[s]=b.deathSerial;sound?.play(DuelAudio.SINK_END,.46f,pan=pan);lastSoundAt=now
             }
             if(b.respawnSerial!=lastRespawn[s]){lastRespawn[s]=b.respawnSerial;captains[s].trigger(6);sound?.play(DuelAudio.PICKUP,.32f,pan=pan)}
             lastCharges[s]=b.charges;lastHealth[s]=b.hp;lastLives[s]=b.lives
@@ -271,6 +271,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 9->if(state.boats[if(event.x<500f)0 else 1].active)captains[if(event.x<500f)0 else 1].trigger(6)
                 3->splash=true
                 8->divider=true
+                11->hazardSound=DuelAudio.SURPRISE
             }
         }
         lastAudioBurstId=newest
@@ -403,6 +404,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(d in state.debris){val water=if(interpolate)lanMotion.water(d.side,state,now)else state.boats[d.side].water
             if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
         for(h in state.hazards)art.hazard(c,h,if(interpolate)lanMotion.water(h.side,state,now)else state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
+        for(h in state.pendingPunishments)art.target(c,h.x,state.boats[h.side].water-12f,0xffffa66d.toInt())
         var effectCount=0;for(b in state.bursts)if(b.kind!=0&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
         for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b)
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
@@ -439,7 +441,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.panel(c,535f,83f,445f,78f,10f)
             art.label(c,"Predicted ${predicted.kind}  (${predicted.x.toInt()}, ${predicted.y.toInt()})",550f,105f,15f,Color.WHITE,false)
             art.label(c,"Actual ${actual.kind}  (${actual.x.toInt()}, ${actual.y.toInt()})",550f,126f,15f,Color.WHITE,false)
-            art.label(c,"Delta %.2f units (launch-state forecast)".format(java.util.Locale.US,error),550f,146f,14f,0xffffdfa1.toInt(),false)
+            art.label(c,if(actual.kind==HitKind.ESCAPED)"Escape: punishment at original firing X" else if(actual.kind==HitKind.WATER)"Water: "+(if(actual.side==0)"own-side penalty (disabled in Practice)"else "rival splash only") else "Delta %.2f units".format(java.util.Locale.US,error),550f,146f,14f,0xffffdfa1.toInt(),false)
             art.target(c,predicted.x,predicted.y,0xff85eaff.toInt());art.target(c,actual.x,actual.y,0xffffc969.toInt())
         }
     }
@@ -459,7 +461,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 lx=pt.x;ly=pt.y
             }
         }
-        if(hit.kind==HitKind.ESCAPED){val x=if(hit.x<0f)22f else 978f;val y=hit.y.coerceIn(65f,454f);art.aimImpact(c,x,y,0xffff9e83.toInt());art.label(c,if(hit.x<0f)"← OUT"else "OUT →",if(hit.x<0f)48f else 952f,y-20f,14f,Color.WHITE,true,true)}
+        if(hit.kind==HitKind.ESCAPED){val x=if(hit.x<0f)22f else 978f;val y=hit.y.coerceIn(65f,454f);art.aimImpact(c,x,y,0xffff9e83.toInt());art.label(c,if(hit.x<0f)"← OUT"else "OUT →",if(hit.x<0f)48f else 952f,y-20f,14f,Color.WHITE,true,true);art.target(c,state.boats[s].x,state.boats[s].water-12f,0xffffa66d.toInt())}
         else if(hit.kind!=HitKind.LOST){
             val color=when{isBomb->0xffffbb65.toInt();hit.kind==HitKind.CELL&&hit.cell?.color==state.boats[s].ammo->0xffa8ff75.toInt();hit.kind==HitKind.WATER->0xffffb4a1.toInt();else->0xffffdf7b.toInt()}
             val x=hit.x.coerceIn(18f,982f);val y=hit.y.coerceIn(58f,462f)

@@ -529,14 +529,72 @@ fun main() {
         repeat(60*50){e.step(FlightPhysics.DT,listOf(Input(),Input()));check(s.hazards.size<=4);kinds.addAll(s.hazards.map{it.kind})}
         check(kinds.size==4&&s.boats[0].hp>=hp&&s.winner==-1)
     }
-    test("competitive escaped shot schedules a rate-limited consequence"){
-        val e=Engine(924);val s=e.state;s.cells.clear()
-        s.shots+=Shot(0,2f,200f,-600f,0f,0)
-        e.step(FlightPhysics.DT,listOf(Input(),Input()))
-        check(s.shots.isEmpty()&&s.hazards.single().side==0&&s.hazards.single().warning>0f)
-        s.shots+=Shot(0,2f,200f,-600f,0f,0)
-        e.step(FlightPhysics.DT,listOf(Input(),Input()))
-        check(s.hazards.size==1&&canFire(s,0))
+    test("both outer boundaries punish original shooter at immutable launch X"){
+        for(owner in 0..1)for(exitSide in 0..1)for(bomb in listOf(false,true)){
+            val e=Engine(924);val s=e.state;e.arenaEventsEnabled=false
+            val b=s.boats[owner];b.x=owner*500f+150f;b.bombs=1
+            val i=Input(fire=1,aim=90f,power=.9f,bombSelected=bomb)
+            e.step(FlightPhysics.DT,List(2){if(it==owner)i else Input()})
+            val shot=s.shots.single();check(shot.launchX==owner*500f+150f&&shot.owner==owner&&shot.id>0&&shot.launchTime==0f)
+            b.x=owner*500f+380f
+            // Place an already-crossed flight just before the chosen boundary.
+            shot.x=if(exitSide==0)2f else 998f;shot.y=200f;shot.vx=if(exitSide==0)-600f else 600f;shot.vy=0f
+            e.step(FlightPhysics.DT,List(2){if(it==owner)i else Input()})
+            check(s.shots.isEmpty());val h=s.hazards.single()
+            check(h.side==owner&&h.x==shot.launchX&&h.shotId==shot.id&&h.warning>0f&&h.y>25f)
+            e.punish(shot);check(s.hazards.size==1)
+            val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
+            check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
+        }
+    }
+    test("punishment queue preserves distinct escapes under active cap"){
+        val e=Engine(925);val s=e.state;e.arenaEventsEnabled=false
+        for(k in 1..8)e.punish(Shot(k%2,0f,0f,0f,0f,0,id=k,launchX=(k%2)*500f+150f))
+        check(s.hazards.size==4&&s.pendingPunishments.size==4)
+        val seen=mutableSetOf<Int>();seen.addAll(s.hazards.map{it.shotId})
+        repeat(60*25){e.step(FlightPhysics.DT,listOf(Input(),Input()));check(s.hazards.size<=4);seen.addAll(s.hazards.map{it.shotId})}
+        check(seen.size==8&&s.pendingPunishments.isEmpty())
+    }
+    test("actual launched high arcs stay valid and can escape across the gate"){
+        for(owner in 0..1){
+            val e=Engine(926,practice=true);val s=e.state;e.arenaEventsEnabled=false;s.cells.clear();s.debris.clear()
+            val b=s.boats[owner];b.x=owner*500f+250f
+            val angle=if(owner==0)60f else 120f
+            val i=Input(fire=1,aim=angle,power=1f)
+            var high=false;var crossed=false;var flight=0
+            do{
+                e.step(FlightPhysics.DT,List(2){if(it==owner)i else Input()});flight++
+                val shot=s.shots.firstOrNull()
+                if(shot!=null){if(shot.y<0f){high=true;check(s.hazards.isEmpty())};if((shot.x>=500f)!=(owner==1))crossed=true}
+            }while(s.shots.isNotEmpty()&&flight<360)
+            check(high&&crossed&&e.lastImpact[owner]?.kind==HitKind.ESCAPED)
+            check(s.hazards.single().x==b.x&&s.hazards.single().side==owner)
+            println("  ESCAPE launchToEscape="+(flight/60f)+"s owner="+owner)
+        }
+    }
+    test("own water penalty only, normal and bomb, both sides and existing surges"){
+        for(owner in 0..1)for(side in 0..1)for(bomb in listOf(false,true))for(surge in listOf(0f,-18f)){
+            val e=Engine(927);val control=Engine(927);e.arenaEventsEnabled=false;control.arenaEventsEnabled=false
+            for(q in listOf(e,control)){q.state.boats.forEach{it.waterSurge=surge}}
+            val b=e.state.boats[side];val x=side*500f+100f
+            e.state.shots+=Shot(owner,x,b.water+1f,0f,50f,0,bomb,age=.5f,launchX=owner*500f+150f,id=91)
+            val inputs=listOf(Input(),Input())
+            e.step(FlightPhysics.DT,inputs);control.step(FlightPhysics.DT,inputs)
+            check(e.lastImpact[owner]?.kind==HitKind.WATER)
+            for(k in 0..1){val a=e.state.boats[k];val c=control.state.boats[k];check(abs(a.water-c.water)<.001f);check(abs(a.waterSurge-c.waterSurge+(if(k==side&&owner==side)4f else 0f))<.001f)}
+            check(e.state.bursts.any{it.kind==3})
+            check(e.waterTotals[side][1]==if(side==owner)4f else 0f)
+        }
+    }
+    test("punishment movement overlaps warning and impact timing permits dodge"){
+        for(kind in HazardKind.values())for(water in listOf(440f,180f,112f)){
+            val h=HazardMotion.punishment(1,Shot(0,0f,0f,0f,0f,0,launchX=150f,id=1),kind,0f)
+            var n=0;var first=0
+            while(h.waterAge<0f&&!h.bounced&&n<360){HazardMotion.step(h,water,FlightPhysics.DT);n++;if(first==0&&h.y>25f)first=n}
+            val seconds=n/60f;println("  PUNISH "+kind+" water="+water+" first="+first/60f+" impact="+seconds)
+            check(first in 1..15);if(kind.damage>0){check(seconds>=.65f);if(water==440f)check(seconds in .9f..1.4f)}
+            check(!HazardMotion.intersectsBoat(h,water-65f,300f,water,300f,water))
+        }
     }
     test("hazards and gate geometry survive snapshot roundtrip"){
         val s=Engine(912).state;s.time=7.1f
@@ -568,6 +626,28 @@ fun main() {
             println("  ACTIVE "+level+" seconds="+exposure+" launches="+shots+" matches="+matches+" enemyImpacts="+attacks+" damage="+damage+" items="+items)
             check(shots>0&&matches>0)
         }
+    }
+    test("unseeded inventory full-round supply behavior and water-source accounting"){
+        val opportunities=IntArray(1);var attempts=0;var abandoned=0;var planned=0;val pickups=IntArray(3);val uses=IntArray(3);val water=FloatArray(6);var damage=0;var seconds=0f;var completed=0
+        for(seed in 970..975){
+            val e=Engine(seed,pacing=MatchPacing.EASY);val s=e.state;var fire=0;var next=1f;var aim=90f
+            var ticks=0
+            while(s.winner==-1&&ticks<60*240){
+                if(s.time>=next&&canFire(s,0)){val target=s.cells.filter{it.side==0&&it.color==s.boats[0].ammo&&it.y>45f}.minByOrNull{abs(it.x-s.boats[0].x)}
+                    aim=if(target==null)90f else (kotlin.math.atan2(s.boats[0].water-target.y,target.x-s.boats[0].x)*180f/kotlin.math.PI.toFloat()).coerceIn(12f,168f)
+                    fire++;next=s.time+2.6f}
+                val dir=if(s.time%8f<2f)1 else if(s.time%8f in 4f..6f)-1 else 0
+                e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f),e.cpu(FlightPhysics.DT,BotDifficulty.EASY)));ticks++
+            }
+            if(s.winner!=-1)completed++
+            seconds+=s.time;damage+=200-((s.boats[0].lives-1).coerceAtLeast(0)*100+s.boats[0].hp)
+            opportunities[0]+=e.botStats.opportunities.size;attempts+=e.botStats.attempts;abandoned+=e.botStats.abandoned;planned+=e.botStats.supplyPlans
+            for(k in 0..2){pickups[k]+=e.pickups[1][k];uses[k]+=e.itemUses[1][k]}
+            for(k in 0..5)water[k]+=e.waterTotals[0][k]+e.waterTotals[1][k]
+        }
+        println("  FULL_SUPPLY completed="+completed+" seconds="+seconds+" opportunities="+opportunities[0]+" attempts="+attempts+" abandoned="+abandoned+" supplyPlans="+planned+" pickups="+pickups.joinToString("/")+" uses="+uses.joinToString("/")+" damage="+damage)
+        println("  WATER_SOURCES auto/ownMiss/tide/debris/heavy/repair="+water.joinToString("/"))
+        check(opportunities[0]>0&&attempts>0&&pickups.sum()>0&&uses.sum()>0&&planned>0)
     }
     test("gate holds position, closes fully, relocates, then reopens"){
         val c=MovingGate.center(0f);val h=MovingGate.half(0f)

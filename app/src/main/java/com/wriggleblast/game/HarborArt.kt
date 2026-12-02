@@ -197,7 +197,7 @@ internal class HarborArt(private val context:android.content.Context) {
             if(h.warning>0f){
                 rect(c,h.x-20f,82f,40f,25f,0xff233746.toInt(),5f)
                 label(c,"!",h.x,101f,22f,color,true,true);line(c,h.x,109f,h.x,122f,color,3f)
-                return
+                if(h.shotId==0)return
             }
         }
         c.save();c.rotate(angle,h.x,y)
@@ -278,6 +278,7 @@ internal class HarborArt(private val context:android.content.Context) {
             3->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
             8->{val f=(b.ttl/.38f).coerceIn(0f,1f);for(j in -2..2)line(c,b.x+j*3f,b.y,b.x+j*13f*(1-f),b.y-18f*(1-f),alpha(gold,f),2f)}
             10->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
+            11->{val f=(b.ttl/.38f).coerceIn(0f,1f);label(c,"DODGE!",b.x,b.y-38f,19f,alpha(cream,f),true,true);line(c,b.x,b.y-30f,b.x,b.y-10f,alpha(0xffffb16e.toInt(),f),3f)}
             9->{val f=(b.ttl/.38f).coerceIn(0f,1f);label(c,"!",b.x,b.y-17f-12f*(1-f),20f,alpha(cream,f),true,true)}
             4,5,6->{val f=(b.ttl/.7f).coerceIn(0f,1f);val col=when(b.kind){4->0xff77e4ff.toInt();5->0xff9aef9a.toInt();else->itemColor(b.color)}
                 solid(alpha(col,f*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=3f*f;c.drawOval(b.x-18f-(1-f)*34f,b.y-7f-(1-f)*12f,b.x+18f+(1-f)*34f,b.y+7f+(1-f)*12f,p);p.style=Paint.Style.FILL
@@ -316,30 +317,84 @@ internal class HarborArt(private val context:android.content.Context) {
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}
         c.restore();c.restore()
     }
+    // Dedicated original cartoon head/body poses. No normal gameplay sprite deformation.
+    private val panicHeads by lazy {Array(2){side->Array(3){pose->
+        Bitmap.createBitmap(112,112,Bitmap.Config.ARGB_8888).also{bitmap->
+            val c=Canvas(bitmap);c.translate(56f,56f)
+            val fur=if(side==0)0xffd77d43.toInt()else 0xff65a9bd.toInt()
+            val dark=if(side==0)0xff713b2e.toInt()else 0xff356779.toInt()
+            val pale=if(side==0)0xffffddb0.toInt()else 0xffe6f4ec.toInt()
+            if(side==0){
+                path(c,poly(-35f,-19f,-43f,-47f,-13f,-32f),fur,ink,3f)
+                path(c,poly(35f,-19f,43f,-47f,13f,-32f),fur,ink,3f)
+                path(c,poly(-32f,-27f,-36f,-39f,-20f,-30f),0xfff0ac86.toInt())
+                path(c,poly(32f,-27f,36f,-39f,20f,-30f),0xfff0ac86.toInt())
+            }else{ellipse(c,-43f,-35f,25f,26f,fur);ellipse(c,18f,-35f,25f,26f,fur)}
+            ellipse(c,-39f,-34f,78f,68f,fur)
+            ellipse(c,-30f,-5f,60f,35f,pale)
+            if(side==0){ellipse(c,-31f,-17f,24f,23f,dark);ellipse(c,7f,-17f,24f,23f,dark)}
+            for(i in -1..1 step 2){
+                val x=i*15f
+                if(pose==2){line(c,x-7f,-8f,x+7f,-4f,ink,3.8f);line(c,x-6f,-3f,x+6f,-9f,ink,2.4f)}
+                else{
+                    ellipse(c,x-10f,-22f,20f,27f,Color.WHITE)
+                    dot(c,x+(if(pose==0)2f else 0f),-8f,4.2f,ink);dot(c,x+1f,-10f,1.3f,Color.WHITE)
+                    line(c,x-8f,-26f,x+8f,-29f+i*4f,dark,3.3f)
+                }
+                oval(c,x-9f,8f,18f,9f,0x55ff8b79)
+            }
+            ellipse(c,-6f,1f,12f,8f,ink)
+            if(pose==2){bez(c,ink,3f){moveTo(-10f,20f);quadTo(0f,9f,10f,20f)}}
+            else{ellipse(c,-9f,13f,18f,if(pose==0)19f else 23f,0xff603b37.toInt());oval(c,-5f,24f,10f,6f,0xffe68d83.toInt())}
+            // Familiar captain cap and gold insignia.
+            path(c,poly(-30f,-34f,-22f,-49f,23f,-49f,31f,-34f),navy,ink,3f)
+            rect(c,-34f,-36f,68f,8f,gold,3f);dot(c,0f,-40f,4.8f,gold);dot(c,0f,-40f,2f,navy)
+        }
+    }}}
     fun sinking(c:Canvas,side:Int,b:Boat,time:Float,motion:CaptainMotion,age:Float=b.lifeTime,water:Float=b.water){
         if(b.phase==LifePhase.ELIMINATED||b.phase==LifePhase.ALIVE)return
-        val progress=(age/SinkingMotion.DURATION).coerceIn(0f,1f)
+        val t=(age/SinkingMotion.SUBMERGE).coerceIn(0f,1f)
+        val fade=1f-(age/SinkingMotion.DURATION).coerceIn(0f,1f)
         if(b.phase==LifePhase.SINKING){
-            c.save()
-            c.clipRect(side*500f,43f,(side+1)*500f,water+1f)
-            c.translate(b.x,water+SinkingMotion.depth(age))
-            c.rotate(SinkingMotion.tilt(age,b.deathCause),0f,-8f)
-            character(c,side,0f,0f,if(b.deathCause==2)90f else b.aim,b.ammo,time,hit=true,motion=motion)
+            val impact=exp(-age*10f)
+            val hullDepth=106f*t*t
+            val hullTilt=(if(b.deathCause==2)-1f else 1f)*(sin(age*12f)*13f*(1-t)+25f*t)
+            val bodyDepth=112f*((t-.15f)/.85f).coerceIn(0f,1f).pow(2)
+            val slip=sin(t*PI.toFloat())*18f
+            c.save();c.clipRect(side*500f,43f,(side+1)*500f,water+1f)
+            // Existing wooden hull and cannon are a separate animated assembly.
+            c.save();c.translate(b.x,water+hullDepth+impact*6f);c.rotate(hullTilt)
+            c.save();c.clipRect(-50f,-23f,50f,20f);image(c,captains[side],-47f,-72f,47f,15.7f);c.restore()
+            c.save();c.translate(4f,-17f);c.rotate(-b.aim+age*35f);image(c,cannon,-8f,-11f,35f,11f);c.restore()
+            // Flooding over the gunwale progresses independently of the hull.
+            oval(c,-39f,-11f,78f,12f+t*9f,0xb85bb9c8.toInt())
+            for(i in -2..2)line(c,i*14f,-10f,i*14f+7f,-10f+sin(age*15f+i)*3f,0xffb3e5e0.toInt(),2f)
             c.restore()
+            c.save();c.translate(b.x+slip,water-28f+bodyDepth-impact*10f);c.rotate(-hullTilt*.65f+sin(age*17f)*7f*(1-t))
+            val fur=if(side==0)0xffd77d43.toInt()else 0xff65a9bd.toInt()
+            val pale=if(side==0)0xffffddb0.toInt()else 0xffe6f4ec.toInt()
+            ellipse(c,-20f,-21f,40f,41f,fur)
+            ellipse(c,-11f,-8f,22f,27f,pale)
+            // Independently jointed arms flail, then reach up as the body slips.
+            for(i in -1..1 step 2){
+                val wave=sin(age*19f+i*1.7f)
+                val elbowX=i*(22f+7f*wave);val elbowY=-5f-12f*wave
+                val handX=i*(31f-5f*t);val handY=-19f-16f*wave-17f*t
+                line(c,i*12f,-7f,elbowX,elbowY,ink,13f);line(c,elbowX,elbowY,handX,handY,ink,13f)
+                line(c,i*12f,-7f,elbowX,elbowY,fur,9f);line(c,elbowX,elbowY,handX,handY,fur,9f);dot(c,handX,handY,6f,pale)
+            }
+            val pose=if(age<.23f)0 else if(t<.78f)1 else 2
+            val head=panicHeads[side][pose];val hy=-29f-3f*sin(age*12f)
+            bitmapRect.set(-36f,hy-36f,36f,hy+36f);solid(Color.WHITE);c.drawBitmap(head,null,bitmapRect,p)
+            c.restore();c.restore()
+            // Fatal contact star, then splash droplets driven by elapsed time.
+            if(age<.28f){val yy=water-78f;for(i in 0..5){val ang=i*PI/3;val rr=14f+age*60f;line(c,b.x+cos(ang).toFloat()*rr,yy+sin(ang).toFloat()*rr,b.x+cos(ang).toFloat()*(rr+8f),yy+sin(ang).toFloat()*(rr+8f),alpha(gold,1f-age/.28f),3f)}}
+            for(i in 0..5){val q=(age*2.7f+i*.17f)%1f;val dir=if(i%2==0)-1 else 1;dot(c,b.x+dir*(18f+q*34f),water-4f-4f*q*(1f-q)*35f,2.8f*(1f-q)+1f,alpha(0xffc7fff5.toInt(),fade))}
         }
-        // Surface ripples are independent of the submerged sprite.
-        val fade=1f-progress
-        for(i in 0..2){
-            val spread=24f+age*18f+i*12f
-            solid(alpha(0xffcbfff3.toInt(),fade*.48f));p.style=Paint.Style.STROKE;p.strokeWidth=2f
-            c.drawOval(b.x-spread,water-4f-i*2f,b.x+spread,water+4f+i*3f,p);p.style=Paint.Style.FILL
-        }
-        for(i in 0..4){
-            val u=(age*1.7f+i*.21f)%1f;val bx=b.x+(i-2)*9f+sin(age*4f+i)*3f
-            dot(c,bx,water+27f*(1f-u),2f+(i%3)*.65f,alpha(0xffddfff8.toInt(),fade*(1f-u)*.7f))
-        }
-        if(age<.55f)label(c,"!",b.x,water-86f-age*12f,25f,alpha(cream,1f-age/.55f),true,true)
+        for(i in 0..2){val spread=24f+age*19f+i*12f;solid(alpha(0xffcbfff3.toInt(),fade*.55f));p.style=Paint.Style.STROKE;p.strokeWidth=2f;c.drawOval(b.x-spread,water-4f-i*2f,b.x+spread,water+4f+i*3f,p);p.style=Paint.Style.FILL}
+        for(i in 0..4){val u=(age*1.5f+i*.21f)%1f;dot(c,b.x+(i-2)*9f,water+18f*(1f-u),2f+(i%3)*.65f,alpha(0xffddfff8.toInt(),fade*(1f-u)*.7f))}
     }
+
     fun boatFeedback(c:Canvas,x:Float,y:Float,hit:Float,pickup:Float,damage:Int,item:Int=0){
         if(hit>0f){
             val age=1f-hit
