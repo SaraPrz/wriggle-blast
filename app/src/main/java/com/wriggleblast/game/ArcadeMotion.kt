@@ -2,22 +2,50 @@ package com.wriggleblast.game
 
 import kotlin.math.*
 
+/** Shared symmetric environment settings, serialized by stable enum ordinal. */
+enum class MatchPacing(val start:Float,val initial:Float,val maximum:Float,val ramp:Float,val water:Float){
+    DUEL(24f,1.8f,3.8f,130f,.72f),
+    EASY(30f,1.2f,2.5f,150f,.40f),
+    NORMAL(24f,1.8f,3.8f,130f,.72f),
+    HARD(18f,2.3f,4.5f,110f,.90f);
+    companion object{
+        fun cpu(level:BotDifficulty)=when(level){BotDifficulty.EASY->EASY;BotDifficulty.NORMAL->NORMAL;BotDifficulty.HARD->HARD}
+    }
+}
+
+/** Fixed deterministic supply placement: three distinct items initially, one
+ * incoming pair reward every other pair. A mark survives repainting. */
+internal object Supplies {
+    fun initial(cells:MutableList<Cell>,side:Int,anchor:Int,round:Int){
+        for(kind in 0..2){
+            val row=anchor+kind
+            val wanted=2+kind*3
+            val c=cells.firstOrNull{it.side==side&&it.row==row&&it.col==wanted}?:continue
+            val i=cells.indexOf(c);cells[i]=c.copy(supply=Math.floorMod(kind+round-1,3))
+        }
+    }
+    fun incoming(row:Int,col:Int,anchor:Int,round:Int):Int{
+        val pair=-anchor/2
+        if(pair%2!=1||row!=anchor+1||col!=1+Math.floorMod(pair*3+round,9))return -1
+        return Math.floorMod(pair/2+round-1,3)
+    }
+}
+
 /** One shared, deterministic ceiling schedule. Logical rows never teleport. */
 internal object Ceiling {
-    const val START=12f
     const val BOTTOM=321f
-    fun distance(time:Float,practice:Boolean):Float{
+    fun distance(time:Float,practice:Boolean,pacing:MatchPacing=MatchPacing.DUEL):Float{
         if(practice)return 0f
-        val t=(time-START).coerceAtLeast(0f);val ramp=min(t,100f)
-        return 2.8f*t+.011f*ramp*ramp+2.2f*(t-ramp)
+        val t=(time-pacing.start).coerceAtLeast(0f);val ramp=min(t,pacing.ramp);val delta=pacing.maximum-pacing.initial
+        return pacing.initial*t+delta*ramp*ramp/(2f*pacing.ramp)+delta*(t-ramp)
     }
     fun anchor(distance:Float)=-2*ceil(distance/64f).toInt()
-    fun warning(time:Float,practice:Boolean)=!practice&&time in (START-3f)..START
+    fun warning(time:Float,practice:Boolean,pacing:MatchPacing=MatchPacing.DUEL)=!practice&&time in (pacing.start-5f)..pacing.start
     // New rows enter behind the ceiling rail, not inside the visible board.
     fun pair(cells:MutableList<Cell>,anchor:Int,offset:Float,round:Int){
         for(s in 0..1)for(row in anchor..anchor+1)for(col in 0 until COLS){
             val color=Math.floorMod(col/2+row+s+round+(col*13+row*7+round*3).ushr(1)%2,COLORS)
-            cells.add(Cell(s,row,col,color,offset))
+            cells.add(Cell(s,row,col,color,offset,Supplies.incoming(row,col,anchor,round)))
         }
     }
 }

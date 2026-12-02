@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Build-time-only licensed audio packaging. Fails if any source is unavailable or invalid."""
+import pathlib, subprocess, tempfile, hashlib, concurrent.futures
+from urllib.parse import quote
+OUT=pathlib.Path("app/src/main/res/raw")
+OUT.mkdir(parents=True,exist_ok=True)
+K="https://raw.githubusercontent.com/Mcamento8/open-game-sfx-index/34bbe8b525b5ceff3804915ea745532af11f6055/audio/"
+SEA="https://opengameart.org/sites/default/files/"
+def ken(path): return K+quote(path,safe="/")
+# (source, duration ceiling, optional lower-frequency equalization)
+sources=[
+(SEA+"cannon_fire_1.ogg", .44, 5000),
+(ken("impact-sounds/impactWood_medium_001.ogg"), .35, 5500),
+(SEA+"cannon_miss_1.ogg", .80, 6500),
+(ken("rpg-audio/handleCoins2.ogg"), .65, 6000),
+(SEA+"cannon_hit_ship_short.ogg", 1.10, 4500),
+(ken("music-jingles/jingles_PIZZI05.ogg"), 2.5, 8000),
+(ken("ui-audio/click2.ogg"), .18, 6000),
+(ken("impact-sounds/impactWood_light_002.ogg"), .22, 4500),
+(ken("music-jingles/jingles_PIZZI01.ogg"), 1.25, 8000),
+(ken("music-jingles/jingles_PIZZI12.ogg"), 2.5, 8000),
+(ken("rpg-audio/metalLatch.ogg"), .30, 5500),
+(ken("impact-sounds/impactGlass_medium_002.ogg"), .60, 6500),
+(ken("rpg-audio/creak2.ogg"), .50, 4500),
+(ken("impact-sounds/impactSoft_heavy_001.ogg"), .40, 4500),
+(ken("rpg-audio/metalClick.ogg"), .20, 5000),
+(SEA+"cannon_miss_1.ogg", 1.3, 3800),
+(ken("rpg-audio/beltHandle2.ogg"), .75, 5500),
+(ken("impact-sounds/impactGlass_light_001.ogg"), .35, 6000),
+(SEA+"cannon_fire_1.ogg", .65, 3200),
+(ken("impact-sounds/impactPlank_medium_001.ogg"), .65, 5000),
+]
+music="https://raw.githubusercontent.com/Prixeree/docuforge-assets/af1ecb7a85c0b5d4dfd1af3ebe80bd75cca800b1/music/kevin-macleod-sneaky-snitch.mp3"
+def run(args): subprocess.run(args,check=True)
+def fetch(url,path):
+    run(["curl","-fL","--retry","2","--connect-timeout","12","--max-time","60","-sS",url,"-o",str(path)])
+    print("SOURCE",url,hashlib.sha256(path.read_bytes()).hexdigest(),flush=True)
+def build(job):
+    i,(url,duration,cutoff)=job
+    with tempfile.TemporaryDirectory() as tmp:
+        f=pathlib.Path(tmp)/"source"
+        fetch(url,f)
+        filt=f"lowpass=f={cutoff},loudnorm=I=-20:TP=-3:LRA=8,afade=t=out:st={max(.03,duration-.09)}:d=.09"
+        if i in (15,18): filt="asetrate=36000,aresample=44100,"+filt
+        run(["ffmpeg","-v","error","-y","-i",str(f),"-t",str(duration),"-af",filt,"-ac","1","-ar","44100","-c:a","libvorbis","-q:a","4",str(OUT/f"fx_{i}.ogg")])
+        run(["ffmpeg","-v","error","-i",str(OUT/f"fx_{i}.ogg"),"-f","null","-"])
+with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+    list(pool.map(build,enumerate(sources)))
+with tempfile.TemporaryDirectory() as tmp:
+    f=pathlib.Path(tmp)/"music"
+    fetch(music,f)
+    run(["ffmpeg","-v","error","-y","-i",str(f),"-af","loudnorm=I=-21:TP=-3:LRA=10","-c:a","libvorbis","-q:a","5",str(OUT/"harbor_theme.ogg")])
+    run(["ffmpeg","-v","error","-i",str(OUT/"harbor_theme.ogg"),"-f","null","-"])
+assert all((OUT/f"fx_{i}.ogg").stat().st_size>1000 for i in range(20))
+print("Verified 20 recorded effects and background track: "+str(sum(p.stat().st_size for p in OUT.glob("*.ogg")))+" bytes")

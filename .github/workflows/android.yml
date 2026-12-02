@@ -36,6 +36,8 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Core JVM tests
         run: bash tests/run-core-tests.sh
+      - name: Package licensed audio and verify decoding
+        run: python3 tools/package-audio.py
       - name: Require persistent signing identity
         env:
           WRIGGLE_SIGNING_BUNDLE: ${{ secrets.WRIGGLE_SIGNING_BUNDLE }}
@@ -90,5 +92,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.13.0-playtest-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.13.0 — motion and pacing playtest" --notes "Continuous authoritative ceiling motion, event-driven captain springs and body poses, physical falling and floating objects, clearer destruction and supply rewards, shorter normal reload with the one-projectile rule, more frequent gate openings, layered audio and optional haptics. Same drag controls, power mapping, original artwork and signing identity. Matching LAN protocol 11 required. Device feel and frame rate remain unverified." --prerelease
+          tag="v0.14.0-playtest-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v0.14.0 — difficulty, supplies and audio" --notes "Separate beginner CPU strategy, symmetric slower pacing profiles, persistent loaded-color swatch, visible deterministic typed supply gems, bundled licensed audio with independent volume sliders and preview. Accepted drag controls and v0.13 motion preserved. LAN protocol 12; same signing identity. Physical playtest remains required." --prerelease

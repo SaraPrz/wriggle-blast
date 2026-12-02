@@ -183,21 +183,38 @@ internal class HarborArt(private val context:android.content.Context) {
     val colorNames=arrayOf("RED","GREEN","GOLD","BLUE","VIOLET","GRAY")
     fun liveGem(c:Canvas,cell:Cell,t:Float,ammo:Int){
         gem(c,cell.x,cell.y,cell.color)
+        c.save();c.translate(cell.x,cell.y)
         if(cell.color==ammo&&ammo!=GRAY){
-            c.save();c.translate(cell.x,cell.y)
-            solid(0xff172332.toInt());p.style=Paint.Style.STROKE;p.strokeWidth=5f;c.drawPath(matchRing,p)
-            p.color=0xfffff6d2.toInt();p.strokeWidth=3.1f;c.drawPath(matchRing,p);p.style=Paint.Style.FILL
-            c.restore()
+            solid(0xff141e28.toInt());p.style=Paint.Style.STROKE;p.strokeWidth=6f;c.drawPath(matchRing,p)
+            p.color=Color.WHITE;p.strokeWidth=3.5f;c.drawPath(matchRing,p);p.style=Paint.Style.FILL
+            // A small corner notch stays visible even when the tile color is very light.
+            line(c,-7f,-14f,0f,-18f,0xfffff6d2.toInt(),3f)
+        }else if(ammo>=0){solid(0x26121e30);c.drawPath(matchRing,p)}
+        if(cell.supply in 0..2){
+            // A corner token leaves the central color symbol visible.
+            val xx=11f;val yy=-11f
+            dot(c,xx,yy,10.4f,0xff142333.toInt())
+            dot(c,xx,yy,8.4f,itemColor(cell.supply))
+            dot(c,xx,yy,6.8f,0xff253849.toInt())
+            c.save();c.translate(xx,yy);c.scale(.49f,.49f);ability(c,0f,0f,cell.supply,true);c.restore()
         }
+        c.restore()
+    }
+    fun ammoSwatch(c:Canvas,x:Float,y:Float,w:Float,h:Float,ammo:Int,bomb:Boolean,pulse:Float=0f){
+        val col=if(bomb)0xffb77939.toInt()else gems[ammo.coerceIn(0,5)]
+        rect(c,x,y,w,h,0xfff8f2d8.toInt(),8f)
+        rect(c,x+3f,y+3f,w-6f,h-6f,col,6f)
+        rect(c,x+5f,y+5f,w-10f,h-10f,0x33152333,5f)
+        val cx=x+w*.5f;val cy=y+h*.44f
+        dot(c,cx,cy,min(w*.34f,19f),0xff192938.toInt())
+        if(bomb)ability(c,cx,cy,0,true)else gem(c,cx,cy,ammo,min(w*.32f,17f)+pulse)
+        label(c,if(bomb)"BOMB"else colorNames[ammo.coerceIn(0,5)],cx,y+h-5f,if(w<60f)9f else 13f,Color.WHITE,true,true)
     }
     fun loadedAmmo(c:Canvas,x:Float,y:Float,ammo:Int,next:Int,bomb:Boolean,pulse:Float=0f){
-        panel(c,x,y,185f,52f,10f)
-        if(bomb){ability(c,x+23f,y+25f,0,true);label(c,"BOMB",x+72f,y+30f,18f,0xffffda8b.toInt(),true,true)}
-        else{gem(c,x+25f,y+26f,ammo,20f+2f*pulse);label(c,colorNames[ammo.coerceIn(0,5)],x+77f,y+30f,17f,Color.WHITE,true,true)}
-        label(c,"NOW",x+77f,y+13f,12f,cream,true,true)
-        line(c,x+118f,y+8f,x+118f,y+44f,0xff658496.toInt(),1.5f)
-        gem(c,x+151f,y+29f,if(bomb)ammo else next,11f)
-        label(c,"NEXT",x+151f,y+12f,10f,cream,true,true)
+        ammoSwatch(c,x,y,112f,54f,ammo,bomb,pulse)
+        panel(c,x+117f,y+8f,62f,42f,7f)
+        label(c,"NEXT",x+148f,y+21f,10f,cream,true,true)
+        gem(c,x+148f,y+36f,if(bomb)ammo else next,11f)
     }
     fun effect(c:Canvas,b:Burst){
         when(b.kind){
@@ -240,7 +257,7 @@ internal class HarborArt(private val context:android.content.Context) {
         image(c,cannon,-8f-kick,-11f,FlightPhysics.MUZZLE-kick,11f)
         val ammoColor=if(bomb)0xffffbb65.toInt()else gems[ammo.coerceIn(0,5)]
         line(c,7f-kick,-3.3f,26f-kick,-3.3f,navy,8f);line(c,7f-kick,-3.3f,26f-kick,-3.3f,ammoColor,7f)
-        dot(c,22f-kick,0f,8f,navy);if(bomb)ability(c,22f-kick,0f,0,true)else gem(c,22f-kick,0f,ammo,7.5f)
+        dot(c,22f-kick,0f,8f,navy);if(bomb)ability(c,22f-kick,0f,0,true)else gem(c,22f-kick,0f,ammo,10f)
         dot(c,FlightPhysics.MUZZLE-kick,0f,6f,navy);dot(c,FlightPhysics.MUZZLE-kick,0f,4.8f,ammoColor);dot(c,FlightPhysics.MUZZLE-kick-1.5f,-1.7f,1.3f,Color.WHITE)
         if(charge>0f){glowSpot(c,FlightPhysics.MUZZLE,0f,7f+charge*9f,alpha(ammoColor,.65f));dot(c,FlightPhysics.MUZZLE,0f,2.5f+charge*2.4f,0xcaffffff.toInt())}
         if(recoil>.12f){glowSpot(c,38f,0f,14f*recoil+6f,alpha(0xffffb346.toInt(),recoil));path(c,poly(33f,-4f,43f,-9f,41f,-3f,53f,0f,41f,3f,43f,9f,33f,4f),alpha(0xffffe4a0.toInt(),recoil))}

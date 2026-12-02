@@ -4,7 +4,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 enum class BotDifficulty(val pause:Float,val aimRate:Float,val error:Float,val greed:Float) {
-    EASY(.85f,78f,9f,.65f), NORMAL(.35f,120f,4f,1f), HARD(.24f,160f,1.8f,1.25f)
+    EASY(2.4f,65f,10f,.25f), NORMAL(.65f,110f,5f,.8f), HARD(.24f,160f,1.8f,1.25f)
 }
 internal enum class HitKind { CELL, BOAT, WATER, LOST }
 internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null)
@@ -27,9 +27,9 @@ internal object Ballistics {
         points?.add(FlightPoint(p.x,p.y))
         for(i in 1..361){
             time+=dt
-            w0=FlightPhysics.waterAfter(w0,time,dt,state.practice);w1=FlightPhysics.waterAfter(w1,time,dt,state.practice)
+            w0=FlightPhysics.waterAfter(w0,time,dt,state.practice,state.pacing);w1=FlightPhysics.waterAfter(w1,time,dt,state.practice,state.pacing)
             val d0=FlightPhysics.surgeStep(surge0,dt);val d1=FlightPhysics.surgeStep(surge1,dt);w0=(w0+d0).coerceIn(112f,455f);w1=(w1+d1).coerceIn(112f,455f);surge0-=d0;surge1-=d1
-            val descent=Ceiling.distance(time,state.practice);val nextAnchor=Ceiling.anchor(descent)
+            val descent=Ceiling.distance(time,state.practice,state.pacing);val nextAnchor=Ceiling.anchor(descent)
             if(nextAnchor<anchor){val list=expanded?:state.cells.toMutableList().also{expanded=it;forecastCells=it};while(anchor>nextAnchor){anchor-=2;Ceiling.pair(list,anchor,descent,state.round)}}
             FlightPhysics.advance(p,dt,FlightPhysics.gateOpen(time))
             if(i%pointStride.coerceAtLeast(1)==0)points?.add(FlightPoint(p.x,p.y))
@@ -43,6 +43,9 @@ internal object Ballistics {
     }
 }
 internal class TacticalBot(private val rng:Random) {
+    private var easyRound=-1
+    private var easyNext=6f
+    private var easyMoveUntil=0f
     private var aim=90f
     private var fire=0
     private var special=0
@@ -68,7 +71,7 @@ internal class TacticalBot(private val rng:Random) {
     // Spread the 65 forecasts over simulation ticks instead of blocking the UI for all of them.
     private fun incrementalChoice(state:State,level:BotDifficulty):ShotPlan?{
         val b=state.boats[1]
-        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>100f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchState=State(state.boats.map{it.copy()}.toMutableList(),state.cells.map{it.copy()}.toMutableList(),time=state.time,round=state.round,practice=state.practice);val snapshot=checkNotNull(searchState);searchGroups=snapshot.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,snapshot.cells)}}
+        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>100f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchState=State(state.boats.map{it.copy()}.toMutableList(),state.cells.map{it.copy()}.toMutableList(),time=state.time,round=state.round,practice=state.practice,pacing=state.pacing);val snapshot=checkNotNull(searchState);searchGroups=snapshot.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,snapshot.cells)}}
         val snapshot=checkNotNull(searchState)
         repeat(4){
             if(searchIndex<65){
@@ -155,7 +158,46 @@ internal class TacticalBot(private val rng:Random) {
         return best
     }
     fun idle():Input {resetSearch();plan=null;charge=0f;pause=.45f;move=0;committedMove=0f;return Input(0,aim,false,fire,.5f,special,weapon)}
+    private fun easyChoice(state:State):ShotPlan? {
+        val b=state.boats[1];var best:ShotPlan?=null
+        // Nine coarse shots, no group flood-fill, no offensive scoring, no wall-bounce optimization.
+        for(angle in floatArrayOf(62f,90f,118f))for(power in floatArrayOf(.62f,.80f,.98f)){
+            val f=Ballistics.trace(state,1,angle,power)
+            if(f.kind!=HitKind.CELL||f.side!=1)continue
+            val c=checkNotNull(f.cell);val value=(if(c.color==b.ammo)12f else 2f)+rng.nextFloat()*4f-f.seconds
+            if(best==null||value>best.score)best=ShotPlan(angle,power,value,f)
+        }
+        return best
+    }
+    private fun easyUpdate(state:State,dt:Float):Input{
+        val b=state.boats[1]
+        if(easyRound!=state.round){easyRound=state.round;easyNext=6f;plan=null;move=0;charge=0f;easyMoveUntil=0f}
+        if(state.time<6f)return Input(0,aim,false,fire,.5f,special,weapon)
+        if(plan==null&&state.time>=easyNext&&canFire(state,1)){
+            if(b.hp<40&&canUseItem(state,1,2)&&rng.nextFloat()<.40f){special++;weapon=2;easyNext=state.time+5f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            // Simple positioning occasionally moves toward a visible target or nearby crate.
+            if(rng.nextFloat()<.28f){val target=state.debris.firstOrNull{it.side==1&&it.crate&&abs(it.x-b.x)<105f&&it.waterAge<CRATE_FLOAT};val cell=state.cells.firstOrNull{it.side==1&&it.color==b.ammo&&abs(it.x-b.x)<140f&&abs(it.x-b.x)>50f};val x=target?.x?:cell?.x
+                if(x!=null){move=if(x>b.x)1 else -1;easyMoveUntil=state.time+.28f;easyNext=state.time+.85f;return Input(move,aim,false,fire,.5f,special,weapon)}}
+            if(rng.nextFloat()<.16f){easyNext=state.time+1.6f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            plan=easyChoice(state);aimWait=.45f+rng.nextFloat()*.45f;charge=0f;move=0
+            if(plan==null)easyNext=state.time+2f
+        }
+        if(state.time>=easyMoveUntil)move=0
+        val q=plan?:return Input(move,aim,false,fire,.5f,special,weapon)
+        val delta=q.aim-aim;aim+=delta.coerceIn(-65f*dt,65f*dt);aimWait-=dt
+        if(abs(delta)<2.5f&&aimWait<=0f)charge+=dt
+        if(charge>=.45f+q.power*.65f&&canFire(state,1)){
+            val angle=(q.aim+(rng.nextFloat()*2f-1f)*10f).coerceIn(12f,168f);val power=(q.power+(rng.nextFloat()*2f-1f)*.10f).coerceIn(0f,1f)
+            // Real imperfect shots; never force an impact. Skip a predicted enemy attack.
+            val forecast=Ballistics.trace(state,1,angle,power)
+            plan=null;charge=0f;easyNext=state.time+2.4f+rng.nextFloat()*1.7f
+            if(forecast.side==1){fire++;return Input(0,angle,false,fire,power,special,weapon,angle)}
+            return Input(0,aim,false,fire,.5f,special,weapon)
+        }
+        return Input(0,aim,abs(delta)<4f&&aimWait<=0f,fire,q.power,special,weapon)
+    }
     fun update(state:State,dt:Float,level:BotDifficulty):Input{
+        if(level==BotDifficulty.EASY)return easyUpdate(state,dt)
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
         if(b.lives!=lastLife){resetSearch();lastLife=b.lives;plan=null;charge=0f;pause=.55f}
         pause-=dt;moveClock-=dt;committedMove=(committedMove-dt).coerceAtLeast(0f)
@@ -174,7 +216,7 @@ internal class TacticalBot(private val rng:Random) {
             if(!canFire(state,1))return Input(move,aim,false,fire,.5f,special,weapon)
             // Powers have exactly the same inventory and cooldown constraints as a human.
             if(canUseItem(state,1,2)&&(b.hp<=60||b.water<230f)){special++;weapon=2;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
-            if(canUseItem(state,1,1)&&enemy.water<310f&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
+            if(canUseItem(state,1,1)&&enemy.water<(if(level==BotDifficulty.NORMAL)265f else 310f)&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
             val candidate=incrementalChoice(state,level)?:return Input(move,aim,false,fire,.5f,special,weapon)
             if(candidate.score<8f&&move==0){
                 val target=state.cells.filter{it.side==1&&it.color==b.ammo&&abs(it.x-b.x)>48f}.minByOrNull{abs(it.x-b.x)}

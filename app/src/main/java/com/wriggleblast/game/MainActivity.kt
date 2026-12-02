@@ -62,7 +62,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.panel(c,97f,433f,186f,42f);art.label(c,"COCO",190f,460f,23f,0xffffdf9b.toInt(),true,true);art.panel(c,373f,433f,186f,42f);art.label(c,"FINLEY",466f,460f,23f,0xffffdf9b.toInt(),true,true)
         art.panel(c,648f,78f,319f,402f,22f);art.label(c,"CHOOSE A DUEL",807f,113f,24f,0xffffe8bb.toInt(),true,true)
         for(i in buttons.indices)art.button(c,672f,130f+i*66,270f,53f,buttons[i].first,colors[i])
-        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,if(prefs.getBoolean("sound",true))"SFX ON" else "SFX OFF",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,if(prefs.getBoolean("music",true))"MUSIC ON" else "MUSIC OFF",0xff347e9f.toInt());art.button(c,612f,506f,145f,40f,if(prefs.getBoolean("haptics",false))"HAPTIC ON"else "HAPTIC OFF",0xff347e9f.toInt());art.label(c,"0.13 PLAYTEST",858f,532f,16f,0xffe6f5eb.toInt(),true,true)
+        art.button(c,48f,506f,178f,40f,"HOW TO PLAY",0xff347e9f.toInt());art.button(c,236f,506f,176f,40f,"AUDIO SETTINGS",0xff347e9f.toInt());art.button(c,422f,506f,180f,40f,"AUDIO CREDITS",0xff347e9f.toInt());art.button(c,612f,506f,145f,40f,if(prefs.getBoolean("haptics",false))"HAPTIC ON"else "HAPTIC OFF",0xff347e9f.toInt());art.label(c,"0.14 PLAYTEST",858f,532f,16f,0xffe6f5eb.toInt(),true,true)
         c.restore();postInvalidateDelayed(33)
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
@@ -70,8 +70,8 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
             if(x in 672f..942f){for(i in buttons.indices){val top=130f+i*66;if(y in top..(top+53)){audio?.play(DuelAudio.TAP);choose(buttons[i].second);performClick();return true}}}
             if(y in 506f..546f){
                 if(x in 48f..226f){audio?.play(DuelAudio.TAP);help()}
-                else if(x in 236f..412f){prefs.edit().putBoolean("sound",!prefs.getBoolean("sound",true)).apply();audio?.refresh();audio?.play(DuelAudio.TAP)}
-                else if(x in 422f..602f){prefs.edit().putBoolean("music",!prefs.getBoolean("music",true)).apply();audio?.refresh();audio?.play(DuelAudio.TAP)}
+                else if(x in 236f..412f){audio?.settings(context)}
+                else if(x in 422f..602f){audio?.credits(context)}
                 else if(x in 612f..757f){val enabled=!prefs.getBoolean("haptics",false);prefs.edit().putBoolean("haptics",enabled).apply();if(enabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)}
             }
             performClick()
@@ -81,7 +81,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
 }
 
 internal class GameView(context:Context,private val mode:String,address:String,private val exit:()->Unit,private val restart:()->Unit,private val difficulty:BotDifficulty=BotDifficulty.NORMAL,private val sound:DuelAudio?=null,private val monitor:FrameMonitor?=null):View(context) {
-    private val engine=Engine(seed=if(mode=="practice")42 else kotlin.random.Random.nextInt(),bestOf=3,practice=mode=="practice"); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
+    private val engine=Engine(seed=if(mode=="practice")42 else kotlin.random.Random.nextInt(),bestOf=3,practice=mode=="practice",pacing=if(mode=="cpu")MatchPacing.cpu(difficulty)else MatchPacing.DUEL); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
     private var state=engine.state; private var active=true;private var paused=false;private val clock=FixedClock();private var lastSend=0L
     private var menuPaused=false
     private var confirmAction=""
@@ -379,7 +379,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         art.button(c,548f,44f,78f,32f,"Ⅱ",0xff365e83.toInt())
         if(mode=="practice"){art.button(c,635f,44f,96f,32f,"RESET",0xff527b97.toInt());art.button(c,737f,44f,116f,32f,if(diagnostics)"TRACE ON"else "TRACE OFF",0xff527b97.toInt());if(diagnostics)drawDiagnostics(c)}
         if(mode=="cpu")art.label(c,difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
-        if(Ceiling.warning(state.time,state.practice)){art.label(c,"CEILING DESCENDS IN "+ceil(Ceiling.START-state.time).toInt().coerceAtLeast(1),215f,61f,15f,0xffffdda1.toInt(),true,true)}
+        if(Ceiling.warning(state.time,state.practice,state.pacing)){art.label(c,"CEILING DESCENDS IN "+ceil(state.pacing.start-state.time).toInt().coerceAtLeast(1),215f,61f,15f,0xffffdda1.toInt(),true,true)}
         for(s in 0..1)if(useNotice[s]>0f){val who=if(s==0)"COCO"else "FINLEY";val target=if(s==0)"FINLEY"else "COCO";val msg=when(usedKind[s]){0->"$who · BOMB";1->"$who → $target: TIDE";else->"$who · REPAIRED"};art.label(c,msg,250f+500f*s,94f,16f,Color.WHITE,true,true)}
         // Foreground guide is not hidden by gems, effects or arena HUD.
         if(screen()=="play")for(s in 0..1)if(owns(s)&&gestures[s].active)trajectory(c,s)
@@ -464,7 +464,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.line(c,cx,cy-10f,cx-7f,cy-2f,0xffffdfa1.toInt(),3.4f)
             art.line(c,cx,cy-10f,cx+7f,cy-2f,0xffffdfa1.toInt(),3.4f)
             art.label(c,if(!ready)"RELOADING"else if(selectedBomb[s])"DRAG TO BOMB"else "DRAG TO SHOOT",cx,542f,if(w<600f)12f else 19f,Color.WHITE,true,true)
-            if(w<600f){if(selectedBomb[s])art.ability(c,padX+23f,507f,0,true)else art.gem(c,padX+23f,507f,b.ammo,10f)}
+            if(w<600f)art.ammoSwatch(c,padX+5f,485f,49f,52f,b.ammo,selectedBomb[s],ammoPulse[s])
             if(w>=600f)art.loadedAmmo(c,padX+5f,485f,b.ammo,b.next,selectedBomb[s],ammoPulse[s])
             
         }else{
@@ -475,10 +475,12 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.dot(c,g.originX,g.originY,8f,if(q==null)0xffffda8b.toInt()else 0xffa7d7e5.toInt())
             val barX=x+w*boundaries[2]+3f;val barW=w*(boundaries[5]-boundaries[2])-6f
             art.panel(c,barX,480f,barW,67f,9f)
-            art.label(c,"POWER",barX+barW*.5f,496f,if(w<600f)10f else 14f,0xffffdfa1.toInt(),true,true)
-            art.label(c,"${((q?.power?:0f)*100).roundToInt()}%",barX+barW*.5f,520f,if(w<600f)18f else 27f,Color.WHITE,true,true)
-            art.meter(c,barX+8f,530f,barW-16f,q?.power?:0f)
-            for(k in 1..3){val xx=barX+8f+(barW-16f)*k/4f;art.line(c,xx,530f,xx,538f,0xff182e46.toInt(),1.7f)}
+            val sw=barW*.43f
+            art.ammoSwatch(c,barX+4f,484f,sw-6f,58f,b.ammo,selectedBomb[s],ammoPulse[s])
+            val mx=barX+sw+3f;val mw=barW-sw-9f
+            art.label(c,"POWER",mx+mw*.5f,496f,if(w<600f)9f else 14f,0xffffdfa1.toInt(),true,true)
+            art.label(c,"${((q?.power?:0f)*100).roundToInt()}%",mx+mw*.5f,520f,if(w<600f)17f else 26f,Color.WHITE,true,true)
+            art.meter(c,mx,530f,mw,q?.power?:0f)
         }
     }
     private fun modal(c:Canvas,title:String,sub:String){
@@ -511,8 +513,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(lan==null)art.button(c,352f,270f,296f,48f,"RESTART MATCH",0xff477d9f.toInt())
         else art.label(c,"LAN match stays connected",500f,299f,16f,0xffd5e5e9.toInt())
         art.button(c,352f,330f,296f,48f,"EXIT TO MENU",0xffbf5b49.toInt())
-        art.button(c,266f,393f,224f,35f,if(prefs.getBoolean("sound",true))"SFX ON"else "SFX OFF",0xff527b97.toInt())
-        art.button(c,510f,393f,224f,35f,if(prefs.getBoolean("music",true))"MUSIC ON"else "MUSIC OFF",0xff527b97.toInt())
+        art.button(c,266f,393f,224f,35f,"AUDIO SETTINGS",0xff527b97.toInt())
+        art.button(c,510f,393f,224f,35f,"AUDIO CREDITS",0xff527b97.toInt())
         art.button(c,735f,123f,52f,38f,"?",0xff527b97.toInt())
 
     }
@@ -542,8 +544,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 x in 352f..648f&&y in 210f..258f&&menuPaused->continueMatch()
                 x in 352f..648f&&y in 270f..318f&&lan==null->confirmAction="restart"
                 x in 352f..648f&&y in 330f..378f->askExit()
-                y in 393f..428f&&x in 266f..490f->{prefs.edit().putBoolean("sound",!prefs.getBoolean("sound",true)).apply();sound?.refresh()}
-                y in 393f..428f&&x in 510f..734f->{prefs.edit().putBoolean("music",!prefs.getBoolean("music",true)).apply();sound?.refresh()}
+                y in 393f..428f&&x in 266f..490f->{sound?.settings(context)}
+                y in 393f..428f&&x in 510f..734f->{sound?.credits(context)}
             }
             "result"->if(y in 372f..421f){if(lan==null&&x in 512f..750f)restart()else if(x in (if(lan==null)250f..488f else 365f..635f))exit()}
         };invalidate()
@@ -595,8 +597,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 if(gestures[s].active&&role!="move"&&role!="shoot")return true
                 if(!pointers.claim(id,s,role,dir))return true
                 when(role){
-                    "move"->{controls[s]=controls[s].copy(move=dir);sound?.play(DuelAudio.TAP,.20f)}
-                    "shoot"->{gestures[s].begin(x,y);sound?.play(DuelAudio.CHARGE,.20f)}
+                    "move"->{controls[s]=controls[s].copy(move=dir);Unit}
+                    "shoot"->{gestures[s].begin(x,y)}
                 }
             }
             MotionEvent.ACTION_MOVE->for(k in 0 until e.pointerCount)updatePointer(e,k)

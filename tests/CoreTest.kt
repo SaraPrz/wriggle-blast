@@ -305,8 +305,8 @@ fun main() {
         for(k in actual.indices)check(kotlin.math.hypot(points[k+1].x-actual[k].x,points[k+1].y-actual[k].y)<=.05f)
         val hit=checkNotNull(e.lastImpact[0]);check(hit.kind==predicted.kind&&kotlin.math.hypot(hit.x-predicted.x,hit.y-predicted.y)<=.05f)
     }
-    test("large matches reward one supply and recolors emit a distinct event"){
-        val e=Engine(54);val s=e.state;s.cells.clear();for(i in 0..4)s.cells+=Cell(0,0,i,1)
+    test("marked matches release one supply and recolors emit a distinct event"){
+        val e=Engine(54);val s=e.state;s.cells.clear();for(i in 0..4)s.cells+=Cell(0,0,i,1,supply=if(i==2)1 else -1)
         e.impact(Shot(0,50f,65f,0f,0f,1),s.cells.first());check(s.debris.count{it.crate}==1&&s.boats[0].matchCount==5&&s.boats[0].impactKind==0)
         val c=Cell(0,0,1,2);s.cells+=c;e.impact(Shot(0,c.x,c.y,0f,0f,3),c);check(c.color==3&&s.bursts.any{it.kind==1}&&s.boats[0].impactKind==1&&s.boats[0].impactSerial==2)
     }
@@ -330,20 +330,20 @@ fun main() {
     }
     test("ceiling moves continuously and new rows enter above the rail"){
         val e=Engine(301);val s=e.state;val cell=s.cells.first();val base=cell.y
-        s.time=11.9f
+        s.time=s.pacing.start-.1f
         var prev=cell.y
         repeat(150){
             e.step(FlightPhysics.DT,listOf(Input(),Input()))
             check(cell.y>=prev&&cell.y-prev<.12f);prev=cell.y
         }
         check(cell.y>base&&s.cells.any{it.row<0}&&s.cells.all{it.descent==s.ceiling})
-        check(Ceiling.warning(10f,false)&&!Ceiling.warning(10f,true))
+        check(Ceiling.warning(20f,false)&&!Ceiling.warning(20f,true))
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
     }
     test("trajectory agrees during ceiling descent and scheduled row entry"){
         var cases=0
-        for(time in listOf(11.7f,12.5f,32.4f,33.5f))for(angle in listOf(60f,90f,120f))for(power in listOf(.55f,.85f,1f)){
+        for(time in listOf(23.7f,24.5f,56.9f,58.5f))for(angle in listOf(60f,90f,120f))for(power in listOf(.55f,.85f,1f)){
             val e=Engine(302);val s=e.state
             // Advance the same authoritative schedule rather than changing only the clock.
             repeat((time*60).toInt()){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
@@ -394,18 +394,73 @@ fun main() {
         check(b.reload>=.84f&&b.tides==0)
         println("  normal minimum reload ${RELOAD_SECONDS}s vs .85s previously; items ${ITEM_RELOAD_SECONDS}s")
     }
-    test("small matches accumulate supply credit and rotate item rewards"){
-        val e=Engine(304);val s=e.state;val items=mutableListOf<Int>()
-        repeat(12){s.cells.clear();s.cells+=Cell(0,0,5,1);e.impact(Shot(0,235f,65f,0f,0f,1),s.cells.first())
-            for(d in s.debris)if(d.crate)items+=d.item;s.debris.clear()}
-        check(items.size==3&&items.toSet().size==3)
+    test("visible supplies are deterministic, typed and never duplicated by hidden match credit"){
+        val e=Engine(304);val s=e.state
+        val other=Engine(304).state
+        check(s.cells==other.cells)
+        for(side in 0..1)check(s.cells.filter{it.side==side&&it.supply>=0}.map{it.supply}.sorted()==listOf(0,1,2))
+        s.cells.clear()
+        val mark=Cell(0,0,5,1,supply=2);s.cells+=mark
+        e.impact(Shot(0,mark.x,mark.y,0f,0f,3),mark);check(mark.supply==2&&s.debris.isEmpty())
+        e.impact(Shot(0,mark.x,mark.y,0f,0f,3),mark);check(s.debris.single().crate&&s.debris.single().item==2)
+        repeat(12){s.cells+=Cell(0,0,5,1);e.impact(Shot(0,235f,65f,0f,0f,1),s.cells.first())}
+        check(s.debris.count{it.crate}==1)
+        val rows=mutableListOf<Cell>();Ceiling.pair(rows,-2,10f,1)
+        for(side in 0..1)check(rows.count{it.side==side&&it.supply>=0}==1)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
+    }
+    test("difficulty pacing is symmetric and forecasts share the selected schedule"){
+        val easy=MatchPacing.EASY;val normal=MatchPacing.NORMAL;val hard=MatchPacing.HARD
+        check(Ceiling.distance(29f,false,easy)==0f&&Ceiling.warning(25.1f,false,easy))
+        check(Ceiling.distance(60f,false,easy)<Ceiling.distance(60f,false,normal))
+        check(Ceiling.distance(60f,false,normal)<Ceiling.distance(60f,false,hard))
+        for(p in listOf(easy,normal,hard)){
+            val e=Engine(99,pacing=p);val s=e.state
+            repeat(((p.start+4f)*60).toInt()){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+            check(abs(s.boats[0].water-s.boats[1].water)<.001f&&s.cells.all{it.descent==s.ceiling})
+            val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
+            check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
+            val points=mutableListOf<FlightPoint>();val f=Ballistics.trace(s,0,90f,1f,points=points)
+            val actual=mutableListOf<FlightPoint>();e.flightObserver={actual+=FlightPoint(it.x,it.y)}
+            val input=listOf(Input(fire=1,aim=90f,power=1f),Input())
+            var steps=0;do{e.step(FlightPhysics.DT,input);steps++}while(s.shots.isNotEmpty()&&steps<370)
+            check(f.kind==e.lastImpact[0]?.kind&&points.size==actual.size+1)
+            for(k in actual.indices)check(kotlin.math.hypot(points[k+1].x-actual[k].x,points[k+1].y-actual[k].y)<=.05f)
+        }
+    }
+    test("seeded difficulty profiles compare actual launches, matches, offense and survival"){
+        data class Stats(var seconds:Float=0f,var shots:Int=0,var matches:Int=0,var enemyImpacts:Int=0,var damage:Int=0,var items:Int=0)
+        val totals=mutableMapOf<BotDifficulty,Stats>()
+        for(level in BotDifficulty.values()){
+            val stats=Stats();totals[level]=stats
+            for(seed in 420..425){
+                val e=Engine(seed,pacing=MatchPacing.cpu(level));val s=e.state
+                val b=s.boats[1];b.bombs=1;b.tides=1;b.heals=1
+                var lastImpact=0;var lastUse=0;var lastLaunch=0
+                repeat(60*90){
+                    if(s.winner!=-1)return@repeat
+                    val input=e.cpu(FlightPhysics.DT,level);e.step(FlightPhysics.DT,listOf(Input(),input))
+                    if(level==BotDifficulty.EASY&&s.time<6f)check(b.launchSerial==0)
+                    if(b.launchSerial!=lastLaunch){stats.shots+=b.launchSerial-lastLaunch;lastLaunch=b.launchSerial}
+                    if(b.impactSerial!=lastImpact){lastImpact=b.impactSerial;if(b.impactKind==0)stats.matches++;if(e.lastImpact[1]?.side==0)stats.enemyImpacts++}
+                    if(b.useSerial!=lastUse){stats.items+=b.useSerial-lastUse;lastUse=b.useSerial}
+                }
+                stats.seconds+=s.time;stats.damage+=200-(s.boats[0].lives-1).coerceAtLeast(0)*100-s.boats[0].hp
+            }
+            println("  BALANCE "+level+" seconds="+stats.seconds+" launches="+stats.shots+" matches="+stats.matches+" enemyImpacts="+stats.enemyImpacts+" damage="+stats.damage+" items="+stats.items)
+        }
+        val e=totals.getValue(BotDifficulty.EASY);val n=totals.getValue(BotDifficulty.NORMAL);val h=totals.getValue(BotDifficulty.HARD)
+        check(e.shots/e.seconds<n.shots/n.seconds&&e.shots/e.seconds<h.shots/h.seconds)
+        check(e.enemyImpacts<=n.enemyImpacts&&e.enemyImpacts<=h.enemyImpacts)
+        check(e.shots>0&&e.matches>0&&e.items<=n.items&&e.items<=h.items)
     }
     test("practice fixture supports a large connected match and physical detachment"){
         val e=Engine(42,practice=true);val s=e.state;s.debris.clear()
         val c=s.cells.first{it.side==0&&it.color==0}
         e.impact(Shot(0,c.x,c.y,0f,0f,0),c)
         check(s.boats[0].matchCount==10&&s.boats[0].detachedCount==6)
-        check(s.debris.count{!it.crate}==6&&s.debris.any{it.crate})
+        check(s.debris.count{!it.crate}==5&&s.debris.filter{it.crate}.map{it.item}.sorted()==listOf(0,1))
         check(s.bursts.count{it.kind==7}==10)
     }
     test("LAN motion interpolates identified debris without changing authoritative positions"){

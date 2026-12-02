@@ -69,8 +69,8 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"the following shot.",385f,415f)
             }
             2->{
-                art.supply(c,117f,157f,0);text(c,"Catch labeled supplies as they fall or float.",153f,163f,21f,gold)
-                text(c,"Store 5 items total. Each power has its own count.",100f,199f,21f)
+                art.supply(c,117f,157f,0);text(c,"Marked gems contain supplies. Clear them to release.",153f,163f,21f,gold)
+                text(c,"Catch falling supplies; hold up to 5 items.",100f,199f,21f)
                 val names=arrayOf("BOMB","TIDE","HEAL")
                 val descriptions=arrayOf("Tap to arm; drag to launch a bomb.","Raise your rival's water level.","Restore health and lower your water.")
                 for(i in 0..2){
@@ -86,7 +86,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 center(c,"VS",257f,250f,26f,gold)
                 text(c,"Win 2 rounds",440f,164f,25f,gold)
                 text(c,"You have 2 lives each round.",440f,197f)
-                text(c,"Water rises and gems descend.",440f,229f)
+                text(c,"Pressure is slower on Easy; both sides are equal.",440f,229f)
                 text(c,"Watch the gate and attack your rival.",440f,261f,20f)
                 text(c,"Play with a friend",100f,333f,25f,gold)
                 text(c,"Connect both phones to the same Wi-Fi or hotspot.",100f,366f,20f)
