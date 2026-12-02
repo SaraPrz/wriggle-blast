@@ -79,7 +79,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                     art.ability(c,153f,y+4f,i,true)
                     text(c,names[i],234f,y,22f,gold);text(c,descriptions[i],362f,y,20f)
                 }
-                text(c,"Tap ITEMS to open supplies. They float for 4.5 seconds.",100f,453f,16f)
+                text(c,"Tap a supply slot directly. Crates float for 4.5 seconds.",100f,453f,16f)
             }
             else->{
                 art.badgePortrait(c,0,180f,242f,61f);art.badgePortrait(c,1,334f,242f,61f)

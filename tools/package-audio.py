@@ -75,3 +75,5 @@ for i,url in enumerate(music):
         run(["ffmpeg","-v","error","-i",str(out),"-f","null","-"])
 assert all((OUT/f"fx_{i}.ogg").stat().st_size>1000 for i in range(len(sources)))
 print("Verified "+str(len(sources)+len(alternates))+" effects and "+str(len(music))+" music tracks: "+str(sum(p.stat().st_size for p in OUT.glob("*.ogg")))+" bytes")
+
+run(["python3","tools/original-audio.py"])

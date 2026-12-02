@@ -13,3 +13,6 @@ Effects are shortened, filtered, normalized and transcoded; selected Tide/bomb c
 0.17: alternate CC0 Kenney wood/soft/glass impacts, pickup cues and creak, plus existing CC0 bloop for sinking. Same three music tracks. No listening validation available.
 
 0.18: Pump uses the existing CC0 bloop recording; Shield uses Kenney CC0 PIZZI03. Existing licensed music and audio settings retained. Not auditioned here.
+
+## v0.19 Little Captains
+Original procedural music composition and 27 synthesized event effects generated from tools/original-audio.py; no external samples or third-party composition. Previous licensed choices remain. Physical audition required.
