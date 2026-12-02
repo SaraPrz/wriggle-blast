@@ -793,13 +793,26 @@ fun main() {
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
     }
-    test("ambient events are harmless and punishment keeps its explicit cause"){
+    test("competitive ambient events are absent and punishment keeps its explicit cause"){
         val e=Engine(73,pacing=MatchPacing.EASY);val s=e.state;val kinds=mutableSetOf<HazardKind>()
         repeat(60*95){e.step(FlightPhysics.DT,listOf(Input(),Input()));for(h in s.hazards)if(h.shotId==0){check(h.kind.damage==0);kinds.add(h.kind)}}
-        check(kinds.isNotEmpty())
+        check(kinds.isEmpty())
         val p=Shot(0,100f,0f,0f,0f,0,launchX=150f,id=999)
         e.punish(p);val h=(s.hazards+s.pendingPunishments).first{it.shotId==999};check(h.x==150f&&h.side==0)
         e.punish(p);check((s.hazards+s.pendingPunishments).count{it.shotId==999}==1)
+    }
+    test("heavy water displacement is once per fall; harmless objects and crates are neutral"){
+        val e=Engine(91);val s=e.state;val b=s.boats[0];b.x=420f
+        s.hazards+=Hazard(900,0,HazardKind.ANVIL,80f,y=b.water-1f,vy=200f)
+        s.hazards+=Hazard(901,0,HazardKind.TIRE,130f,y=b.water-1f,vy=200f)
+        s.debris+=Debris(0,160f,b.water-1f,100f,0,true,item=0)
+        repeat(180){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(abs(e.waterTotals[0][4]-2f)<.01f);check(e.waterTotals[0][3]==0f)
+    }
+    test("punishment trace records owner, source and launch position once"){
+        val e=Engine(92);val p=Shot(0,1010f,10f,0f,0f,0,id=999,launchX=123f)
+        e.punish(p);e.punish(p)
+        val f=e.fallHistory.single();check(f.cause==FallCause.ESCAPED_SHOT&&f.responsible==0&&f.x==123f&&f.activated!=null)
     }
     test("input protocol includes special weapon"){
         val input=Input(move=-1,aim=125f,special=4,weapon=2,releaseAim=47.5f,power=.87f);val buf=ByteArrayOutputStream();DataOutputStream(buf).use{Wire.input(it,input)};check(Wire.input(DataInputStream(ByteArrayInputStream(buf.toByteArray())))==input)

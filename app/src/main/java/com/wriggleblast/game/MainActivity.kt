@@ -408,10 +408,19 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
         for(h in state.hazards)art.hazard(c,h,if(interpolate)lanMotion.water(h.side,state,now)else state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
         for(h in state.pendingPunishments){val w=state.boats[h.side].water;art.target(c,h.x,w-12f,0xffffa66d.toInt());art.label(c,"MISFIRE QUEUED",h.x,w-35f,12f,0xffffb16e.toInt(),true,true)}
-        var effectCount=0;for(b in state.bursts)if(b.kind!=0&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
+        var effectCount=0;for(b in state.bursts)if(b.kind in 1..14&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
         for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b)
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
         c.restore()
+        for(s in 0..1){
+            val changes=state.bursts.filter{it.kind in 15..19&&(if(it.x<500f)0 else 1)==s}
+            for((index,event) in changes.takeLast(3).asReversed().withIndex()){
+                val cause=when(event.kind){15->"OWN SHOT";16->"TIDE";17->"FALLING BLOCK";18->"HEAVY OBJECT";else->"PUMP"}
+                val amount=abs(event.color)/10f
+                val direction=if(event.color>0)"WATER UP" else "WATER DOWN"
+                art.label(c,"$cause · $direction $amount",250f+500f*s,150f+index*17f,13f,if(event.color>0)0xffffd6a0.toInt()else 0xff9ef4f0.toInt(),true,true)
+            }
+        }
         for(s in 0..1)if(impactNotice[s]>0f&&screen()=="play"){art.label(c,impactText[s],250f+500f*s,124f-(.95f-impactNotice[s])*9f,18f,0xffffe6a1.toInt(),true,true)}
         for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu",displayedHealth[s],ammoPulse[s]*1.7f,bomb(s))
         art.panel(c,376f,45f,168f,31f,8f)
@@ -439,6 +448,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
     }
     private fun drawDiagnostics(c:Canvas){
+        for((i,event) in engine.fallHistory.takeLast(3).asReversed().withIndex())art.label(c,"#${event.id} ${event.cause} P${event.side+1} ${event.source}",550f,197f+i*16f,12f,Color.WHITE,false)
         val predicted=engine.lastPrediction[0];val actual=engine.lastImpact[0]
         if(predicted!=null&&actual!=null){
             val error=hypot(predicted.x-actual.x,predicted.y-actual.y)
