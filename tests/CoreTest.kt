@@ -985,7 +985,8 @@ fun main() {
         val f=Ballistics.trace(st,1,90f,1f);check(f.kind==HitKind.CELL&&f.cell==c)
         e.step(1f/60,listOf(Input(),Input(aim=90f,fire=1,power=1f)))
         repeat(75){e.step(1f/60,listOf(Input(),Input(aim=90f,fire=1,power=1f)))}
-        check(st.cells.none{it==c})
+        check(e.lastImpact[1]?.kind==HitKind.CELL&&e.lastImpact[1]?.cell==c&&b.arcade.destroyed==1)
+        check(st.cells.none{it===c}) // refill may contain a value-identical, new cell
     }
     test("tactical bot prioritizes hittable matching groups against a protected rival"){
         val e=Engine(25);val s=e.state;s.cells.clear();s.boats[0].invuln=6f;val b=s.boats[1];b.ammo=2
