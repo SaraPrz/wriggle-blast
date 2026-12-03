@@ -1247,6 +1247,21 @@ fun main() {
         check(e.equipPractice(2));val b=st.boats[0];e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==90&&b.tricks.lastAmount==30f)
         check(e.equipPractice(3));e.step(.016f,listOf(Input(special=3,weapon=3),Input()));check(b.hp==100&&abs(b.tricks.lastAmount-22f)<.01f)
     }
+    test("Freeze and Reverse cannot chain through each other's active and immunity windows"){
+        for(first in listOf(9,10)){
+            val e=Engine(830);val st=e.state;val a=st.boats[0];val b=st.boats[1]
+            val other=if(first==9)10 else 9;check(a.collect(first)&&a.collect(other))
+            e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=first),Input()))
+            repeat(30){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+            check(!canUseItem(st,0,other))
+            e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=other),Input()));check(a.items(other)==1)
+            repeat(210){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))}
+            check(b.tricks.freezeTime==0f&&b.tricks.reverseTime==0f&&!canUseItem(st,0,other))
+            repeat(490){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))}
+            check(canUseItem(st,0,other))
+            e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=other),Input()));check(a.items(other)==0)
+        }
+    }
     test("all twelve lab items activate through normal inputs and cannot consume duplicate commands"){
         for(kind in 0 until ITEM_TYPES){
             val e=Engine(128,practice=true);val st=e.state;check(e.equipPractice(kind));val b=st.boats[0];val serial=b.useSerial
@@ -1372,5 +1387,6 @@ fun main() {
     test("CPU simulation completes full match without exception"){
         val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*1200){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
     }
+    test("paired seeded v027 policy and v028 policy difficulty telemetry"){ runDifficultyComparison() }
     println("$passed tests passed")
 }

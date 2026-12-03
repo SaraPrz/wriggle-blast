@@ -315,16 +315,16 @@ internal class DuelAudio(private val context:Context) {
         val list=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL};val scroll=ScrollView(ctx).apply{addView(list)};content.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
         val panel=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;setPadding(16,8,8,8)};content.addView(panel,LinearLayout.LayoutParams(0,-1,1f))
         val previewTitle=TextView(ctx).apply{textSize=22f;setTextColor(0xffffd893.toInt())};panel.addView(previewTitle)
-        val play=Button(ctx).apply{text="Pause preview"};val select=Button(ctx).apply{text="Choose this track"}
+        val play=Button(ctx).apply{text="Pause preview"};val select=Button(ctx).apply{text="Use this track in game"}
         val buttons=mutableListOf<Button>()
-        fun redraw(){chosen.text="Saved track: "+musicNames[track]+" · Now: "+(musicNames.getOrNull(playingTrack)?:"Loading");previewTitle.text="Preview: "+musicNames[previewIndex];for(i in buttons.indices)buttons[i].text=(if(i==track)"✓ "else "")+(if(i==previewIndex)"▶ "else "")+musicNames[i];select.isEnabled=previewIndex!=track;play.text=if(musicPreviewPaused)"Play preview"else "Pause preview"}
+        fun redraw(){chosen.text="Saved track: "+musicNames[track]+" · Now: "+(musicNames.getOrNull(playingTrack)?:"Loading");previewTitle.text="Preview: "+musicNames[previewIndex];for(i in buttons.indices)buttons[i].text=(if(i==track)"✓ "else "")+(if(i==previewIndex)"▶ "else "")+musicNames[i];select.isEnabled=previewIndex!=track;select.text=if(previewIndex==track)"✓ Saved for gameplay"else "Use this track in game";play.text=if(musicPreviewPaused)"Play preview"else "Pause preview"}
         for(i in musicNames.indices){val button=Button(ctx).apply{isAllCaps=false;setOnClickListener{previewIndex=i;musicPreviewPaused=false;requestFocus();loadMusic(i);redraw()}};buttons+=button;list.addView(button)}
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f;setTextColor(0xffd5e7db.toInt())};panel.addView(statusView)
         play.setOnClickListener{musicPreviewPaused=!musicPreviewPaused;if(!musicPreviewPaused){requestFocus();if(!musicReady)loadMusic(previewIndex)};syncMusic();redraw()};panel.addView(play)
         select.setOnClickListener{track=previewIndex;prefs.edit().putString("musicTrackId",musicIds[track]).putInt("musicTrackV19",track.coerceAtMost(5)).apply();redraw()};panel.addView(select)
         val vol=TextView(ctx).apply{text="Music volume "+musicVolume+"%";setTextColor(android.graphics.Color.WHITE)};panel.addView(vol)
         val slider=SeekBar(ctx).apply{max=100;progress=musicVolume};slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(view:SeekBar?,value:Int,fromUser:Boolean){vol.text="Music volume "+value+"%";prefs.edit().putInt("musicVolume",value).apply();refresh()};override fun onStartTrackingTouch(view:SeekBar?){};override fun onStopTrackingTouch(view:SeekBar?){}});panel.addView(slider)
-        root.addView(Button(ctx).apply{text="Back to harbor";setOnClickListener{dialog.dismiss()}})
+        root.addView(Button(ctx).apply{text="Done · return to game / menu";setOnClickListener{dialog.dismiss()}})
         dialog.setContentView(root);dialog.setOnDismissListener{musicDialog=null;statusView=null;musicPreviewPaused=false;if(!released)loadMusic(track)};dialog.show();dialog.window?.setLayout(-1,-1);redraw()
     }
     fun settings(ctx:Context){

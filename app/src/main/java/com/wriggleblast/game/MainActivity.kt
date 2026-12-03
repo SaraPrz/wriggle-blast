@@ -56,7 +56,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
     private var editing=0
     private var level=prefs.getInt("cpuDifficulty025",0).coerceIn(0,2)
     private val levelNames=arrayOf("EASY","MEDIUM","HARD")
-    private val levelInfo=arrayOf("Relaxed rival","Balanced tactical duel","Challenging rival")
+    private val levelInfo=arrayOf("Relaxed · occasional attacks","Balanced · committed aiming","Tactical · supplies & counterplay")
     private fun rosterIds()=if(legacyRoster)listOf(2,3,5,7,8,9)else listOf(1,6,0,4)
     private fun captain(side:Int)=prefs.getInt("captain"+side,side).coerceIn(0,Captains.names.lastIndex)
     private fun settings(){
@@ -695,7 +695,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         art.button(c,352f,330f,296f,48f,"EXIT TO MENU",0xffbf5b49.toInt())
         art.button(c,266f,393f,224f,35f,"AUDIO SETTINGS",0xff527b97.toInt())
         art.button(c,510f,393f,224f,35f,"AUDIO CREDITS",0xff527b97.toInt())
-        art.button(c,735f,123f,52f,38f,"?",0xff527b97.toInt())
+        art.button(c,710f,123f,92f,38f,"GUIDE",0xff527b97.toInt())
 
     }
     private fun confirmPanel(c:Canvas){
@@ -722,7 +722,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             "connect"->if(x in 365f..635f&&y in 372f..421f)exit()
             "lobby"->if(y in 372f..421f){if(x in 252f..482f)askExit()else if(x in 518f..748f)lan?.localReady=true}
             "pause"->when{
-                x in 735f..787f&&y in 123f..161f->showGameGuide(context)
+                x in 710f..802f&&y in 123f..161f->showGameGuide(context)
                 x in 352f..648f&&y in 210f..258f&&menuPaused->continueMatch()
                 x in 352f..648f&&y in 270f..318f&&lan==null->confirmAction="restart"
                 x in 352f..648f&&y in 330f..378f->askExit()
@@ -763,7 +763,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(actionMasked==MotionEvent.ACTION_UP){if(menuTouch==which)handleModal(which,x,y);menuTouch="";performClick()}
             return true
         }
-        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems((Item.values().map{it.title+" — "+it.explanation}+"Gate audio diagnostic — real gate cycle").toTypedArray()){_,kind->if(kind==ITEM_TYPES){engine.startGateLab();diagnostics=true}else engine.equipPractice(kind);lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNegativeButton("Cancel",null).setOnDismissListener{labDialogOpen=false;clock.reset()}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
+        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems((Item.values().map{it.title+" — "+it.explanation}+"Gate audio diagnostic — real gate cycle").toTypedArray()){_,kind->if(kind==ITEM_TYPES){engine.startGateLab();diagnostics=true}else engine.equipPractice(kind);lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNeutralButton("Item guide"){_,_->showGameGuide(context)}.setNegativeButton("Cancel",null).setOnDismissListener{labDialogOpen=false;clock.reset()}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
         if((actionMasked==MotionEvent.ACTION_DOWN||actionMasked==MotionEvent.ACTION_POINTER_DOWN)&&x in 548f..626f&&y in 44f..76f){menuTouch="";requestPause();return true}
         if(menuTouch.isNotEmpty()){if(actionMasked==MotionEvent.ACTION_UP)menuTouch="";return true}
         if(state.roundWinner!=-1||state.countdown>0f){clearControls();return true}

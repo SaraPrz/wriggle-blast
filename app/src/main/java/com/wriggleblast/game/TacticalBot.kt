@@ -108,7 +108,7 @@ internal class TacticalBot(private val rng:Random) {
                 val pressure=((c.y+65f-b.water)*.15f).coerceIn(0f,16f)
                 when{
                     c.side==side && bomb -> 8f+nearby*2.6f+pressure
-                    c.side==side && c.color==b.ammo -> 11f+n*3.1f+pressure+(if(c.row<=Ceiling.anchor(state.ceilingFor(side))+1)4f else 0f)+(if(difficulty==BotDifficulty.HARD&&Item.valid(c.supply)&&b.mysteryRoom())9f else 0f)
+                    c.side==side && c.color==b.ammo -> 11f+n*3.1f+pressure+(if(c.row<=Ceiling.anchor(state.ceilingFor(side))+1)4f else 0f)+(if(difficulty==BotDifficulty.HARD){val under=state.cells.count{it.side==side&&it.row>c.row&&abs(it.x-c.x)<55f};min(under,6)*1.8f+(if(Item.valid(c.supply)&&b.mysteryRoom())9f else 0f)}else 0f)
                     c.side==side -> 1.5f+nearby*.8f+if(c.color==GRAY)2f else 0f
                     bomb || c.color==b.ammo -> -4f // usually helps the rival clear their ceiling
                     else -> (7f+nearby*1.1f)*difficulty.greed
@@ -147,7 +147,7 @@ internal class TacticalBot(private val rng:Random) {
                 if(d.crate&&b.mysteryRoom()){
                     val toward=(d.x-b.x)*actualDir>0f
                     val reachable=if(toward)(abs(d.x-b.x)-speed*t).coerceAtLeast(0f)else distance
-                    value+=(38f-reachable*.24f).coerceAtLeast(0f)/(1f+t)
+                    value+=(38f-reachable*.24f).coerceAtLeast(0f)/(1f+t)*(if(difficulty==BotDifficulty.HARD)1.3f else 1f)
                 }
                 else if(!d.crate&&distance<46f){value-=55f/(.25f+t)}
             }
@@ -264,7 +264,7 @@ internal class TacticalBot(private val rng:Random) {
         if(moveClock<=0f&&!steady){
             moveClock=if(level==BotDifficulty.HARD).28f else .35f+rng.nextFloat()*.20f
             val wanted=safeMove(state,previous=move,perceiveShots=level==BotDifficulty.HARD||plan==null&&rng.nextFloat()<.18f)
-            val urgent=state.debris.any{!it.crate&&it.waterAge<0f&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
+            val urgent=b.tricks.minePhase==MinePhase.TRIGGERED&&abs(b.tricks.mineX-b.x)<MINE_RADIUS+20f||state.debris.any{!it.crate&&it.waterAge<0f&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
             if(committedMove<=0f||wanted==move||urgent&&level==BotDifficulty.HARD){
                 if(wanted!=move)committedMove=if(level==BotDifficulty.HARD).36f else .65f+rng.nextFloat()*.28f
                 move=wanted
@@ -279,7 +279,7 @@ internal class TacticalBot(private val rng:Random) {
             if(canUseItem(state,1,3)&&b.water<280f){special++;weapon=3;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<70f}){special++;weapon=4;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,1)&&enemy.water<(if(level==BotDifficulty.NORMAL)265f else 310f)&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
-            val utility=when{canUseItem(state,1,10)&&(enemy.tricks.minePhase==MinePhase.TRIGGERED||enemy.velocityX!=0f&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .20f))->10;canUseItem(state,1,11)&&state.debris.any{it.side==1&&it.crate&&abs(it.x-b.x)>85f}->11;canUseItem(state,1,7)&&rng.nextFloat()<.25f->7;canUseItem(state,1,8)&&rng.nextFloat()<.25f->8;canUseItem(state,1,9)&&rng.nextFloat()<.20f->9;else->-1}
+            val utility=when{canUseItem(state,1,10)&&(enemy.tricks.minePhase==MinePhase.TRIGGERED||enemy.velocityX!=0f&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .20f))->10;canUseItem(state,1,11)&&state.debris.any{it.side==1&&it.crate&&abs(it.x-b.x)>85f}->11;canUseItem(state,1,7)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .25f)->7;canUseItem(state,1,8)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).40f else .25f)->8;canUseItem(state,1,9)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).38f else .20f)->9;else->-1}
             if(utility>=0){special++;weapon=utility;pause=.65f;return Input(move,aim,false,fire,.5f,special,weapon)}
             val candidate=incrementalChoice(state,level)?:return Input(move,aim,false,fire,.5f,special,weapon)
             if(candidate.score<8f&&move==0){

@@ -598,7 +598,13 @@ internal class HarborArt(private val context:android.content.Context) {
             val message=when(q.minePhase){MinePhase.DEPLOYMENT,MinePhase.FALLING->"MINE INCOMING";MinePhase.TRIGGERED->"BLAST "+String.format(java.util.Locale.US,"%.1f",q.mineTime)+"s";else->"MINE · AVOID CONTACT"}
             label(c,message,mx.coerceIn(if(x<500f)85f else 585f,if(x<500f)415f else 915f),max(64f,my-33f),14f,if(triggered)0xffffb1a0.toInt()else 0xffffe2a2.toInt(),true,true)
         }
-        if(q.turboTime>0f&&abs(b.velocityX)>20f){val dir=sign(b.velocityX);for(i in 0..2){val xx=x-dir*(38f+i*16f);line(c,xx,y-17f-i*6f,xx-dir*(18f+sin(t*16f+i)*5f),y-17f-i*6f,0xaad6fff0.toInt(),2.5f)};wake(c,x-dir*15f,y,t,1.6f*dir)}
+        if(q.turboTime>0f){val boost=(q.turboTime/Item.TURBO.duration).coerceIn(0f,1f);glowSpot(c,x,y-16f,28f,alpha(0xff9bf2ca.toInt(),.25f+.18f*boost));if(abs(b.velocityX)>20f){val dir=sign(b.velocityX);for(i in 0..2){val xx=x-dir*(38f+i*16f);line(c,xx,y-17f-i*6f,xx-dir*(18f+sin(t*16f+i)*5f),y-17f-i*6f,0xaad6fff0.toInt(),2.5f)};wake(c,x-dir*15f,y,t,1.6f*dir)}}
+        if(q.minePhase==MinePhase.EXPLOSION){
+            val age=1f-(q.mineTime/.45f).coerceIn(0f,1f)
+            solid(alpha(0xffffb14e.toInt(),(1f-age)*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=4f*(1f-age)+1f
+            c.drawOval(q.mineX-MINE_RADIUS*age,y-8f-age*11f,q.mineX+MINE_RADIUS*age,y+8f+age*11f,p);p.style=Paint.Style.FILL
+            glowSpot(c,q.mineX,y-16f,18f+age*65f,alpha(0xffffc670.toInt(),(1f-age)*.7f))
+        }
         if(q.freezeTime>0f){
             val a=(q.freezeTime/.25f).coerceIn(0f,1f)
             path(c,poly(x-49f,y-9f,x-42f,y-58f,x-23f,y-89f,x+2f,y-98f,x+34f,y-80f,x+49f,y-18f,x+31f,y+4f,x-26f,y+6f),alpha(0xff92dbf4.toInt(),.39f*a),alpha(0xffe6fcff.toInt(),.9f*a),2.6f)

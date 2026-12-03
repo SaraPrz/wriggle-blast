@@ -82,8 +82,8 @@ internal fun itemRejection(state:State,side:Int,kind:Int):ItemRejection{
         2->if(!canRepair(state,side))ItemRejection.HEALTH else ItemRejection.NONE
         3->if(!canPump(state,side))ItemRejection.WATER else ItemRejection.NONE
         4->if(b.shieldTime>0f)ItemRejection.ACTIVE else ItemRejection.NONE
-        7,8,9->if(!rival.active)ItemRejection.RIVAL else if(kind==9&&rival.tricks.reverseImmune>0f)ItemRejection.IMMUNE else if(when(kind){7->rival.tricks.fishTime>0f;8->rival.tricks.minePhase !in listOf(MinePhase.IDLE,MinePhase.RESOLVED);else->rival.tricks.reverseTime>0f})ItemRejection.ACTIVE else ItemRejection.NONE
-        10->if(!rival.active)ItemRejection.RIVAL else if(rival.tricks.freezeTime>0f)ItemRejection.ACTIVE else if(rival.tricks.freezeImmune>0f||rival.invuln>0f)ItemRejection.IMMUNE else ItemRejection.NONE
+        7,8,9->if(!rival.active)ItemRejection.RIVAL else if(kind==9&&(rival.tricks.reverseImmune>0f||rival.tricks.freezeImmune>0f||rival.tricks.freezeTime>0f))ItemRejection.IMMUNE else if(when(kind){7->rival.tricks.fishTime>0f;8->rival.tricks.minePhase !in listOf(MinePhase.IDLE,MinePhase.RESOLVED);else->rival.tricks.reverseTime>0f})ItemRejection.ACTIVE else ItemRejection.NONE
+        10->if(!rival.active)ItemRejection.RIVAL else if(rival.tricks.freezeTime>0f)ItemRejection.ACTIVE else if(rival.tricks.freezeImmune>0f||rival.tricks.reverseImmune>0f||rival.tricks.reverseTime>0f||rival.invuln>0f)ItemRejection.IMMUNE else ItemRejection.NONE
         11->if(b.tricks.turboTime>0f)ItemRejection.ACTIVE else ItemRejection.NONE
         else->ItemRejection.NONE
     }
