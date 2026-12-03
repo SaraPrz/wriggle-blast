@@ -1501,5 +1501,28 @@ fun main() {
         check(abs(a.appliedSurgeRise-51f)<.05f)
         println("WATER_MIX groups="+groups.mapValues{it.value.sumOf{w->w.acceptedRise.toDouble()}}+" rebound="+e.waterHistory.single{it.entityId==850}+" applied="+a.appliedSurgeRise)
     }
+    test("Sound Studio includes all item lifecycle and falling audio routes"){
+        val keys=StudioRules.events(emptySet(),emptyList(),emptyList(),emptyList())
+        for(item in Item.values())for(stage in ItemStage.values()){
+            val key=ItemAudioRules.key(ItemEvent(1,0,1,item.ordinal,stage.ordinal,0f,0f))
+            if(key!=null)check(key in keys||key in CueChoices.options.keys||key in listOf("mine_splash","mine_fuse","mine_armed","mine_expire","fish_armed","fish_expire","shield_expire","item_protected","reverse_expire","shield_absorb","shield_break")){key}
+        }
+        check(listOf("snatch_activate","snatch_transfer","snatch_rejected","projectile_bounce","block_water_impact","freeze_activate","freeze_expire","gate_open","gate_close","gate_relocate").all{it in keys})
+        check(!StudioRules.safeDisable("gate_close")&&!StudioRules.safeDisable("mine_fuse")&&StudioRules.safeDisable("button_tap"))
+        check(!StudioRules.selectable("turbo_activate")&&PackAudioRules.species.indices.map{StudioRules.voicePreference(it)}.distinct().size==PackAudioRules.species.size)
+        check(PackAudioRules.musicIds.size==8&&"carefree" !in PackAudioRules.musicIds)
+    }
+    test("mirrored straight weapon forecasts use identical gate opening"){
+        val e=Engine(1199);val s=e.state;s.cells.clear();s.boats[0].x=250f;s.boats[1].x=750f
+        s.boats.forEach{it.water=440f}
+        var cases=0
+        for(time in listOf(9.7f,9.99f,10f,10.15f,10.25f,10.35f,10.4f,10.9f,11.4f,11.5f,11.7f,11.8f))for(offset in listOf(-30f,0f,30f))for(laser in listOf(true,false)){
+            s.time=time;val y=MovingGate.center(time,440f,440f)+offset;val aim=(atan2(440f-FlightPhysics.PIVOT-y,250f)*180f/PI.toFloat()).coerceIn(12f,168f)
+            val a=StraightAttack.trace(s,0,aim,1f,laser);val b=StraightAttack.trace(s,1,180f-aim,1f,laser)
+            check(a.kind==b.kind&&abs(a.x+b.x-1000f)<.1f&&abs(a.y-b.y)<.1f){"$time $offset $laser $a $b"}
+            cases++
+        }
+        println("GATE_STRAIGHT mirroredPairs=$cases")
+    }
     println("$passed tests passed")
 }

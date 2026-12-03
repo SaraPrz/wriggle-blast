@@ -649,7 +649,7 @@ internal class HarborArt(private val context:android.content.Context) {
         val item=Item.values().getOrNull(kind)?:return
         val t=(1f-progress).coerceIn(0f,1f);val cx=x.coerceIn(side*500f+133f,side*500f+367f);val y=(water-128f).coerceIn(90f,290f)
         if(t<.25f){val q=t/.25f;val yy=y+18f;glowSpot(c,cx,yy,24f+q*18f,alpha(0xffffd783.toInt(),1f-q));rect(c,cx-19f,yy-5f,38f,22f,alpha(0xffa45f3f.toInt(),1f-q),5f);rect(c,cx-16f,yy-5f,32f,7f,alpha(ink,1f-q),3f);c.save();c.rotate(-24f*q,cx-18f,yy-5f);rect(c,cx-18f,yy-21f,36f,10f,0xff59bcb6.toInt(),5f);c.restore();for(i in 0..4){val angle=i*PI/4;val rr=10f+q*24f;dot(c,cx+cos(angle).toFloat()*rr,yy-sin(angle).toFloat()*rr,2f,alpha(cream,1f-q))}}
-        if(t<.78f){val yy=y-8f*t;panel(c,cx-126f,yy-23f,252f,43f,9f);ability(c,cx-105f,yy-4f,kind,true);label(c,item.title,cx+8f,yy-4f,15f,item.color,true,true);label(c,item.explanation,cx+8f,yy+11f,10.5f,Color.WHITE,true,true)}
+        if(t in .22f.. .70f){val yy=y-8f*t;panel(c,cx-69f,yy-20f,138f,39f,9f);ability(c,cx-47f,yy,kind,true);label(c,item.title,cx+13f,yy+5f,14f,item.color,true,true)}
         val q=((t-.48f)/.52f).coerceIn(0f,1f);if(q>0f){val f=q*q*(3f-2f*q);val ix=cx+(beltX-cx)*f;val iy=y+(449f-y)*f-44f*sin(q*PI.toFloat());ability(c,ix,iy,kind,true)}
     }
     fun activationPulse(c:Canvas,kind:Int,side:Int,x:Float,water:Float,remaining:Float){
@@ -667,14 +667,14 @@ internal class HarborArt(private val context:android.content.Context) {
             val fy=y+4f+sin(t*8f)*2f;val fx=q.fishX;val warning=q.fishTime>4.2f;val dir=q.fishDir.toFloat()
             for(i in 0..2)bez(c,0x99d6fff0.toInt(),1.8f){moveTo(fx-dir*(18f+i*8f),fy+7f+i*3f);quadTo(fx-dir*(24f+i*8f),fy+3f+i*3f,fx-dir*(35f+i*8f),fy+8f+i*3f)}
             c.save();c.translate(fx,fy);c.scale(dir,1f)
-            val tail=sin(t*16f)*5f;val bite=if(warning)0f else if(abs(fx-x)<75f)5f+abs(sin(t*13f))*5f else 2f
+            val tail=sin(t*16f)*7f;val bite=if(warning)0f else if(abs(fx-x)<75f)7f+abs(sin(t*13f))*6f else 2f
             path(c,Path().apply{moveTo(-15f,0f);quadTo(-25f,-13f+tail,-32f,-9f+tail);lineTo(-27f,0f);lineTo(-32f,10f+tail);quadTo(-23f,13f+tail,-15f,0f);close()},0xffe88e58.toInt(),ink,1.8f)
-            path(c,Path().apply{moveTo(-20f,0f);cubicTo(-20f,-20f,10f,-22f,24f,-7f);quadTo(31f,4f,20f,14f);quadTo(-6f,23f,-20f,0f);close()},0xffed7468.toInt(),ink,2.1f)
+            path(c,Path().apply{moveTo(-24f,0f);cubicTo(-27f,-23f,8f,-28f,25f,-10f);quadTo(36f,4f,24f,16f);quadTo(-5f,27f,-24f,0f);close()},0xffed7468.toInt(),ink,2.1f)
             path(c,Path().apply{moveTo(-14f,7f);quadTo(5f,17f,22f,7f);quadTo(16f,19f,2f,18f);quadTo(-9f,17f,-14f,7f);close()},0xffffc390.toInt())
             path(c,poly(-12f,-12f,-6f,-24f,0f,-17f,7f,-22f,12f,-12f),0xffac5473.toInt(),ink,1.5f)
             path(c,poly(-13f,5f,-23f,14f,-6f,11f),0xffbd5870.toInt(),ink,1.5f)
-            ellipse(c,4f,-15f,15f,16f,0xfffff3d9.toInt());dot(c,14f,-7f,3.8f,ink);dot(c,15f,-9f,1.5f,Color.WHITE)
-            line(c,5f,-15f,19f,-12f,ink,2.3f);oval(c,-5f,-2f,8f,5f,0xfffdac85.toInt())
+            oval(c,-16f,-17f,15f,8f,0xfffa9d8a.toInt());ellipse(c,1f,-19f,21f,21f,0xfffff3d9.toInt());dot(c,14f,-8f,5.1f,ink);dot(c,16f,-11f,2.1f,Color.WHITE)
+            bez(c,ink,2.6f){moveTo(2f,-20f);quadTo(13f,-23f,23f,-15f)};oval(c,-5f,-2f,8f,5f,0xfffdac85.toInt())
             path(c,Path().apply{moveTo(11f,3f);quadTo(20f,-1f,26f,1f);lineTo(23f,7f+bite);quadTo(17f,11f+bite,11f,7f);close()},0xff542b3c.toInt(),ink,1f)
             for(i in 0..2){val xx=13f+i*4f;path(c,poly(xx,3f,xx+2f,7f,xx+4f,2f),warmWhite)}
             for(i in 0..1){val xx=15f+i*5f;path(c,poly(xx,7f+bite,xx+2f,4f+bite,xx+4f,7f+bite),warmWhite)}

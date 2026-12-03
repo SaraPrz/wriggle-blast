@@ -126,8 +126,8 @@ internal class OriginalAudioPack(private val context:Context) {
         if(result>0){if(voiceStream[side]!=0)pool?.stop(voiceStream[side]);voiceStream[side]=result;voiceAt[side]=now}
     }
     private fun sinkKeys(id:Int):List<String>{
-        val name=PackAudioRules.species.getOrNull(id)?:return emptyList()
-        return listOf("sink_vox_surprise_"+name,"sink_layer_creak","sink_vox_struggle_"+name,"sink_layer_splash","sink_layer_bubbles","sink_layer_disappear")
+        val name=PackAudioRules.species.getOrNull(id)
+        return listOf(name?.let{"sink_vox_surprise_"+it}?:"","sink_layer_creak",name?.let{"sink_vox_struggle_"+it}?:"","sink_layer_splash","sink_layer_bubbles","sink_layer_disappear")
     }
     fun sink(side:Int,id:Int,serial:Int,age:Float,sfx:Float,voice:Float,pan:Float){
         if(!enabled||frozen||side !in 0..1)return

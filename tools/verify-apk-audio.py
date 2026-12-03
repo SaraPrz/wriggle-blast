@@ -133,4 +133,10 @@ with zipfile.ZipFile(apk_path) as apk:
     assert entries==set(mapping),"Sound Studio manifest differs from packaged raw resource mapping"
     for key in ["gate_open","gate_close","gate_relocate","freeze_activate","freeze_expire","mystery_collection","mystery_open","mystery_reveal","snatch_activate","snatch_transfer","snatch_rejected","shield_activate","heal_activate","reverse_activate","piranha_activate","fish_contact"]:
         assert "wb30_"+key in entries,key
-    print("STUDIO030 APK metadata rows",len(rows),"missing=0", "Carefree absent", "active music=8")
+    choices=pathlib.Path("app/src/main/java/com/wriggleblast/game/ArcadeMotion.kt").read_text().split("internal object CueChoices",1)[1]
+    declared=re.findall(r'"([^"]+)"\s+to\s+listOf\(([^)]*)\)',choices)
+    for event,values in declared:
+        candidates=re.findall(r'"([^"]+)"',values)
+        assert len(candidates)>=2 and len(set(candidates))==len(candidates),event
+        assert set(candidates)<=entries,(event,set(candidates)-entries)
+    print("STUDIO030 APK metadata rows",len(rows),"missing=0", "candidate events",len(declared),"Carefree absent", "active music=8")
