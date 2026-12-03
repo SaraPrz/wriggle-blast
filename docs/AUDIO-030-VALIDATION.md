@@ -1,0 +1,20 @@
+# v0.30 audio validation — development candidate
+
+## Scope and evidence
+Publication is locked. The latest candidate is not a verified release. Prior v0.29 user feedback: exact duck Quack, piano, safe and tire were accepted; Laser audible, Freeze not heard, Gate unrecognizable, pickup disliked. Pump/Tide 4/5. Preserve source material rather than replacing every sound. No physical output recording or subjective audition has been obtained.
+
+## Sound Studio
+Main menu / Audio Settings / Pause menu / Practice Item Lab link. Choose category and search, tap an event and select an individual variant. Play / stop / replay do not mutate saved gameplay preference. Explicit Use This Sound commits; Recommended resets selection; Reject all changes review status, not the current choice. Noncritical interface cues may be disabled. Ratings, notes, approvals and live confirmation persist in SharedPreferences. Copy reviewed / Copy all / Diagnostics export separate reports. Isolated playback pauses music; mix mode retains music and adds representative cannon sound. Gate preview uses close at 0ms, relocate 400ms, open 1400ms. Exact selected raw asset previews via MediaPlayer; dedicated runtime routes use SoundPool with existing gain/priority/retry and fallback. This does not yet prove identical mixed acoustic output. Missing variants remain visible and are not represented as playable.
+
+Catalog derived from authoritative lifecycle events, runtime cue maps and both supplied manifests; packaged raw manifest generated during packaging with duration and RMS. APK audit verifies every metadata resource maps to compiled raw resources and all declared candidates exist. Final numeric coverage totals must come from successful current CI and runtime audit; do not infer missing/unmapped zero from packaging alone. Six captains have supplied individual voices, other four explicitly marked unavailable. Character reactions default muted with separate opt-in per captain. No new synthetic voice collection. Original and revised ZIP hashes remain unchanged.
+
+## Music
+Carefree stable ID carefree / resource harbor_theme_2 removed from active selection and packaging. Existing eight tracks retain stable IDs and original resource indices. Former Carefree selection migrates to faster_does_it; unrelated IDs and legacy indices retained. Music browser distinguishes saved and preview selection, supports explicit commit/replay, and restores saved playback on exit. Android media errors during preview report failure rather than substituting another track; gameplay may fall back to Faster Does It. Actual device failure cause is not yet isolated because no diagnostic output was supplied. Verify all eight tracks on a physical Android device.
+
+## New candidates
+16 new wb30 clips: gate_open/close/relocate, freeze_activate/expire, mystery_collection/open/reveal, snatch_activate/transfer/rejected, shield_activate, heal_activate, reverse_activate, piranha_activate, fish_contact. Authored from existing licensed recorded families and prior assets; exact recipes in tools/audio-030.py. Existing valid saved choices and all accepted falling-object recordings retained. Gate uses metal latch/handle/click materials and motion duration, not a newly recorded mechanism. Freeze uses existing recorded glass-family layers. New candidates not player-approved; require audition and review. Exact duck byte comparison retained in APK verifier.
+
+## Example export (illustrative, not measured player feedback)
+Wriggle Blast 0.30.0-playtest code=42\nHarbor | music=35% | SFX=70% | voice=55%\ngate_close | Gate close | wb30_gate_close | rating=4 | Approved | selected=wb30_gate_close | heard=Isolated preview | live=Not confirmed | confirmedLive=false | Example only\n
+## Release gates still required
+Current executable candidate Android compile, signing, packaged catalog and provenance audit, no active omissions, physical audio and runtime review tests. Never unlock while required integrated work remains incomplete. Latest published release v0.29 Build 84.
