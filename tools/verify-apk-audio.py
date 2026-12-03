@@ -98,7 +98,7 @@ with zipfile.ZipFile(apk_path) as apk:
         print(f"APK_POLISH027 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f} estimatedDigitalRms={rms*gain:.5f}")
 
 with zipfile.ZipFile(apk_path) as apk:
-    for key in ["mine_splash","mine_fuse","mine_explosion"]:
+    for key in ["mine_splash","mine_fuse","mine_explosion","gate_open_a","gate_close_a","gate_relocate_a","mine_explosion_a","piranha_activate_a","fish_contact_a","freeze_activate_a","freeze_expire_a","turbo_activate_a","turbo_expire_a","shield_activate_a","shield_absorb_a","shield_break_a","laser_fire_a","laser_cut_a","shotgun_fire_a","shotgun_hit_a","block_match_small_a","block_match_medium_a","block_match_large_a","reverse_activate_a","reverse_expire_a","heal_activate_a","mystery_reveal_a"]:
         raw=subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1","-ar","44100","-f","s16le","-"],input=apk.read(resource("wb28_"+key)))
         samples=array.array("h");samples.frombytes(raw)
         duration=len(samples)/44100;rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768;peak=max(abs(x) for x in samples)/32768

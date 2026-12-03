@@ -40,6 +40,7 @@ sources[19]=(ken("impact-sounds/impactWood_heavy_002.ogg"),.52,3300)
 sources[4]=(ken("impact-sounds/impactSoft_heavy_003.ogg"),.48,2800)
 sources[13]=(SEA+"bloop.mp3",.38,3500)
 sources[17]=(ken("impact-sounds/impactWood_light_003.ogg"),.26,3000)
+sources.append((SEA+"cannon_hit_ship_short.ogg",1.10,4500)) # CC0 Battle at sea; restore separate real ship explosion recording
 MUSIC="https://raw.githubusercontent.com/Prixeree/docuforge-assets/af1ecb7a85c0b5d4dfd1af3ebe80bd75cca800b1/music/"
 music=[SEA+"pirate_ship_in_game.ogg",MUSIC+"kevin-macleod-faster-does-it.mp3",MUSIC+"kevin-macleod-carefree.mp3"]
 alternates={
@@ -144,6 +145,7 @@ for key,layers in POLISH_027.items():
 
 # v0.28 distinct mine lifecycle material cues. Existing licensed source recordings only.
 POLISH_028={"mine_splash":[["fx_2",0,1.0,1.0],["fx_24",100,0.4,1.0]],"mine_fuse":[["fx_14",0,0.85,1.0],["fx_14",650,0.45,1.0]],"mine_explosion":[["fx_4",0,1.0,0.92],["fx_22",35,0.5,0.95],["fx_2",120,0.65,0.95]]}
+POLISH_028.update({"gate_open_a":[["fx_10",0,0.85,1],["fx_7",105,0.5,1]],"gate_close_a":[["fx_1",0,0.75,1],["fx_14",85,0.6,1]],"gate_relocate_a":[["fx_7",0,0.55,1],["fx_19",85,0.6,1],["fx_14",260,0.7,1]],"mine_explosion_a":[["fx_27",0,0.9,1],["fx_2",105,0.42,1]],"piranha_activate_a":[["fx_24",0,0.65,1],["fx_2",90,0.8,1]],"fish_contact_a":[["fx_22",0,0.9,1],["fx_24",55,0.5,1]],"freeze_activate_a":[["fx_11",0,0.85,1.1],["fx_17",90,0.45,1.03]],"freeze_expire_a":[["fx_11",0,0.7,0.95],["fx_24",140,0.4,1]],"turbo_activate_a":[["fx_2",0,0.62,1],["fx_21",110,0.45,1],["fx_15",160,0.6,1.04]],"turbo_expire_a":[["fx_15",0,0.6,0.92],["fx_24",145,0.5,1]],"shield_activate_a":[["fx_10",0,0.6,1],["fx_11",45,0.8,1]],"shield_absorb_a":[["fx_22",0,0.8,1],["fx_11",60,0.55,1]],"shield_break_a":[["fx_11",0,0.95,1],["fx_19",70,0.55,1]],"laser_fire_a":[["fx_14",0,0.65,1],["fx_11",45,0.6,1.1]],"laser_cut_a":[["fx_11",0,0.85,1],["fx_17",80,0.5,1]],"shotgun_fire_a":[["fx_18",0,0.9,1],["fx_0",22,0.65,1]],"shotgun_hit_a":[["fx_1",0,0.7,1],["fx_22",35,0.7,1]],"block_match_small_a":[["fx_11",0,0.7,1.08],["fx_7",26,0.5,1]],"block_match_medium_a":[["fx_11",0,0.7,1.05],["fx_7",45,0.55,1],["fx_11",100,0.45,0.95]],"block_match_large_a":[["fx_11",0,0.65,1.05],["fx_7",50,0.6,1],["fx_11",100,0.6,0.95],["fx_1",180,0.38,1]],"reverse_activate_a":[["fx_20",0,0.8,1],["fx_14",85,0.45,1]],"reverse_expire_a":[["fx_20",0,0.55,0.92],["fx_10",80,0.5,1]],"heal_activate_a":[["fx_26",0,0.8,1],["fx_16",90,0.35,1]],"mystery_reveal_a":[["alt_3",0,0.7,1],["fx_3",90,0.55,1]]})
 for key,layers in POLISH_028.items():
     mixed=[]
     for source,delay,gain,rate in layers:

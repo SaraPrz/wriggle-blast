@@ -25,7 +25,7 @@ internal class DuelAudio(private val context:Context) {
     private val gatePool=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(attributes).build()
     private val oldPolishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","mine_activate","reverse_activate","freeze_activate","turbo_activate","shield_activate","shield_absorb","shield_break","shield_expire","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles")
     private val polishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles","button_tap","falling_warning","anvil_impact","safe_impact")
-    private val newMineKeys=setOf("mine_splash","mine_fuse","mine_explosion")
+    private val newMineKeys=setOf("mine_splash","mine_fuse","mine_explosion","mystery_reveal")
     private val importantKeys=newMineKeys+setOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion")
     private val itemPool=SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attributes).build()
     private val itemReady=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
@@ -105,11 +105,11 @@ internal class DuelAudio(private val context:Context) {
     }
     init {
         gatePool.setOnLoadCompleteListener{_,id,status->if(status==0)gateReady.add(id)}
-        for(key in listOf("gate_open","gate_close","gate_relocate")){val res=context.resources.getIdentifier("wb27_"+key,"raw",context.packageName);if(res!=0)gateSamples[key]=gatePool.load(context,res,1)}
+        for(key in listOf("gate_open","gate_close","gate_relocate"))for(name in resourceCandidates(key,"wb27_"+key)){val res=context.resources.getIdentifier(name,"raw",context.packageName);if(res!=0)gateSamples[name]=gatePool.load(context,res,1)}
         itemPool.setOnLoadCompleteListener{_,id,status->if(status==0)itemReady.add(id)}
-        for(key in importantKeys){val res=context.resources.getIdentifier(itemResource(key),"raw",context.packageName);if(res!=0)itemIds[key]=itemPool.load(context,res,1)}
+        for(key in importantKeys)for(name in resourceCandidates(key,itemResource(key))){val res=context.resources.getIdentifier(name,"raw",context.packageName);if(res!=0)itemIds[name]=itemPool.load(context,res,1)}
         pool.setOnLoadCompleteListener{_,id,status->if(status==0)ready.add(id)}
-        for(key in polishKeys.filter{it !in importantKeys}){val res=context.resources.getIdentifier("wb27_"+key,"raw",context.packageName);if(res!=0)polishIds[key]=pool.load(context,res,1)}
+        for(key in polishKeys.filter{it !in importantKeys})for(name in resourceCandidates(key,"wb27_"+key)){val res=context.resources.getIdentifier(name,"raw",context.packageName);if(res!=0)polishIds[name]=pool.load(context,res,1)}
         for(kind in ids.indices){
             val res=context.resources.getIdentifier("fx_"+kind,"raw",context.packageName)
             if(res!=0)ids[kind]=pool.load(context,res,1)
@@ -177,10 +177,12 @@ internal class DuelAudio(private val context:Context) {
     }
     fun legacySink(start:Boolean,pan:Float){if(preset<3)play(if(start)SINK_START else SINK_END,if(start).93f else .85f,pan=pan)}
     fun selectedTrackName()=musicNames[track]
-    private val styleNames=arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original","Original","Curated arcade","Harbor Arcade · v0.27 recommended")
+    private val styleNames=arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original","Original","Curated arcade","Harbor Arcade · recommended")
     fun styleName()=styleNames[preset]
     private fun gateReport(message:String){gateDiagnostic=message;diagnosticView?.text=styleName()+"\n"+message;android.util.Log.i("WriggleAudio",message)}
     private fun stopGate(){gateSequence++;gateStreams.forEach{gatePool.stop(it)};gateStreams.clear();gateStream=0}
+    private fun resourceCandidates(key:String,fallback:String)=CueChoices.candidates(key).ifEmpty{listOf(fallback)}
+    private fun chosenResource(key:String,fallback:String)=CueChoices.selected(key,prefs.getString("cue28_"+key,null),fallback)
     fun gateEvent(name:String){
         val sequence=++gateSequence
         val preview=previewDialog?.isShowing==true
@@ -188,13 +190,13 @@ internal class DuelAudio(private val context:Context) {
             if(sequence!=gateSequence||released)return
             if(paused||!focusGranted||sfx==0||(gamePaused&&!preview)){gateReport("$name MUTED focus=$focusGranted pause=$paused gamePause=$gamePaused volume=$sfx");return}
             val gain=(sfx/100f*.95f*duck).coerceIn(0f,.95f)
-            val gateSample=gateSamples[name]?:0;val loaded=gateSample in gateReady
-            if(!loaded&&gateSample>0&&!retry){gateReport("$name wb27_$name NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
+            val resource=chosenResource(name,"wb27_"+name);val gateSample=gateSamples[resource]?:0;val loaded=gateSample in gateReady
+            if(!loaded&&gateSample>0&&!retry){gateReport("$name $resource NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
             val rate=1f
             gateStream=if(loaded)gatePool.play(gateSample,gain,gain,10,0,rate)else 0
-            if(gateStream>0){val stream=gateStream;gateStreams.add(stream);if(gateStreams.size>3)gateStreams.removeAt(0);gateReport("$name wb27_$name PLAYED stream=$stream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$loaded rate=$rate");previewHandler.postDelayed({if(sequence==gateSequence&&!released)android.util.Log.i("WriggleAudio","Gate $name stream=$stream expected sample window ended (not physical output proof)")},(550/rate).toLong());return}
+            if(gateStream>0){val stream=gateStream;gateStreams.add(stream);if(gateStreams.size>3)gateStreams.removeAt(0);gateReport("$name $resource PLAYED stream=$stream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$loaded rate=$rate");previewHandler.postDelayed({if(sequence==gateSequence&&!released)android.util.Log.i("WriggleAudio","Gate $name stream=$stream expected sample window ended (not physical output proof)")},(550/rate).toLong());return}
             val fallback=legacy(when(name){"gate_close"->HIT;"gate_relocate"->CHARGE;else->TAP},.95f,1f,0f)
-            gateReport("$name wb27_$name FAILED ready=$loaded; non-creak fallback=$fallback gain=%.2f".format(java.util.Locale.US,gain))
+            gateReport("$name $resource FAILED ready=$loaded; non-creak fallback=$fallback gain=%.2f".format(java.util.Locale.US,gain))
         }
         attempt(false)
     }
@@ -202,16 +204,16 @@ internal class DuelAudio(private val context:Context) {
     private fun itemResource(name:String)=(if(name in newMineKeys)"wb28_"else "wb27_")+name
     private fun important(name:String,fallback:Int,pan:Float):Boolean{
         if(name !in importantKeys)return false
-        val sequence=(cueSequence[name]?:0)+1;cueSequence[name]=sequence;val epoch=cueEpoch;val preview=previewDialog?.isShowing==true
+        val slot=name+":"+pan.coerceIn(-1f,1f).times(2f).roundToInt();val sequence=(cueSequence[slot]?:0)+1;cueSequence[slot]=sequence;val epoch=cueEpoch;val preview=previewDialog?.isShowing==true
         fun attempt(retry:Boolean){
-            if(released||epoch!=cueEpoch||cueSequence[name]!=sequence)return
+            if(released||epoch!=cueEpoch||cueSequence[slot]!=sequence)return
             if(paused||!focusGranted||sfx==0||gamePaused&&!preview){itemReport("$name MUTED focus=$focusGranted pause=$paused gamePause=$gamePaused");return}
-            val id=itemIds[name]?:0;val loaded=id in itemReady
-            if(id>0&&!loaded&&!retry){itemReport("$name ${itemResource(name)} NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
-            val now=android.os.SystemClock.elapsedRealtime();if(now-(polishLast[name]?:-10000L)<80L){itemReport("$name THROTTLED");return}
+            val resource=chosenResource(name,itemResource(name));val id=itemIds[resource]?:0;val loaded=id in itemReady
+            if(id>0&&!loaded&&!retry){itemReport("$name $resource NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
+            val now=android.os.SystemClock.elapsedRealtime();if(now-(polishLast[slot]?:-10000L)<80L){itemReport("$name THROTTLED");return}
             val gain=(.84f*sfx/100f*duck).coerceIn(0f,.84f);val side=pan.coerceIn(-1f,1f)
             val stream=if(loaded)itemPool.play(id,gain*(1f-max(0f,side)*.35f),gain*(1f-max(0f,-side)*.35f),8,0,1f)else 0
-            if(stream>0){itemStreams.add(stream);if(itemStreams.size>5)itemStreams.removeAt(0);polishLast[name]=now;itemReport("$name ${itemResource(name)} PLAYED stream=$stream gain=$gain priority=8 ready=$loaded duck=$duck pan=$side");return}
+            if(stream>0){itemStreams.add(stream);if(itemStreams.size>5)itemStreams.removeAt(0);polishLast[slot]=now;itemReport("$name $resource PLAYED stream=$stream gain=$gain priority=8 ready=$loaded duck=$duck pan=$side");return}
             val result=legacy(when{ name=="mine_explosion"->BLAST;name=="mine_splash"->SPLASH;name=="mine_fuse"->CHARGE;name.startsWith("mine")->THUD;name.startsWith("fish")||name.startsWith("piranha")->SPLASH;name.startsWith("turbo")||name.startsWith("tide")->SURGE;name.startsWith("reverse")->BOING;name.startsWith("freeze")->GEM;name.startsWith("shield")->SHIELD;name.startsWith("heal")->REPAIR;name.startsWith("pump")->PUMP;name.startsWith("laser")->CHARGE;name.startsWith("shotgun")->SHOT;name.startsWith("bomb")->BOMB_LAUNCH;else->fallback},.80f,1f,pan);itemReport("$name "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
         }
         attempt(false);return true
@@ -232,12 +234,12 @@ internal class DuelAudio(private val context:Context) {
         }
         event(key,when(kind){0->BOMB_LAUNCH;1->SURGE;2->REPAIR;3->PUMP;4->SHIELD;5->CHARGE;6->SHOT;7->SPLASH;8->THUD;9->BOING;10->GEM;else->SURGE},.78f,pan)
     }
-    fun mysteryReveal(pan:Float){legacy(PICKUP,.32f,1.06f,pan)}
+    fun mysteryReveal(pan:Float){event("mystery_reveal",PICKUP,.72f,pan)}
     fun trick(kind:Int,pan:Float){val cue=when(kind){7->SURPRISE;8->THUD;9->BOING;10->GEM;11->POWER;else->TAP};legacy(cue,.48f,1f,pan)}
     fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(name.startsWith("gate_")){gateEvent(name);return};if(important(name,fallback,pan))return;if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(targeted(name,pan))return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
     // Existing licensed material cues, selected separately from the rejected generic reuse.
     private fun targeted(name:String,pan:Float):Boolean{
-        if(preset==5&&name in polishKeys){val id=polishIds[name]?:0;if(id>0&&ready.contains(id)){val now=android.os.SystemClock.elapsedRealtime();val group=if(name.startsWith("block_match"))"block_match"else name;val gap=if(group=="block_match")180L else 90L;if(now-(polishLast[group]?:-10000L)<gap)return true;val relative=when(name){"shotgun_fire"->.85f;"sink_creak"->.50f;"sink_splash"->.72f;"sink_bubbles"->.36f;"block_match_small"->.62f;"block_match_medium"->.72f;"block_match_large"->.82f;else->.72f};val gain=(relative*sfx/100f*duck).coerceIn(0f,.9f);val p=pan.coerceIn(-1f,1f);val stream=pool.play(id,gain*(1f-max(0f,p)*.45f),gain*(1f-max(0f,-p)*.45f),3,0,1f);if(stream>0){polishLast[group]=now;return true}}}
+        if((preset==5||prefs.contains("cue28_"+name)||previewDialog?.isShowing==true&&CueChoices.candidates(name).isNotEmpty())&&name in polishKeys){val resource=chosenResource(name,"wb27_"+name);val id=polishIds[resource]?:0;if(id>0&&ready.contains(id)){val now=android.os.SystemClock.elapsedRealtime();val group=if(name.startsWith("block_match"))"block_match"else name;val gap=if(group=="block_match")180L else 90L;if(now-(polishLast[group]?:-10000L)<gap)return true;val relative=when(name){"shotgun_fire"->.85f;"sink_creak"->.50f;"sink_splash"->.72f;"sink_bubbles"->.36f;"block_match_small"->.62f;"block_match_medium"->.72f;"block_match_large"->.82f;else->.72f};val gain=(relative*sfx/100f*duck).coerceIn(0f,.9f);val p=pan.coerceIn(-1f,1f);val stream=pool.play(id,gain*(1f-max(0f,p)*.45f),gain*(1f-max(0f,-p)*.45f),3,0,1f);if(stream>0){polishLast[group]=now;itemReport("$name $resource PLAYED stream=$stream gain=$gain priority=3 ready=true duck=$duck");return true}else itemReport("$name $resource FAILED gain=$gain")}}
         val cue=when(name){
             "laser_fire"->Triple(CHARGE,.60f,1.12f)
             "laser_cut"->Triple(GEM,.56f,1.12f)
@@ -293,7 +295,7 @@ internal class DuelAudio(private val context:Context) {
         val gap=when(kind){SINK_START,SINK_END->0L;SPLASH,DROP,HIT,THUD,BOING,SURPRISE->180L;GEM,RECOLOR->230L;PICKUP->240L;TAP->100L;else->65L}
         if(lastPlayed[kind]!=0L&&now-lastPlayed[kind]<gap)return AudioDelivery.THROTTLED
         val gain=when(kind){BLAST,THUD,HURT->.52f;HIT,RECOLOR,GEM->.66f;SPLASH,DROP->.70f;else->.88f}
-        val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f*gain).coerceIn(0f,.85f)
+        val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f*gain*duck).coerceIn(0f,.85f)
         val varied=if(kind in listOf(SHOT,BOMB_LAUNCH,GEM,THUD,BLAST,PICKUP,SHIELD,DROP))rate*(.97f+(playCounts[kind]++%4)*.02f)else rate
         val stream=pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE||kind==GATE)3 else 1,0,varied.coerceIn(.86f,1.14f));if(stream>0)lastPlayed[kind]=now;return PackAudioRules.delivery(stream)
     }
@@ -315,7 +317,7 @@ internal class DuelAudio(private val context:Context) {
         val previewTitle=TextView(ctx).apply{textSize=22f;setTextColor(0xffffd893.toInt())};panel.addView(previewTitle)
         val play=Button(ctx).apply{text="Pause preview"};val select=Button(ctx).apply{text="Choose this track"}
         val buttons=mutableListOf<Button>()
-        fun redraw(){chosen.text="Selected: "+musicNames[track];previewTitle.text="Preview: "+musicNames[previewIndex];for(i in buttons.indices)buttons[i].text=(if(i==track)"✓ "else "")+(if(i==previewIndex)"▶ "else "")+musicNames[i];select.isEnabled=previewIndex!=track;play.text=if(musicPreviewPaused)"Play preview"else "Pause preview"}
+        fun redraw(){chosen.text="Saved track: "+musicNames[track]+" · Now: "+(musicNames.getOrNull(playingTrack)?:"Loading");previewTitle.text="Preview: "+musicNames[previewIndex];for(i in buttons.indices)buttons[i].text=(if(i==track)"✓ "else "")+(if(i==previewIndex)"▶ "else "")+musicNames[i];select.isEnabled=previewIndex!=track;play.text=if(musicPreviewPaused)"Play preview"else "Pause preview"}
         for(i in musicNames.indices){val button=Button(ctx).apply{isAllCaps=false;setOnClickListener{previewIndex=i;musicPreviewPaused=false;requestFocus();loadMusic(i);redraw()}};buttons+=button;list.addView(button)}
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f;setTextColor(0xffd5e7db.toInt())};panel.addView(statusView)
         play.setOnClickListener{musicPreviewPaused=!musicPreviewPaused;if(!musicPreviewPaused){requestFocus();if(!musicReady)loadMusic(previewIndex)};syncMusic();redraw()};panel.addView(play)
@@ -353,7 +355,7 @@ internal class DuelAudio(private val context:Context) {
             }
             body.addView(spinner)
         }
-        body.addView(TextView(ctx).apply{text="Active mix: "+styleName()+" · Recommended: Harbor Arcade v0.27";textSize=16f});choices("Compare sound styles",styleNames,preset){i->if(i!=preset){preset=i;if(i>=4){voicesEnabled=false;voiceToggle.isChecked=false;prefs.edit().putBoolean("voicesEnabled",false).apply()};pack.revised(i==5);pack.enabled(i>=3);pack.environment(inMatch,sfx/100f);prefs.edit().putInt("sfxPresetV19",i).apply();diagnosticView?.text=styleName()+"\n"+gateDiagnostic;play(GEM,.65f)}}
+        body.addView(TextView(ctx).apply{text="Active mix: "+styleName()+" · Recommended: Harbor Arcade";textSize=16f});choices("Compare sound styles",styleNames,preset){i->if(i!=preset){preset=i;if(i>=4){voicesEnabled=false;voiceToggle.isChecked=false;prefs.edit().putBoolean("voicesEnabled",false).apply()};pack.revised(i==5);pack.enabled(i>=3);pack.environment(inMatch,sfx/100f);prefs.edit().putInt("sfxPresetV19",i).apply();diagnosticView?.text=styleName()+"\n"+gateDiagnostic;play(GEM,.65f)}}
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f};body.addView(statusView)
         diagnosticView=TextView(ctx).apply{text=styleName()+"\n"+gateDiagnostic+"\n"+itemDiagnostic;textSize=14f};body.addView(diagnosticView)
         body.addView(Button(ctx).apply{text="Open Harbor Radio";setOnClickListener{previewDialog?.dismiss();musicScreen(ctx)}})
@@ -362,7 +364,30 @@ internal class DuelAudio(private val context:Context) {
             previewHandler.removeCallbacksAndMessages(null)
             for((i,key) in listOf("gate_open","gate_close","gate_relocate").withIndex())previewHandler.postDelayed({if(previewDialog?.isShowing==true)gateEvent(key)},i*1200L)
         }})
-        for(key in (listOf("gate_open","gate_close","gate_relocate")+importantKeys.sorted()+listOf("block_match_small","block_match_large")))body.addView(Button(ctx).apply{text=key.replace('_',' ');setOnClickListener{event(key,POWER,.65f)}})
+        body.addView(TextView(ctx).apply{text="SOUND LAB · LIVE EVENT COMPARISON";textSize=18f})
+        body.addView(TextView(ctx).apply{text="Choose an event, then tap a candidate to hear and save that sound for gameplay. Same playback path, volume and event gain. A is the v0.28 material mix; B is the previous mix. Individual choices override the style for that event.";textSize=14f})
+        val events=(listOf("gate_open","gate_close","gate_relocate")+importantKeys.sorted()+listOf("block_match_small","block_match_medium","block_match_large")).distinct().filter{it!="mine_contact"}
+        val eventSpinner=Spinner(ctx);eventSpinner.adapter=ArrayAdapter(ctx,android.R.layout.simple_spinner_dropdown_item,events.map{it.replace('_',' ')})
+        body.addView(eventSpinner)
+        val chosenCue=TextView(ctx).apply{textSize=14f};body.addView(chosenCue)
+        val candidates=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL};body.addView(candidates)
+        fun redrawCue(){
+            val key=events[eventSpinner.selectedItemPosition.coerceIn(0,events.lastIndex)]
+            val fallback=if(key.startsWith("gate_")||key.startsWith("block_match"))"wb27_"+key else itemResource(key)
+            val resources=resourceCandidates(key,fallback)
+            chosenCue.text="Selected: "+chosenResource(key,fallback)
+            candidates.removeAllViews()
+            for((i,resource) in resources.withIndex())candidates.addView(Button(ctx).apply{isAllCaps=false;text=(if(resource==chosenResource(key,fallback))"✓ "else "")+('A'+i)+" · "+resource;setOnClickListener{
+                if(CueChoices.candidates(key).isNotEmpty())prefs.edit().putString("cue28_"+key,resource).apply()
+                requestFocus();event(key,if(key=="mine_explosion")BLAST else POWER,.65f);redrawCue()
+            }})
+            if(CueChoices.candidates(key).isNotEmpty())candidates.addView(Button(ctx).apply{text="Reset this event to recommended";setOnClickListener{prefs.edit().remove("cue28_"+key).apply();redrawCue()}})
+        }
+        eventSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long){redrawCue()}
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+        };redrawCue()
+
         body.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
         body.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
         body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{if(preset==3){pack.previewSink(prefs.getInt("captain0",0),sfx/100f,voiceVolume/100f)}else if(preset==5)previewRevisedSink()else if(preset==4)previewSequence(250L to THUD,1950L to SPLASH)else previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})

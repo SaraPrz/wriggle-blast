@@ -6,6 +6,15 @@ import kotlin.math.*
 fun main() {
     var passed=0
     fun test(name:String, run:()->Unit){run();println("PASS: $name");passed++}
+    test("sound lab choices are stable per event and invalid preferences reset"){
+        for((event,options) in CueChoices.options){
+            check(options.size==2&&options.distinct().size==2)
+            check(CueChoices.selected(event,null,"unused")==options[0])
+            check(CueChoices.selected(event,options[1],"unused")==options[1])
+            check(CueChoices.selected(event,"missing","unused")==options[0])
+        }
+        check(CueChoices.selected("unknown","missing","fallback")=="fallback")
+    }
     test("dynamic belt preserves sixty-unit targets and control deck"){
         val held=listOf(0,4,6,9,11)
         for(split in listOf(false,true))for(side in 0..1){

@@ -333,3 +333,35 @@ internal class BoardBag(seed:Int,previous:Int=-1){
     }
     fun variation()=rng.nextInt(1,100000)
 }
+
+/** Stable per-event candidate IDs; persisted by resource name rather than UI index. */
+internal object CueChoices {
+    val options=linkedMapOf(
+        "gate_open" to listOf("wb28_gate_open_a","wb27_gate_open"),
+        "gate_close" to listOf("wb28_gate_close_a","wb27_gate_close"),
+        "gate_relocate" to listOf("wb28_gate_relocate_a","wb27_gate_relocate"),
+        "mine_explosion" to listOf("wb28_mine_explosion_a","wb28_mine_explosion"),
+        "piranha_activate" to listOf("wb28_piranha_activate_a","wb27_piranha_activate"),
+        "fish_contact" to listOf("wb28_fish_contact_a","wb27_fish_contact"),
+        "freeze_activate" to listOf("wb28_freeze_activate_a","wb27_freeze_activate"),
+        "freeze_expire" to listOf("wb28_freeze_expire_a","wb27_freeze_expire"),
+        "turbo_activate" to listOf("wb28_turbo_activate_a","wb27_turbo_activate"),
+        "turbo_expire" to listOf("wb28_turbo_expire_a","wb27_turbo_expire"),
+        "shield_activate" to listOf("wb28_shield_activate_a","wb27_shield_activate"),
+        "shield_absorb" to listOf("wb28_shield_absorb_a","wb27_shield_absorb"),
+        "shield_break" to listOf("wb28_shield_break_a","wb27_shield_break"),
+        "laser_fire" to listOf("wb28_laser_fire_a","wb27_laser_fire"),
+        "laser_cut" to listOf("wb28_laser_cut_a","wb27_laser_cut"),
+        "shotgun_fire" to listOf("wb28_shotgun_fire_a","wb27_shotgun_fire"),
+        "shotgun_hit" to listOf("wb28_shotgun_hit_a","wb27_shotgun_hit"),
+        "block_match_small" to listOf("wb28_block_match_small_a","wb27_block_match_small"),
+        "block_match_medium" to listOf("wb28_block_match_medium_a","wb27_block_match_medium"),
+        "block_match_large" to listOf("wb28_block_match_large_a","wb27_block_match_large"),
+        "reverse_activate" to listOf("wb28_reverse_activate_a","wb27_reverse_activate"),
+        "reverse_expire" to listOf("wb28_reverse_expire_a","wb27_reverse_expire"),
+        "heal_activate" to listOf("wb28_heal_activate_a","wb27_heal_activate"),
+        "mystery_reveal" to listOf("wb28_mystery_reveal_a","fx_3")
+    )
+    fun candidates(event:String)=options[event]?:emptyList()
+    fun selected(event:String,saved:String?,fallback:String):String{val choices=candidates(event);return if(choices.isEmpty())fallback else saved?.takeIf{it in choices}?:choices.first()}
+}
