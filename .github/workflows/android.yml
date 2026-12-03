@@ -112,11 +112,12 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
       - uses: actions/upload-artifact@v4
+        if: ${{ false }} # internal validation; no intermediate APK publication
         with:
           name: wriggle-blast-apk
           path: wriggle-blast-v2.apk
       - name: Publish stable-signature release
-        if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
+        if: ${{ false }} # keep release closed until integrated regression and required review
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

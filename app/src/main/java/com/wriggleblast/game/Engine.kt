@@ -177,6 +177,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     private val lastMysteryRelease=FloatArray(2){-100f}
     private val groupWater=mutableMapOf<Int,Float>()
     internal var labKind=-1
+    private var labDirection=1
     private val boardBag=BoardBag(seed xor 0x424F4152,avoidBoard)
     internal var layoutIndex=practiceBoard?.let{Math.floorMod(it,BoardLayouts.patterns.size)}?:boardBag.next()
     private var boardVariation=practiceBoard?.let{it/BoardLayouts.patterns.size}?:boardBag.variation()
@@ -242,7 +243,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     }
     internal fun equipPractice(kind:Int):Boolean{
         if(!practice||!Item.valid(kind)||!state.boats[0].active)return false
-        val b=state.boats[0];val rival=state.boats[1];labKind=kind;state.labCeiling=kind==10;state.time=0f;state.shots.clear();state.debris.clear();state.hazards.clear();state.pendingPunishments.clear();state.bursts.clear();state.lightningArcs.clear();groupWater.clear();ceilingAnchors.fill(0);state.cells.clear();for(s in 0..1)populate(s);for(s in 0..1){val q=state.boats[s];q.x=s*500f+250f;q.hp=100;q.water=440f;q.waterSurge=0f;q.invuln=0f;q.reload=0f;q.tricks.clearEffects();q.tricks.freezeDebt=0f;q.velocityX=0f;velocity[s]=0f};b.clearItems();b.collect(kind);b.shieldTime=0f;b.shieldHits=0;arenaEventsEnabled=false
+        val b=state.boats[0];labKind=kind;labDirection=1;state.labCeiling=kind==10;state.time=0f;state.shots.clear();state.debris.clear();state.hazards.clear();state.pendingPunishments.clear();state.bursts.clear();state.lightningArcs.clear();state.waterNotices.clear();fallHistory.clear();waterHistory.clear();groupWater.clear();ceilingAnchors.fill(0);state.cells.clear();for(s in 0..1)populate(s);for(s in 0..1){val q=state.boats[s];q.x=s*500f+250f;q.hp=100;q.water=440f;q.waterSurge=0f;q.invuln=0f;q.reload=0f;q.tricks.clearEffects();q.tricks.freezeDebt=0f;q.velocityX=0f;velocity[s]=0f};b.clearItems();b.collect(kind);b.shieldTime=0f;b.shieldHits=0;arenaEventsEnabled=false
         if(kind==0||kind==5||kind==6){state.cells.removeAll{it.side==0};for(row in 0..3)for(col in 3..7)state.cells+=Cell(0,row,col,if(kind==0)row%COLORS else (row+col)%COLORS)}
         if(kind==11)b.x=70f
         // Shield test objects are launched only after accepted activation.
@@ -307,7 +308,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             val b = state.boats[s]; val i = inputs[s]
             if(!b.active){acknowledge(s,i);velocity[s]=0f;b.velocityX=0f;b.charge=0f;b.bombSelected=false;b.lightningSelected=false;b.tricks.armedShotgun=false;advanceWater(s,b,t);continue}
             val shieldBefore=b.shieldTime;b.shieldTime=(b.shieldTime-t).coerceAtLeast(0f);if(shieldBefore>0f&&b.shieldTime==0f){b.shieldHits=0;burst(b.x,b.water-20,4,21)};b.reload = (b.reload-t).coerceAtLeast(0f); b.invuln = (b.invuln-t).coerceAtLeast(0f)
-            val demoMove=if(practice&&labKind==9&&s==1)if(b.x>880f)-1 else if(b.x<620f)1 else if(velocity[s]<0f)-1 else 1 else i.move
+            val demoMove=if(practice&&s==1&&labKind==9){if(b.x>880f)labDirection=-1 else if(b.x<620f)labDirection=1;labDirection}else if(practice&&s==1&&labKind==8&&b.tricks.mineTime in .001f..5f){if(abs(b.tricks.mineX-b.x)<12f)0 else if(b.tricks.mineX>b.x)1 else -1}else i.move
             val desired=b.tricks.movement(demoMove)*b.tricks.speed()
             val acceleration=if(i.move==0||desired*velocity[s]<0f)3500f else 2400f
             velocity[s]+=(desired-velocity[s]).coerceIn(-acceleration*t,acceleration*t)

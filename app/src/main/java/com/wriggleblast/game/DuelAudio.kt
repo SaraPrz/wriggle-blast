@@ -174,7 +174,7 @@ internal class DuelAudio(private val context:Context) {
             val rate=when(name){"gate_open"->1.12f;"gate_close"->.86f;else->1f}
             if(gateStream>0)gatePool.stop(gateStream)
             gateStream=if(gateReady)gatePool.play(gateSample,gain,gain,10,0,rate)else 0
-            if(gateStream>0){gateReport("$name fx_12 PLAYED stream=$gateStream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$gateReady rate=$rate");return}
+            if(gateStream>0){val stream=gateStream;gateReport("$name fx_12 PLAYED stream=$stream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$gateReady rate=$rate");previewHandler.postDelayed({if(sequence==gateSequence&&!released)android.util.Log.i("WriggleAudio","Gate $name stream=$stream expected sample window ended (not physical output proof)")},(550/rate).toLong());return}
             val fallback=pack.delivery("revised_"+name,gain,0f,preview)
             gateReport("$name fx_12 FAILED ready=$gateReady; revised fallback=$fallback gain=%.2f".format(java.util.Locale.US,gain))
         }

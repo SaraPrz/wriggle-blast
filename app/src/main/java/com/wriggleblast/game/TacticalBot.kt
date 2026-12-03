@@ -45,7 +45,7 @@ internal object Ballistics {
         return Forecast(HitKind.LOST,owner,p.x,p.y,p.age)
     }
 }
-internal class TacticalBot(private val rng:Random,private val legacyMedium:Boolean=false) {
+internal class TacticalBot(private val rng:Random) {
     internal class Stats{val opportunities=HashSet<Int>();var attempts=0;var abandoned=0;var supplyPlans=0}
     val stats=Stats()
     private var easyRound=-1
@@ -138,7 +138,7 @@ internal class TacticalBot(private val rng:Random,private val legacyMedium:Boole
         // Evaluate positions reachable in about half a second, not teleports.
         var best=0;var bestValue=Float.NEGATIVE_INFINITY
         for(dir in -1..1){
-            val speed=if(legacyMedium)BOAT_SPEED else b.tricks.speed();val actualDir=if(legacyMedium)dir else b.tricks.movement(dir);val x=(b.x+actualDir*speed*.495f).coerceIn(lo,hi);var value=if(dir==0)3f else -2f
+            val speed=b.tricks.speed();val actualDir=b.tricks.movement(dir);val x=(b.x+actualDir*speed*.495f).coerceIn(lo,hi);var value=if(dir==0)3f else -2f
             if(dir==previous&&dir!=0)value+=2f
             if(dir!=0&&previous!=0&&dir!=previous)value-=4f
             for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=CRATE_FLOAT))continue
@@ -257,11 +257,13 @@ internal class TacticalBot(private val rng:Random,private val legacyMedium:Boole
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
         if(b.lives!=lastLife){resetSearch();lastLife=b.lives;plan=null;charge=0f;pause=.55f}
         pause-=dt;moveClock-=dt;committedMove=(committedMove-dt).coerceAtLeast(0f)
-        val steady=level==BotDifficulty.NORMAL&&!legacyMedium&&(plan!=null||state.shots.any{it.owner==1}||pause in 0f..0.55f)
+        val imminent=state.debris.any{!it.crate&&it.side==1&&it.waterAge<0f&&abs(it.x-b.x)<48f&&interceptTime(it.y,it.vy,b.water)<.45f}||state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.2f&&it.y>b.water-110f&&abs(it.x-b.x)<(it.kind.radius+30f)}
+        val steady=level==BotDifficulty.NORMAL&&!imminent&&(plan!=null||state.shots.any{it.owner==1}||pause in 0f..0.55f)
         if(steady){move=0;committedMove=0f}
+        else if(imminent&&level==BotDifficulty.NORMAL&&plan!=null){plan=null;charge=0f;resetSearch();pause=.45f;moveClock=0f;committedMove=0f}
         if(moveClock<=0f&&!steady){
             moveClock=if(level==BotDifficulty.HARD).28f else .35f+rng.nextFloat()*.20f
-            val wanted=safeMove(state,previous=move,perceiveShots=level==BotDifficulty.HARD||plan==null&&rng.nextFloat()<(if(legacyMedium).72f else .18f))
+            val wanted=safeMove(state,previous=move,perceiveShots=level==BotDifficulty.HARD||plan==null&&rng.nextFloat()<.18f)
             val urgent=state.debris.any{!it.crate&&it.waterAge<0f&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
             if(committedMove<=0f||wanted==move||urgent&&level==BotDifficulty.HARD){
                 if(wanted!=move)committedMove=if(level==BotDifficulty.HARD).36f else .65f+rng.nextFloat()*.28f
@@ -284,7 +286,7 @@ internal class TacticalBot(private val rng:Random,private val legacyMedium:Boole
                 val target=state.cells.filter{it.side==1&&it.color==b.ammo&&abs(it.x-b.x)>48f}.minByOrNull{abs(it.x-b.x)}
                 if(target!=null){move=if(target.x>b.x)1 else -1;moveClock=.34f;pause=.34f;return Input(move,aim,false,fire,.5f,special,weapon)}
             }
-            plan=candidate;if(level==BotDifficulty.NORMAL&&!legacyMedium)move=0;plannedX=b.x;charge=0f;aimWait=.13f+rng.nextFloat()*.18f
+            plan=candidate;if(level==BotDifficulty.NORMAL)move=0;plannedX=b.x;charge=0f;aimWait=.13f+rng.nextFloat()*.18f
         }
         val p=plan
         if(p==null)return Input(move,aim,false,fire,.5f,special,weapon)

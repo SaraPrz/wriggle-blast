@@ -1038,6 +1038,66 @@ fun main() {
         val e=Engine(123);val b=e.state.boats[0];b.collect(2);e.step(.016f,listOf(Input(special=1,weapon=2),Input()))
         check(b.heals==1&&b.tricks.rejectionCode==ItemRejection.HEALTH.ordinal&&b.tricks.rejectionSerial==1)
     }
+    test("Medium incoming-shot comparison against exact v0.25 policy"){
+        data class Scenario(val kind:Int,val time:Float,val x:Float,val rivalX:Float,val water:Float,val rivalWater:Float,val aim:Float,val power:Float,val crate:Boolean,val protection:Int)
+        data class Metrics(var trials:Int=0,var cross:Int=0,var hits:Int=0,var dodges:Int=0,var blocked:Int=0,var stationary:Int=0,var ticks:Int=0,var latency:Float=0f,var responses:Int=0)
+        val cases=mutableListOf<Scenario>();val scanned=IntArray(4);val validGate=IntArray(4);val stationaryHit=IntArray(4)
+        fun fixture(seed:Int,time:Float,x:Float,rx:Float,water:Float,rw:Float):Engine{
+            val e=Engine(seed,pacing=MatchPacing.NORMAL);val st=e.state;st.time=time;e.arenaEventsEnabled=false
+            st.cells.clear();st.cells+=Cell(0,0,0,0);st.cells+=Cell(1,0,10,1)
+            st.boats[0].x=x;st.boats[0].water=water;st.boats[1].x=rx;st.boats[1].water=rw
+            return e
+        }
+        // Search the shared authoritative forecast for valid access and stationary-target contact.
+        // Count all scanned releases, then execute identical selected releases in both live policies.
+        for(kind in 0..3)for(time in listOf(.5f,12.5f,24.5f))for(x in listOf(310f,400f,465f))for(rx in listOf(620f,750f,880f))for(rw in listOf(310f,390f,440f)){
+            val e=fixture(145,time,x,rx,440f,rw);val st=e.state
+            var candidate:Scenario?=null
+            for(angle in 12..84 step 4)for(power in listOf(.4f,.55f,.7f,.85f,1f)){
+                val points=mutableListOf<FlightPoint>()
+                val hit=Ballistics.trace(st,0,angle.toFloat(),power,bomb=kind==1,lightning=kind==2,shotgun=kind==3,points=points,pointStride=3)
+                scanned[kind]++
+                if(points.any{it.x>MovingGate.X+MovingGate.CONTACT}||hit.side==1&&hit.kind==HitKind.BOAT)validGate[kind]++
+                if(hit.kind==HitKind.BOAT&&hit.side==1){stationaryHit[kind]++;if(candidate==null)candidate=Scenario(kind,time,x,rx,440f,rw,angle.toFloat(),power,cases.size%3==1,cases.size%7)}
+            }
+            candidate?.let{cases+=it}
+        }
+        val stats=Array(2){Array(4){Metrics()}}
+        for((index,c) in cases.withIndex())for(policy in 0..1){
+            val e=fixture(145+index,c.time,c.x,c.rivalX,c.water,c.rivalWater);val st=e.state;val target=st.boats[1]
+            val legacy=TacticalBot025(kotlin.random.Random(index+19));val current=TacticalBot(kotlin.random.Random(index+19))
+            if(c.crate)st.debris+=Debris(1,(target.x+if(target.x<750f)130f else -130f).coerceIn(535f,965f),target.water-4f,0f,0,true,waterAge=0f,item=-1,id=9000)
+            if(c.protection==2){target.shieldTime=11f;target.shieldHits=2}else if(c.protection==3)target.invuln=4f
+            val held=when(c.kind){1->0;2->5;3->6;else->-1};if(held>=0)check(st.boats[0].collect(held))
+            val input=Input(fire=1,aim=c.aim,power=c.power,bombSelected=c.kind==1,lightningSelected=c.kind==2,shotgunSelected=c.kind==3)
+            val s=stats[policy][c.kind];s.trials++;var crossed=false;var response=-1;var ticks=0
+            e.flightObserver={q->if(q.owner==0&&q.x>MovingGate.X+MovingGate.CONTACT)crossed=true}
+            do{
+                val ai=if(policy==0)legacy.update(st,FlightPhysics.DT,BotDifficulty.NORMAL)else current.update(st,FlightPhysics.DT,BotDifficulty.NORMAL)
+                e.step(FlightPhysics.DT,listOf(input,ai));ticks++;s.ticks++;if(abs(target.velocityX)<5f)s.stationary++ else if(response<0)response=ticks
+            }while(e.lastImpact[0]==null&&ticks<300)
+            val hit=e.lastImpact[0];val contact=hit?.kind==HitKind.BOAT&&hit.side==1
+            if(c.kind>=2&&contact)crossed=true
+            if(crossed)s.cross++
+            if(contact){s.hits++;if(target.hp==100)s.blocked++}else if(crossed)s.dodges++
+            if(response>=0){s.responses++;s.latency+=response*FlightPhysics.DT}
+        }
+        for(k in 0..3){
+            println("INCOMING_SCAN kind=$k candidates="+scanned[k]+" validGate="+validGate[k]+" stationaryHit="+stationaryHit[k])
+            for(p in 0..1){val s=stats[p][k];println("INCOMING policy=$p kind=$k trials="+s.trials+" gate="+s.cross+" hits="+s.hits+" dodges="+s.dodges+" protected="+s.blocked+" stationaryPct="+(100f*s.stationary/s.ticks.coerceAtLeast(1))+" meanResponse="+(s.latency/s.responses.coerceAtLeast(1))+" responses="+s.responses)}
+        }
+        check(cases.count{it.kind==0}>=8&&cases.count{it.kind==1}>=8&&cases.any{it.kind==2}&&cases.any{it.kind==3})
+        check(stats[1].take(2).sumOf{it.hits}>=stats[0].take(2).sumOf{it.hits})
+    }
+    test("lab equips all items and accepted Freeze changes only its ceiling"){
+        val e=Engine(127,practice=true);val st=e.state
+        check(e.equipPractice(10));repeat(60){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(st.ceilingFor(0)>0f)
+        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=10),Input()));val own=st.ceilingFor(0);val rival=st.ceilingFor(1)
+        repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+        check(abs(st.ceilingFor(0)-own)<.02f&&st.ceilingFor(1)>rival)
+        check(e.equipPractice(2));val b=st.boats[0];e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==90&&b.tricks.lastAmount==30f)
+        check(e.equipPractice(3));e.step(.016f,listOf(Input(special=3,weapon=3),Input()));check(b.hp==100&&abs(b.tricks.lastAmount-22f)<.01f)
+    }
     test("water indicator persists and authoritative displacement balances"){
         val e=Engine(94,practice=true);val st=e.state;val b=st.boats[1];b.water=390f
         val initial=b.water;st.boats[0].tides=1
