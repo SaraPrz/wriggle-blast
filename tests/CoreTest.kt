@@ -1505,9 +1505,11 @@ fun main() {
         val keys=StudioRules.events(emptySet(),emptyList(),emptyList(),emptyList())
         for(item in Item.values())for(stage in ItemStage.values()){
             val key=ItemAudioRules.key(ItemEvent(1,0,1,item.ordinal,stage.ordinal,0f,0f))
-            if(key!=null)check(key in keys||key in CueChoices.options.keys||key in listOf("mine_splash","mine_fuse","mine_armed","mine_expire","fish_armed","fish_expire","shield_expire","item_protected","reverse_expire","shield_absorb","shield_break")){key}
+            if(key!=null)check(key in keys){key}
         }
         check(listOf("snatch_activate","snatch_transfer","snatch_rejected","projectile_bounce","block_water_impact","freeze_activate","freeze_expire","gate_open","gate_close","gate_relocate").all{it in keys})
+        for(k in -1 until HazardKind.values().size)for(stage in FallAudioStage.values()){val key=FallAudioRules.key(FallAudioEvent(1,1,0,k,stage.ordinal,0f));if(key!=null)check(key in keys){key}}
+        println("STUDIO_LIFECYCLE keys="+StudioRules.lifecycleKeys().size)
         check(!StudioRules.safeDisable("gate_close")&&!StudioRules.safeDisable("mine_fuse")&&StudioRules.safeDisable("button_tap"))
         check(!StudioRules.selectable("turbo_activate")&&PackAudioRules.species.indices.map{StudioRules.voicePreference(it)}.distinct().size==PackAudioRules.species.size)
         check(PackAudioRules.musicIds.size==8&&"carefree" !in PackAudioRules.musicIds)

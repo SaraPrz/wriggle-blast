@@ -43,6 +43,7 @@ internal class OriginalAudioPack(private val context:Context) {
     private var cueReady=false
     private var cueVolume=0f
     var onDuck:(()->Unit)?=null
+    var onPlayed:((String,String)->Unit)?=null
     val ducking get()=cueReady&&cue!=null&&!frozen
     private val maxBytes=16L*1024*1024
     private val core=listOf("cannon_fire","cannon_reload","projectile_bounce","projectile_miss","direct_hit","bomb_launch","bomb_explosion","lightning_launch","lightning_chain","lightning_impact","block_hit","block_recolor","block_match_small","block_match_medium","block_match_large","block_chain","block_detach","block_water_impact","supply_release","supply_splash","item_pickup","item_select","item_armed","item_unavailable","heal_activate","pump_activate","tide_activate","shield_activate","shield_absorb","shield_break","shield_expire","falling_warning","anvil_fall","anvil_impact","safe_fall","safe_impact","tire_bounce","rubber_duck_squeak","heavy_object_splash","small_splash","medium_splash","large_splash","water_rising","water_lowering","gate_open","gate_close","gate_relocate","ceiling_warning","round_countdown","round_start","button_tap","button_back","menu_open","character_select","match_start","victory_jingle","defeat_jingle","draw_jingle","round_complete","sink_layer_creak","sink_layer_splash","sink_layer_bubbles","sink_layer_disappear")
@@ -110,7 +111,7 @@ internal class OriginalAudioPack(private val context:Context) {
         lastVariant[key]=id
         val v=(volume*e.gain).coerceIn(0f,.9f)
         val side=pan.coerceIn(-1f,1f)
-        val result=p.play(id,v*(1f-max(0f,side)*.45f),v*(1f-max(0f,-side)*.45f),e.priority,0,1f);if(result>0)lastTime[category]=now;return result
+        val result=p.play(id,v*(1f-max(0f,side)*.45f),v*(1f-max(0f,-side)*.45f),e.priority,0,1f);if(result>0){lastTime[category]=now;if(!previewing)e.names.getOrNull(ids.indexOf(id))?.let{onPlayed?.invoke(key,it)}};return result
     }
     fun delivery(key:String,volume:Float,pan:Float,previewing:Boolean=false):AudioDelivery{
         val id=stream(key,volume,pan,!previewing,previewing);if(previewing&&id>0)previewStreams.add(id)

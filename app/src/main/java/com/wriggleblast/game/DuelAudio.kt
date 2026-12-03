@@ -43,7 +43,7 @@ internal class DuelAudio(private val context:Context) {
         val gain=(volume*sfx/100f*duck).coerceIn(0f,.95f);val v=pan.coerceIn(-1f,1f)
         val stream=customPool.play(id,gain*(1f-max(0f,v)*.35f),gain*(1f-max(0f,-v)*.35f),if(key in importantKeys||key.startsWith("gate_"))12 else 6,0,1f)
         if(stream<=0){reportHistory("$key $asset override failed; normal route fallback");return false}
-        customStreams.add(stream);if(customStreams.size>6)customStreams.removeAt(0);reportHistory("$key $asset PLAYED override stream=$stream gain=$gain");prefs.edit().putString("studio030.review."+key+"."+asset+".live","Dispatched in gameplay").apply();return true
+        noteDelivery(key,asset);customStreams.add(stream);if(customStreams.size>6)customStreams.removeAt(0);reportHistory("$key $asset PLAYED override stream=$stream gain=$gain");prefs.edit().putString("studio030.review."+key+"."+asset+".live","Dispatched in gameplay").apply();return true
     }
     private fun setStudioSelection(key:String,asset:String){if(asset in CueChoices.candidates(key)){prefs.edit().remove("studio030.selection."+key).putString("cue28_"+key,asset).apply()}else{prefs.edit().putString("studio030.selection."+key,asset).apply();if(asset!="disabled")loadCustom(asset)}}
     private fun clearStudioSelection(key:String){prefs.edit().remove("studio030.selection."+key).remove("cue28_"+key).apply()}
@@ -52,6 +52,8 @@ internal class DuelAudio(private val context:Context) {
     private val fallStreams=mutableListOf<Int>()
     private val fallKeys=HazardKind.values().flatMap{listOf(it.descentCue,it.impactCue,it.cue+"_water")}+listOf("hazard_settle","hazard_settle_light","block_rebound","block_rebound_water")
     private val diagnosticHistory=ArrayDeque<String>()
+    private val lastDelivered=mutableMapOf<String,String>()
+    private fun noteDelivery(key:String,asset:String){lastDelivered[key]=asset;lastDelivered[key.removePrefix("revised_")]=asset}
     private fun reportHistory(message:String){val line="${android.os.SystemClock.elapsedRealtime()}ms focus=$focusGranted pause=$paused gamePause=$gamePaused volume=$sfx duck=$duck | $message";diagnosticHistory.addLast(line);while(diagnosticHistory.size>120)diagnosticHistory.removeFirst()}
     private fun stopFalling(){fallStreams.forEach{fallPool.stop(it)};fallStreams.clear()}
     fun audioHistory(ctx:Context,onClose:()->Unit={}){val report=styleName()+"\n"+diagnosticHistory.joinToString("\n");AlertDialog.Builder(ctx).setTitle("Audio event history · last 120").setMessage(report).setNeutralButton("Copy report"){_,_->val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager;clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Wriggle audio trace",report))}.setPositiveButton("Done",null).setOnDismissListener{onClose()}.show()}
@@ -151,7 +153,7 @@ internal class DuelAudio(private val context:Context) {
             val fresh=context.resources.getIdentifier("original_"+kind,"raw",context.packageName);if(fresh!=0)original[kind]=pool.load(context,fresh,1)
             val custom=context.resources.getIdentifier("pack_fx_"+kind,"raw",context.packageName);if(custom!=0)assetPack[kind]=pool.load(context,custom,1)
         }
-        if(!prefs.getBoolean("recommended027",false)){preset=5;voicesEnabled=false;prefs.edit().putBoolean("revised024",true).putBoolean("recommended027",true).putInt("sfxPresetV19",5).putBoolean("voicesEnabled",false).apply()};if(!prefs.getBoolean("voiceMigration030",false))prefs.edit().putBoolean("voicesEnabled",false).putBoolean("voiceMigration030",true).apply();pack.revised(preset==5);pack.onDuck={syncMusic()};pack.enabled(preset>=3);prefs.edit().putString("musicTrackId",musicIds[track]).apply();requestFocus();loadMusic()
+        if(!prefs.getBoolean("recommended027",false)){preset=5;voicesEnabled=false;prefs.edit().putBoolean("revised024",true).putBoolean("recommended027",true).putInt("sfxPresetV19",5).putBoolean("voicesEnabled",false).apply()};if(!prefs.getBoolean("voiceMigration030",false))prefs.edit().putBoolean("voicesEnabled",false).putBoolean("voiceMigration030",true).apply();pack.revised(preset==5);pack.onDuck={syncMusic()};pack.onPlayed={key,asset->noteDelivery(key,asset)};pack.enabled(preset>=3);prefs.edit().putString("musicTrackId",musicIds[track]).apply();requestFocus();loadMusic()
     }
     private var radioHeader:TextView?=null
     private fun status(message:String){musicStatus=message;statusView?.text=message;radioHeader?.text="Saved track: "+musicNames[track]+" · Now: "+(musicNames.getOrNull(playingTrack)?:message);android.util.Log.i("WriggleAudio",message)}
@@ -221,7 +223,7 @@ internal class DuelAudio(private val context:Context) {
     private fun stopGate(){gateSequence++;gateStreams.forEach{gatePool.stop(it)};gateStreams.clear();gateStream=0}
     private fun resourceCandidates(key:String,fallback:String)=CueChoices.candidates(key).ifEmpty{listOf(fallback)}
     private fun chosenResource(key:String,fallback:String)=CueChoices.selected(key,prefs.getString("cue28_"+key,null),fallback)
-    private fun studioChosen(key:String,fallback:String):String=prefs.getString("studio030.selection."+key,null)?:if(key in fallKeys)"wb29_"+key else if(key.startsWith("gate_"))chosenResource(key,"wb27_"+key) else if(key in importantKeys)chosenResource(key,itemResource(key)) else if(CueChoices.candidates(key).isNotEmpty()&&(preset==5||prefs.contains("cue28_"+key)))chosenResource(key,fallback) else "Style-dependent · "+styleName()
+    private fun studioChosen(key:String,fallback:String):String=prefs.getString("studio030.selection."+key,null)?:if(key in fallKeys)"wb29_"+key else if(key.startsWith("gate_"))chosenResource(key,"wb27_"+key) else if(key in importantKeys)chosenResource(key,itemResource(key)) else if(CueChoices.candidates(key).isNotEmpty()&&(preset==5||prefs.contains("cue28_"+key)))chosenResource(key,fallback) else lastDelivered[key]?.let{"Last delivered: "+it}?:("Style-dependent · "+styleName())
     fun gateEvent(name:String){
         if(overridePlay(name,.95f,0f))return
         val sequence=++gateSequence
@@ -234,7 +236,7 @@ internal class DuelAudio(private val context:Context) {
             if(!loaded&&gateSample>0&&!retry){gateReport("$name $resource NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
             val rate=1f
             gateStream=if(loaded)gatePool.play(gateSample,gain,gain,10,0,rate)else 0
-            if(gateStream>0){val stream=gateStream;gateStreams.add(stream);if(gateStreams.size>3)gateStreams.removeAt(0);gateReport("$name $resource PLAYED stream=$stream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$loaded rate=$rate");previewHandler.postDelayed({if(sequence==gateSequence&&!released)android.util.Log.i("WriggleAudio","Gate $name stream=$stream expected sample window ended (not physical output proof)")},((if(name=="gate_relocate")1100 else 480)/rate).toLong());return}
+            if(gateStream>0){noteDelivery(name,resource);val stream=gateStream;gateStreams.add(stream);if(gateStreams.size>3)gateStreams.removeAt(0);gateReport("$name $resource PLAYED stream=$stream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$loaded rate=$rate");previewHandler.postDelayed({if(sequence==gateSequence&&!released)android.util.Log.i("WriggleAudio","Gate $name stream=$stream expected sample window ended (not physical output proof)")},((if(name=="gate_relocate")1100 else 480)/rate).toLong());return}
             val fallback=legacy(when(name){"gate_close"->HIT;"gate_relocate"->CHARGE;else->TAP},.95f,1f,0f)
             gateReport("$name $resource FAILED ready=$loaded; non-creak fallback=$fallback gain=%.2f".format(java.util.Locale.US,gain))
         }
@@ -255,7 +257,7 @@ internal class DuelAudio(private val context:Context) {
             val critical=name in setOf("mine_explosion","laser_fire","freeze_activate","freeze_expire","mystery_reveal");val priority=if(critical)12 else if(name=="item_protected")5 else 8
             val gain=((if(critical).95f else .84f)*sfx/100f*duck).coerceIn(0f,.95f);val side=pan.coerceIn(-1f,1f)
             val stream=if(loaded)itemPool.play(id,gain*(1f-max(0f,side)*.35f),gain*(1f-max(0f,-side)*.35f),priority,0,1f)else 0
-            if(stream>0){itemStreams.add(stream);if(itemStreams.size>8)itemStreams.removeAt(0);polishLast[slot]=now;itemReport("$contextId $name $resource PLAYED stream=$stream requested=$volume gain=$gain priority=$priority ready=$loaded duck=$duck pan=$side");return}
+            if(stream>0){noteDelivery(name,resource);itemStreams.add(stream);if(itemStreams.size>8)itemStreams.removeAt(0);polishLast[slot]=now;itemReport("$contextId $name $resource PLAYED stream=$stream requested=$volume gain=$gain priority=$priority ready=$loaded duck=$duck pan=$side");return}
             val result=legacy(when{ name=="mystery_reveal"->PICKUP;name=="mine_explosion"->BLAST;name=="mine_splash"->SPLASH;name=="mine_fuse"->CHARGE;name.startsWith("mine")->THUD;name.startsWith("fish")||name.startsWith("piranha")->SPLASH;name.startsWith("turbo")||name.startsWith("tide")->SURGE;name.startsWith("reverse")->BOING;name.startsWith("freeze")->GEM;name.startsWith("shield")->SHIELD;name.startsWith("heal")->REPAIR;name.startsWith("pump")->PUMP;name.startsWith("laser")->CHARGE;name.startsWith("shotgun")->SHOT;name.startsWith("bomb")->BOMB_LAUNCH;else->fallback},.80f,1f,pan);itemReport("$contextId $name $resource "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
         }
         attempt(false);return true
@@ -283,7 +285,7 @@ internal class DuelAudio(private val context:Context) {
             val gain=(volume*sfx/100f*duck).coerceIn(0f,.9f)
             val priority=if(key.endsWith("_fall"))5 else 6
             val stream=if(loaded)fallPool.play(id,gain*(1f-max(0f,pan)*.3f),gain*(1f-max(0f,-pan)*.3f),priority,0,1f)else 0
-            if(stream>0){fallStreams.add(stream);if(fallStreams.size>4)fallStreams.removeAt(0);itemReport("$contextId $key wb29_$key PLAYED stream=$stream requested=$volume gain=$gain priority=$priority ready=$loaded")}
+            if(stream>0){noteDelivery(key,"wb29_"+key);fallStreams.add(stream);if(fallStreams.size>4)fallStreams.removeAt(0);itemReport("$contextId $key wb29_$key PLAYED stream=$stream requested=$volume gain=$gain priority=$priority ready=$loaded")}
             else{val fallback=if(key.endsWith("_water")||key.startsWith("hazard_settle"))SPLASH else if(key.endsWith("_fall"))DROP else THUD;itemReport("$contextId $key wb29_$key FAILED ready=$loaded fallback="+legacy(fallback,.65f,1f,pan))}
         }
         attempt(false)
@@ -352,7 +354,7 @@ internal class DuelAudio(private val context:Context) {
         val gain=when(kind){BLAST,THUD,HURT->.52f;HIT,RECOLOR,GEM->.66f;SPLASH,DROP->.70f;else->.88f}
         val p=pan.coerceIn(-1f,1f);val v=(volume*sfx/100f*gain*duck).coerceIn(0f,.85f)
         val varied=if(kind in listOf(SHOT,BOMB_LAUNCH,GEM,THUD,BLAST,PICKUP,SHIELD,DROP))rate*(.97f+(playCounts[kind]++%4)*.02f)else rate
-        val stream=pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE||kind==GATE)3 else 1,0,varied.coerceIn(.86f,1.14f));if(stream>0)lastPlayed[kind]=now;return PackAudioRules.delivery(stream)
+        val stream=pool.play(id,v*(1f-max(0f,p)*.45f),v*(1f-max(0f,-p)*.45f),if(sinking)5 else if(kind==WIN||kind==LOSE||kind==GATE)3 else 1,0,varied.coerceIn(.86f,1.14f));if(stream>0){lastPlayed[kind]=now;val key=packEvents[kind];if(key.isNotBlank()){val asset=when(id){alternate[kind]->"alt_"+kind;original[kind]->"original_"+kind;assetPack[kind]->"pack_fx_"+kind;else->"fx_"+kind};noteDelivery(key,asset)}};return PackAudioRules.delivery(stream)
     }
     private fun previewSequence(vararg cues:Pair<Long,Int>){
         previewHandler.removeCallbacksAndMessages(null)
