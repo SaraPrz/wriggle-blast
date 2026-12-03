@@ -20,7 +20,8 @@ with zipfile.ZipFile(apk_path) as apk:
         path=next(iter(paths))
         assert path in apk.namelist(), f"{name}: compiled resource path {path} absent from signed APK"
         return apk.getinfo(path)
-    for i in range(6):
+    assert "harbor_theme_2" not in mapping, "Carefree still packaged"
+    for i in [0,1,3,4,5]:
         name=f"harbor_theme_{i}"
         info=resource(name)
         with tempfile.TemporaryDirectory() as tmp:
@@ -35,7 +36,7 @@ with zipfile.ZipFile(apk_path) as apk:
         for prefix in ("fx_","original_"):
             name=f"{prefix}{i}"
             assert resource(name).file_size>1000,name
-print("APK_AUDIO six compiled music resources decode with audible signal; 54 required effects mapped")
+print("APK_AUDIO five compiled non-archive music resources decode with audible signal; 54 required effects mapped")
 
 with zipfile.ZipFile(apk_path) as apk:
     packaged=json.loads(apk.read("assets/original_audio/sha256.json"))
@@ -123,3 +124,13 @@ with zipfile.ZipFile(apk_path) as apk:
     for event in ["gate_open","gate_close","gate_relocate","mine_explosion","piranha_activate","fish_contact","freeze_activate","freeze_expire","laser_fire","laser_cut","mystery_reveal"]:
         assert apk.read(resource("wb29_"+event))!=apk.read(resource("wb29_"+event+"_b")),event
 print("APK_SFX029 exact original duck and 11 separate A/B resource pairs verified")
+
+with zipfile.ZipFile(apk_path) as apk:
+    rows=apk.read("assets/studio030/catalog.tsv").decode().splitlines()
+    entries={row.split("\t")[0] for row in rows}
+    assert len(entries)==len(rows)
+    for name in entries:resource(name)
+    assert entries==set(mapping),"Sound Studio manifest differs from packaged raw resource mapping"
+    for key in ["gate_open","gate_close","gate_relocate","freeze_activate","freeze_expire","mystery_collection","mystery_open","mystery_reveal","snatch_activate","snatch_transfer","snatch_rejected","shield_activate","heal_activate","reverse_activate","piranha_activate","fish_contact"]:
+        assert "wb30_"+key in entries,key
+    print("STUDIO030 APK metadata rows",len(rows),"missing=0", "Carefree absent", "active music=8")

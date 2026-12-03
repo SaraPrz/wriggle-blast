@@ -25,10 +25,28 @@ internal class DuelAudio(private val context:Context) {
     private val gatePool=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(attributes).build()
     private val oldPolishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","mine_activate","reverse_activate","freeze_activate","turbo_activate","shield_activate","shield_absorb","shield_break","shield_expire","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles")
     private val polishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles","button_tap","falling_warning","anvil_impact","safe_impact")
-    private val newMineKeys=setOf("mine_splash","mine_fuse","mine_explosion","mystery_reveal")
+    private val newMineKeys=setOf("mine_splash","mine_fuse","mine_explosion","mystery_reveal","mystery_collection","mystery_open","snatch_activate","snatch_transfer","snatch_rejected")
     private val importantKeys=newMineKeys+setOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion")
     private val itemPool=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build()
     private val fallPool=SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attributes).build()
+    private val customPool=SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attributes).build()
+    private val customIds=linkedMapOf<String,Int>()
+    private val customReady=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    private val customStreams=mutableListOf<Int>()
+    private fun stopCustom(){customStreams.forEach{customPool.stop(it)};customStreams.clear()}
+    private fun loadCustom(asset:String):Int{customIds[asset]?.let{return it};val res=context.resources.getIdentifier(asset,"raw",context.packageName);if(res==0)return 0;while(customIds.size>=32){val entry=customIds.entries.first();customPool.unload(entry.value);customReady.remove(entry.value);customIds.remove(entry.key)};return customPool.load(context,res,1).also{if(it>0)customIds[asset]=it}}
+    private fun overridePlay(key:String,volume:Float,pan:Float):Boolean{
+        val asset=prefs.getString("studio030.selection."+key,null)?:return false
+        if(released||paused||gamePaused||studio!=null||!focusGranted||sfx==0)return true
+        if(asset=="disabled"&&StudioRules.safeDisable(key))return true
+        val id=loadCustom(asset);if(id==0||id !in customReady){reportHistory("$key $asset override not ready; normal route fallback");return false}
+        val gain=(volume*sfx/100f*duck).coerceIn(0f,.95f);val v=pan.coerceIn(-1f,1f)
+        val stream=customPool.play(id,gain*(1f-max(0f,v)*.35f),gain*(1f-max(0f,-v)*.35f),if(key in importantKeys||key.startsWith("gate_"))12 else 6,0,1f)
+        if(stream<=0){reportHistory("$key $asset override failed; normal route fallback");return false}
+        customStreams.add(stream);if(customStreams.size>6)customStreams.removeAt(0);reportHistory("$key $asset PLAYED override stream=$stream gain=$gain");prefs.edit().putString("studio030.review."+key+"."+asset+".live","Dispatched in gameplay").apply();return true
+    }
+    private fun setStudioSelection(key:String,asset:String){if(asset in CueChoices.candidates(key)){prefs.edit().remove("studio030.selection."+key).putString("cue28_"+key,asset).apply()}else{prefs.edit().putString("studio030.selection."+key,asset).apply();if(asset!="disabled")loadCustom(asset)}}
+    private fun clearStudioSelection(key:String){prefs.edit().remove("studio030.selection."+key).remove("cue28_"+key).apply()}
     private val fallReady=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val fallIds=mutableMapOf<String,Int>()
     private val fallStreams=mutableListOf<Int>()
@@ -42,7 +60,7 @@ internal class DuelAudio(private val context:Context) {
     private val cueSequence=mutableMapOf<String,Int>()
     private var cueEpoch=0
     private val itemStreams=mutableListOf<Int>()
-    private fun stopItems(){cueEpoch++;itemStreams.forEach{itemPool.stop(it)};itemStreams.clear();cueSequence.clear();stopFalling()}
+    private fun stopItems(){cueEpoch++;itemStreams.forEach{itemPool.stop(it)};itemStreams.clear();cueSequence.clear();stopFalling();stopCustom()}
     var itemDiagnostic="No item cue yet";private set
     private val polishIds=mutableMapOf<String,Int>()
     private val polishLast=mutableMapOf<String,Long>()
@@ -98,7 +116,7 @@ internal class DuelAudio(private val context:Context) {
             when(change){
                 android.media.AudioManager.AUDIOFOCUS_GAIN->{focusGranted=true;duck=1f;pack.paused(gamePaused);if(sfx>0){pool.autoResume()}}
                 android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK->{duck=.25f;focusGranted=true}
-                else->{focusGranted=false;stopGate();stopItems();pack.paused(true);pool.autoPause();if(change==android.media.AudioManager.AUDIOFOCUS_LOSS)focusHeld=false}
+                else->{focusGranted=false;studio?.stop();stopGate();stopItems();pack.paused(true);pool.autoPause();if(change==android.media.AudioManager.AUDIOFOCUS_LOSS)focusHeld=false}
             };syncMusic()
         }
     }
@@ -115,6 +133,8 @@ internal class DuelAudio(private val context:Context) {
         focusRequest=null;focusHeld=false;focusGranted=false
     }
     init {
+        customPool.setOnLoadCompleteListener{_,id,status->if(status==0)customReady.add(id)}
+        prefs.all.filterKeys{it.startsWith("studio030.selection.")}.values.filterIsInstance<String>().filter{it!="disabled"}.distinct().take(32).forEach{loadCustom(it)}
         gatePool.setOnLoadCompleteListener{_,id,status->if(status==0)gateReady.add(id)}
         for(key in listOf("gate_open","gate_close","gate_relocate"))for(name in resourceCandidates(key,"wb27_"+key)){val res=context.resources.getIdentifier(name,"raw",context.packageName);if(res!=0)gateSamples[name]=gatePool.load(context,res,1)}
         fallPool.setOnLoadCompleteListener{_,id,status->if(status==0)fallReady.add(id)else reportHistory("FALL sample=$id loadFailed=$status")}
@@ -168,10 +188,12 @@ internal class DuelAudio(private val context:Context) {
     fun resetRoundAudio(){stopGate();stopItems();polishLast.clear();pack.reset();curatedSerial.fill(0);curatedMask.fill(0);lastRewardAt=0L}
     fun outcome(result:Int,local:Int,split:Boolean,final:Boolean){
         val win=result==local||split||result==2
+        if(overridePlay(if(result==2)"draw_jingle"else if(!final)"round_complete"else if(win)"victory_jingle"else "defeat_jingle",.78f,0f))return
         if(preset==3&&final&&result!=2&&pack.playCue(if(win)"cue_victory"else "cue_defeat",sfx/100f*.85f))return
         event(if(result==2)"draw_jingle"else if(!final)"round_complete"else if(win)"victory_jingle"else "defeat_jingle",if(win)WIN else LOSE,.78f)
     }
     fun packEvent(name:String,volume:Float=.6f,pan:Float=0f){
+        if(overridePlay(name,volume,pan))return
         if(preset==5){event(name,when{ name.contains("splash")->SPLASH;name.startsWith("block_")->GEM;name.startsWith("shield_")->SHIELD;else->THUD},volume,pan);return}
         if(preset>=3&&!paused&&!gamePaused&&focusGranted&&sfx>0&&(preset==3||name in PackAudioRules.curatedPackEvents))pack.play(name,volume*sfx/100f,pan)
     }
@@ -197,7 +219,9 @@ internal class DuelAudio(private val context:Context) {
     private fun stopGate(){gateSequence++;gateStreams.forEach{gatePool.stop(it)};gateStreams.clear();gateStream=0}
     private fun resourceCandidates(key:String,fallback:String)=CueChoices.candidates(key).ifEmpty{listOf(fallback)}
     private fun chosenResource(key:String,fallback:String)=CueChoices.selected(key,prefs.getString("cue28_"+key,null),fallback)
+    private fun studioChosen(key:String,fallback:String):String=prefs.getString("studio030.selection."+key,null)?:if(key in fallKeys)"wb29_"+key else if(key.startsWith("gate_"))chosenResource(key,"wb27_"+key) else if(key in importantKeys)chosenResource(key,itemResource(key)) else if(CueChoices.candidates(key).isNotEmpty()&&(preset==5||prefs.contains("cue28_"+key)))chosenResource(key,fallback) else "Style-dependent · "+styleName()
     fun gateEvent(name:String){
+        if(overridePlay(name,.95f,0f))return
         val sequence=++gateSequence
         val preview=previewDialog?.isShowing==true
         fun attempt(retry:Boolean){
@@ -217,6 +241,7 @@ internal class DuelAudio(private val context:Context) {
     private fun itemReport(message:String){reportHistory(message);itemDiagnostic=message;diagnosticView?.text=styleName()+"\n"+gateDiagnostic+"\n"+message;android.util.Log.i("WriggleAudio",message)}
     private fun itemResource(name:String)=(if(name in newMineKeys)"wb28_"else "wb27_")+name
     private fun important(name:String,fallback:Int,pan:Float,volume:Float,contextId:String=""):Boolean{
+        if(overridePlay(name,.95f,pan))return true
         if(name !in importantKeys)return false
         val slot=name+":"+pan.coerceIn(-1f,1f).times(2f).roundToInt();val uniqueSlot=if(contextId.isEmpty())slot else contextId;val sequence=(cueSequence[uniqueSlot]?:0)+1;cueSequence[uniqueSlot]=sequence;if(cueSequence.size>256)cueSequence.keys.firstOrNull{it!=uniqueSlot}?.let{cueSequence.remove(it)};val epoch=cueEpoch;val preview=previewDialog?.isShowing==true
         fun attempt(retry:Boolean){
@@ -245,6 +270,7 @@ internal class DuelAudio(private val context:Context) {
     }
     fun fallLifecycle(ev:FallAudioEvent){val key=FallAudioRules.key(ev)?:return;val id="fall#${ev.id} source=${ev.source} P${ev.side+1} ${FallAudioStage.values()[ev.stage]} outcome=${ev.outcome} at=${ev.at}";reportHistory("$id key=$key");playFalling(key,if(ev.side==0)-.5f else .5f,id)}
     private fun playFalling(key:String,pan:Float=0f,contextId:String="preview"){
+        if(overridePlay(key,.9f,pan))return
         val epoch=cueEpoch;val preview=previewDialog?.isShowing==true
         fun attempt(retry:Boolean){
             if(released||epoch!=cueEpoch)return
@@ -262,7 +288,7 @@ internal class DuelAudio(private val context:Context) {
     }
     fun mysteryReveal(pan:Float,serial:String=""){if(!important("mystery_reveal",PICKUP,pan,.72f,serial))event("mystery_reveal",PICKUP,.72f,pan)}
     fun trick(kind:Int,pan:Float){val cue=when(kind){7->SURPRISE;8->THUD;9->BOING;10->GEM;11->POWER;else->TAP};legacy(cue,.48f,1f,pan)}
-    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(name.startsWith("snatch_")){legacy(fallback,volume,1f,pan);return};if(name.startsWith("gate_")){gateEvent(name);return};if(name in fallKeys){playFalling(name,pan);return};if(important(name,fallback,pan,volume))return;if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(targeted(name,pan))return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
+    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(overridePlay(name,volume,pan))return;if(name.startsWith("gate_")){gateEvent(name);return};if(name in fallKeys){playFalling(name,pan);return};if(important(name,fallback,pan,volume))return;if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(targeted(name,pan))return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
     // Existing licensed material cues, selected separately from the rejected generic reuse.
     private fun targeted(name:String,pan:Float):Boolean{
         if((preset==5||prefs.contains("cue28_"+name)||previewDialog?.isShowing==true&&CueChoices.candidates(name).isNotEmpty())&&name in polishKeys){val resource=chosenResource(name,"wb27_"+name);val id=polishIds[resource]?:0;if(id>0&&ready.contains(id)){val now=android.os.SystemClock.elapsedRealtime();val group=if(name.startsWith("block_match"))"block_match"else name;val gap=if(group=="block_match")180L else 90L;if(now-(polishLast[group]?:-10000L)<gap)return true;val relative=when(name){"shotgun_fire"->.85f;"sink_creak"->.50f;"sink_splash"->.72f;"sink_bubbles"->.36f;"block_match_small"->.62f;"block_match_medium"->.72f;"block_match_large"->.82f;else->.72f};val gain=(relative*sfx/100f*duck).coerceIn(0f,.9f);val p=pan.coerceIn(-1f,1f);val stream=pool.play(id,gain*(1f-max(0f,p)*.45f),gain*(1f-max(0f,-p)*.45f),3,0,1f);if(stream>0){polishLast[group]=now;itemReport("$name $resource PLAYED stream=$stream gain=$gain priority=3 ready=true duck=$duck");return true}else itemReport("$name $resource FAILED gain=$gain")}}
@@ -308,6 +334,7 @@ internal class DuelAudio(private val context:Context) {
     private val packEvents=arrayOf("cannon_fire","direct_hit","small_splash","item_pickup","bomb_explosion","victory_jingle","button_tap","round_countdown","round_start","defeat_jingle","cannon_reload","block_match_small","gate_open","direct_hit","","water_rising","heal_activate","block_recolor","bomb_launch","falling_warning","tire_bounce","falling_warning","anvil_impact","","","pump_activate","shield_activate")
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
         if(released||paused||!focusGranted||sfx==0||kind !in packEvents.indices)return
+        if(packEvents[kind].isNotEmpty()&&overridePlay(packEvents[kind],volume,pan))return
         if(preset==5){if(packEvents[kind].isNotEmpty())event(packEvents[kind],kind,volume,pan);return};if(preset>=3){val name=packEvents[kind];if(name.isEmpty())return;if((preset==3||name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return}
         legacy(kind,volume,rate,pan)
     }
@@ -356,8 +383,8 @@ internal class DuelAudio(private val context:Context) {
     }
     fun openStudio(ctx:Context,onClose:()->Unit={}){
         if(released)return
-        previewDialog?.dismiss();musicDialog?.dismiss();studio?.close()
-        val instance=SoundStudio(ctx,prefs,styleName(),musicIds.toList().zip(musicResources.toList()).toMap(),musicNames.toList(),importantKeys,fallKeys,polishKeys,packEvents.toList(),{key,default->chosenResource(key,default)},{isolate->studioIsolated=isolate;syncMusic()},{requestFocus();focusGranted&&!paused},{key,asset->prefs.edit().putString("cue28_"+key,asset).apply()},{key->prefs.edit().remove("cue28_"+key).apply()},{styleName()+" | music="+musicVolume+"% | SFX="+sfx+"% | voice="+voiceVolume+"%\n"+diagnosticHistory.joinToString("\n")},{studio=null;studioIsolated=false;syncMusic();onClose()})
+        previewDialog?.dismiss();musicDialog?.dismiss();studio?.close();stopGate();stopItems();pool.autoPause();pack.paused(true)
+        val instance=SoundStudio(ctx,prefs,styleName(),musicIds.toList().zip(musicResources.toList()).toMap(),musicNames.toList(),importantKeys,fallKeys,polishKeys,packEvents.toList(),{key,default->studioChosen(key,default)},{isolate->studioIsolated=isolate;syncMusic()},{requestFocus();focusGranted&&!paused},{key,asset->setStudioSelection(key,asset)},{key->clearStudioSelection(key)},{id->val next=musicIds.indexOf(id);if(next>=0){track=next;prefs.edit().putString("musicTrackId",id).putInt("musicTrackV19",PackAudioRules.legacyMusicIndex(id)).apply();loadMusic(track)}},{styleName()+" | music="+musicVolume+"% | SFX="+sfx+"% | voice="+voiceVolume+"%\n"+diagnosticHistory.joinToString("\n")},{studio=null;studioIsolated=false;pack.paused(paused||gamePaused||!focusGranted);if(!paused&&!gamePaused&&focusGranted&&sfx>0)pool.autoResume();syncMusic();onClose()})
         studio=instance;instance.show()
     }
     fun settings(ctx:Context){
@@ -378,5 +405,5 @@ internal class DuelAudio(private val context:Context) {
     }
     fun pause(){if(!released){studio?.stop();previewHandler.removeCallbacksAndMessages(null);paused=true;stopGate();stopItems();pack.paused(true);pool.autoPause();abandonFocus();syncMusic()}}
     fun resume(){if(!released){paused=false;requestFocus();pack.paused(gamePaused||!focusGranted);refresh()}}
-    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);released=true;studio?.close();previewDialog?.dismiss();musicDialog?.dismiss();abandonFocus();pack.release();stopGate();stopItems();gatePool.release();itemPool.release();fallPool.release();pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
+    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);released=true;studio?.close();previewDialog?.dismiss();musicDialog?.dismiss();abandonFocus();pack.release();stopGate();stopItems();gatePool.release();itemPool.release();fallPool.release();customPool.release();pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
 }

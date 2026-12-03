@@ -72,6 +72,7 @@ def build(job):
 with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
     list(pool.map(build,[(f"fx_{i}",i,v) for i,v in enumerate(sources)]+[(f"alt_{i}",i,v) for i,v in alternates.items()]))
 for i,url in enumerate(music):
+    if i==2:continue # Carefree removed; preserve numeric resource IDs
     with tempfile.TemporaryDirectory() as tmp:
         f=pathlib.Path(tmp)/"music"
         fetch(url,f)
@@ -166,3 +167,6 @@ for key,layers in POLISH_028.items():
 
 # v0.29: original short instrument gestures and exact supplied hazard cues.
 run(["python3","tools/audio-029.py"])
+
+# v0.30 sound studio catalog metadata and targeted new cues
+run(["python3","tools/audio-030.py"])

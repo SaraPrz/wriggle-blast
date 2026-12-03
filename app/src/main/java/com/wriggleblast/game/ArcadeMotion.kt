@@ -401,17 +401,22 @@ internal class BoardBag(seed:Int,previous:Int=-1){
 /** Stable per-event candidate IDs; persisted by resource name rather than UI index. */
 internal object CueChoices {
     val options=linkedMapOf(
-        "gate_open" to listOf("wb29_gate_open","wb29_gate_open_b"),
-        "gate_close" to listOf("wb29_gate_close","wb29_gate_close_b"),
-        "gate_relocate" to listOf("wb29_gate_relocate","wb29_gate_relocate_b"),
+        "snatch_rejected" to listOf("wb30_snatch_rejected"),
+        "snatch_transfer" to listOf("wb30_snatch_transfer"),
+        "snatch_activate" to listOf("wb30_snatch_activate"),
+        "mystery_open" to listOf("wb30_mystery_open"),
+        "mystery_collection" to listOf("wb30_mystery_collection"),
+        "gate_open" to listOf("wb30_gate_open","wb29_gate_open","wb29_gate_open_b"),
+        "gate_close" to listOf("wb30_gate_close","wb29_gate_close","wb29_gate_close_b"),
+        "gate_relocate" to listOf("wb30_gate_relocate","wb29_gate_relocate","wb29_gate_relocate_b"),
         "mine_explosion" to listOf("wb29_mine_explosion","wb29_mine_explosion_b"),
-        "piranha_activate" to listOf("wb29_piranha_activate","wb29_piranha_activate_b"),
-        "fish_contact" to listOf("wb29_fish_contact","wb29_fish_contact_b"),
-        "freeze_activate" to listOf("wb29_freeze_activate","wb29_freeze_activate_b"),
-        "freeze_expire" to listOf("wb29_freeze_expire","wb29_freeze_expire_b"),
+        "piranha_activate" to listOf("wb30_piranha_activate","wb29_piranha_activate","wb29_piranha_activate_b"),
+        "fish_contact" to listOf("wb30_fish_contact","wb29_fish_contact","wb29_fish_contact_b"),
+        "freeze_activate" to listOf("wb30_freeze_activate","wb29_freeze_activate","wb29_freeze_activate_b"),
+        "freeze_expire" to listOf("wb30_freeze_expire","wb29_freeze_expire","wb29_freeze_expire_b"),
         "turbo_activate" to listOf("wb28_turbo_activate_a","wb27_turbo_activate"),
         "turbo_expire" to listOf("wb28_turbo_expire_a","wb27_turbo_expire"),
-        "shield_activate" to listOf("wb28_shield_activate_a","wb27_shield_activate"),
+        "shield_activate" to listOf("wb30_shield_activate","wb28_shield_activate_a","wb27_shield_activate"),
         "shield_absorb" to listOf("wb28_shield_absorb_a","wb27_shield_absorb"),
         "shield_break" to listOf("wb28_shield_break_a","wb27_shield_break"),
         "laser_fire" to listOf("wb29_laser_fire","wb29_laser_fire_b"),
@@ -421,10 +426,10 @@ internal object CueChoices {
         "block_match_small" to listOf("wb28_block_match_small_a","wb27_block_match_small"),
         "block_match_medium" to listOf("wb28_block_match_medium_a","wb27_block_match_medium"),
         "block_match_large" to listOf("wb28_block_match_large_a","wb27_block_match_large"),
-        "reverse_activate" to listOf("wb28_reverse_activate_a","wb27_reverse_activate"),
+        "reverse_activate" to listOf("wb30_reverse_activate","wb28_reverse_activate_a","wb27_reverse_activate"),
         "reverse_expire" to listOf("wb28_reverse_expire_a","wb27_reverse_expire"),
-        "heal_activate" to listOf("wb28_heal_activate_a","wb27_heal_activate"),
-        "mystery_reveal" to listOf("wb29_mystery_reveal","wb29_mystery_reveal_b")
+        "heal_activate" to listOf("wb30_heal_activate","wb28_heal_activate_a","wb27_heal_activate"),
+        "mystery_reveal" to listOf("wb30_mystery_reveal","wb29_mystery_reveal","wb29_mystery_reveal_b")
     )
     fun candidates(event:String)=options[event]?:emptyList()
     fun rejected(saved:String?)=saved=="reject_both"

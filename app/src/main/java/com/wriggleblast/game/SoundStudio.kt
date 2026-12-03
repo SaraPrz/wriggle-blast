@@ -19,15 +19,19 @@ internal class SoundStudio(
     private val music:Map<String,String>, private val musicTitles:List<String>,
     private val important:Set<String>, private val falls:List<String>, private val polish:List<String>, private val legacy:List<String>,
     private val selected:(String,String)->String, private val isolate:(Boolean)->Unit, private val focus:()->Boolean,
-    private val use:(String,String)->Unit, private val reset:(String)->Unit, private val diagnostics:()->String, private val closed:()->Unit
+    private val use:(String,String)->Unit, private val reset:(String)->Unit,private val selectMusic:(String)->Unit, private val diagnostics:()->String, private val closed:()->Unit
 ){
     private data class Entry(val id:String,val title:String,val category:String,val assets:List<String>,val selectable:Boolean=false,val changed:Boolean=false)
     private val dialog=Dialog(ctx,android.R.style.Theme_Material_NoActionBar_Fullscreen)
     private val allRaw=R.raw::class.java.fields.map{it.name}.toSet()
+    private val metadata=linkedMapOf<String,Pair<Float,Float>>()
+    init{try{ctx.assets.open("studio030/catalog.tsv").bufferedReader().useLines{lines->lines.forEach{line->val v=line.split('\t');if(v.size==3)metadata[v[0]]=v[1].toFloat() to v[2].toFloat()}}}catch(_:Exception){}}
     private val entries=mutableListOf<Entry>()
     private val used=mutableSetOf<String>()
     private var player:MediaPlayer?=null
     private var generation=0
+    private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var gateCycleActive=false
     private var current:Entry?=null
     private var asset=""
     private var category="All sounds"
@@ -58,14 +62,14 @@ internal class SoundStudio(
         for((file,prefix) in listOf("original_audio/catalog.tsv" to "","revised_audio/catalog.tsv" to "revised_")){
             ctx.assets.open(file).bufferedReader().useLines{lines->lines.forEach{line->val parts=line.split('\t');if(parts.size==7)pack[prefix+parts[0]]=parts[6].split(',')}}
         }
-        val events=(important+falls+polish+legacy.filter{it.isNotBlank()}+CueChoices.options.keys+listOf("snatch_activate","snatch_transfer","gate_open","gate_close","gate_relocate","ceiling_warning","supply_release","supply_splash","round_complete","draw_jingle","reward_pickup","victory_jingle","defeat_jingle","gentle_water_ambience")).distinct().sorted()
+        val events=StudioRules.events(important,falls,polish,legacy).sorted()
         for(key in events){
             val candidates=CueChoices.candidates(key)
             val direct=if(key in falls)listOf("wb29_"+key)else listOf("wb28_"+key,"wb27_"+key,"wb26_"+key).filter{it in allRaw}
             val fallback=legacy.indexOf(key).takeIf{it>=0}?.let{i->listOf("fx_"+i,"alt_"+i,"original_"+i,"pack_fx_"+i).filter{it in allRaw}}?:emptyList()
             val snatch=when(key){"snatch_activate"->listOf("fx_10");"snatch_transfer"->listOf("alt_3","fx_3");else->emptyList()}
             val assets=(candidates+direct+pack[key].orEmpty()+pack["revised_"+key].orEmpty()+fallback+snatch).distinct()
-            add(key,title(key),if(key.startsWith("turbo_"))"Legacy & reference"else category(key),assets,candidates.isNotEmpty()&&!key.startsWith("turbo_"),candidates.any{it.startsWith("wb29_")})
+            add(key,title(key),if(key.startsWith("turbo_"))"Legacy & reference"else category(key),assets,StudioRules.selectable(key),candidates.any{it.startsWith("wb30_")})
         }
         for((key,assets) in pack)if(key !in events&&key !in music.keys&&assets.none{it== "harbor_theme_2"}){
             val species=PackAudioRules.species.indexOfFirst{key.startsWith(it+"_")||key.endsWith("_"+it)&&key.startsWith("sink_vox_")}
@@ -86,7 +90,7 @@ internal class SoundStudio(
     private fun chosen(e:Entry):String=if(e.id.startsWith("turbo_"))"Retired · reference only"else if(e.selectable)selected(e.id,e.assets.first())else if(e.id.startsWith("music:"))prefs.getString("musicTrackId","faster_does_it")?: "faster_does_it" else "Preset-dependent / reference"
     fun show(){
         val root=column().apply{setPadding(12,6,12,6);setBackgroundColor(0xff183646.toInt())}
-        val head=row();head.addView(label("SOUND STUDIO",23f),LinearLayout.LayoutParams(0,-2,1f));head.addView(button("Copy reviewed"){export(false)});head.addView(button("Copy all"){export(true)});head.addView(button("Back"){close()});root.addView(head)
+        val head=row();head.addView(label("SOUND STUDIO",23f),LinearLayout.LayoutParams(0,-2,1f));head.addView(button("Copy reviewed"){export(false)});head.addView(button("Copy all"){export(true)});head.addView(button("Diagnostics"){val clip=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clip.setPrimaryClip(ClipData.newPlainText("Audio diagnostics",diagnostics()));status.text="Diagnostics copied"});head.addView(button("Back"){close()});root.addView(head)
         progress=label("",12f);root.addView(progress)
         val filters=row()
         val cats=listOf("All sounds")+entries.map{it.category}.distinct().sorted()
@@ -106,15 +110,17 @@ internal class SoundStudio(
         list.removeAllViews();val group=entries.filter{category=="All sounds"||it.category==category}
         progress.text="Reviewed "+entries.count(::rated)+"/"+entries.size+" · Category "+group.count(::rated)+"/"+group.size+" · "+style
         val matching=group.filter{e->(query.isBlank()||(e.title+" "+e.id+" "+e.assets.joinToString(" ")).contains(query,true))&&when(filter){"Untested"->!rated(e);"Approved","Rejected"->e.assets.any{prefs.getString(key(e,it)+".status","")==filter};"Low-rated"->e.assets.any{prefs.getInt(key(e,it)+".rating",0) in 1..2};"Changed"->e.changed;else->true}}
-        for(e in matching)list.addView(button((if(rated(e))"✓ "else "")+e.title+" · "+e.assets.size){stop();current=e;asset=if(e.selectable)chosen(e)else e.assets.first();render()})
+        for(e in matching)list.addView(button((if(rated(e))"✓ "else "")+e.title+" · "+e.assets.size){stop();current=e;asset=if(e.selectable)chosen(e).takeIf{it in e.assets}?:e.assets.first()else e.assets.first();render()})
     }
     private fun render(){
         detail.removeAllViews();val e=current?:return
         detail.addView(label(e.title,20f));detail.addView(label(e.category+" · "+e.id+"\nGameplay: "+chosen(e)))
         val variants=Spinner(ctx);variants.adapter=ArrayAdapter(ctx,android.R.layout.simple_spinner_dropdown_item,e.assets.map{it+(if(it !in allRaw)" · unavailable"else if(it==chosen(e))" · selected"else "")});variants.setSelection(e.assets.indexOf(asset).coerceAtLeast(0));detail.addView(variants)
-        val meta=label("Asset: "+asset);detail.addView(meta)
+        val meta=label(assetMeta(asset));detail.addView(meta)
         val actions=row();actions.addView(button("Play / replay"){audition(asset)});actions.addView(button("Stop"){stop()});detail.addView(actions)
-        if(e.selectable){val choose=row();choose.addView(button("Use this sound"){if(asset in CueChoices.candidates(e.id)){use(e.id,asset);status.text="Saved gameplay sound";render()}else status.text="Reference only; not a runtime candidate"});choose.addView(button("Recommended"){reset(e.id);render()});detail.addView(choose)}
+        if(e.selectable){val choose=row();choose.addView(button("Use this sound"){if(asset in e.assets&&asset in allRaw&&(metadata[asset]?.first?:0f)<4.8f){use(e.id,asset);status.text="Saved gameplay sound";render()}else status.text="Unavailable or too long for the gameplay mixer"});choose.addView(button("Recommended"){reset(e.id);render()});detail.addView(choose);val options=row();options.addView(button("Reject all"){val ed=prefs.edit();for(a in e.assets)ed.putString(key(e,a)+".status","Rejected");ed.apply();refreshList();reviewReset(e)});if(StudioRules.safeDisable(e.id))options.addView(button("Disable"){use(e.id,"disabled");render()});detail.addView(options)}
+        if(e.category=="Gate")detail.addView(button("Gate cycle preview"){gateCycle()})
+        if(e.id.startsWith("music:"))detail.addView(button("Use this track"){selectMusic(e.id.removePrefix("music:"));status.text="Saved gameplay track";render()})
         val review=column();detail.addView(review)
         fun reviewForm(){
             review.removeAllViews();val k=key(e,asset)
@@ -124,25 +130,28 @@ internal class SoundStudio(
             val note=EditText(ctx).apply{hint="Short feedback";setTextColor(Color.WHITE);setText(prefs.getString(k+".note",""));setSingleLine(false)};review.addView(note)
             note.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){prefs.edit().putString(k+".note",s.toString()).apply()};override fun afterTextChanged(e:Editable?){} })
         }
-        variants.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){val next=e.assets[position];if(next!=asset)stop();asset=next;meta.text="Asset: "+asset+(if(asset in allRaw)""else " · unavailable");reviewForm()};override fun onNothingSelected(parent:AdapterView<*>?){}}
+        variants.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){val next=e.assets[position];if(next!=asset)stop();asset=next;meta.text=assetMeta(asset);reviewForm()};override fun onNothingSelected(parent:AdapterView<*>?){}}
         reviewForm()
     }
-    private fun audition(name:String){
-        stop();if(!focus()){status.text="Audio focus unavailable";return}
+    private fun reviewReset(e:Entry){current=e;render()}
+    private fun assetMeta(name:String):String="Asset: "+name+(metadata[name]?.let{" · "+"%.2f".format(java.util.Locale.US,it.first)+"s"}?:"")+(if(name in allRaw)""else " · unavailable")
+    private fun audition(name:String,cycle:Boolean=false){
+        if(!cycle)stop()else{generation++;player?.release();player=null};if(!focus()){status.text="Audio focus unavailable";return}
         val res=ctx.resources.getIdentifier(name,"raw",ctx.packageName);if(res==0){status.text="Unavailable: "+name;return}
         val token=++generation
         try{
             val mp=MediaPlayer.create(ctx,res)?:error("Cannot prepare asset")
-            player=mp;mp.setVolume(.65f,.65f);mp.setOnCompletionListener{if(token==generation){stop();status.text="Finished: "+name}};mp.setOnErrorListener{_,_,_->if(token==generation){stop();status.text="Playback error: "+name};true}
+            player=mp;val level=metadata[name]?.second?.let{(.10f/it.coerceAtLeast(.001f)).coerceIn(.18f,.85f)}?:.65f;mp.setVolume(level,level);mp.setOnCompletionListener{if(token==generation){if(gateCycleActive){player?.release();player=null}else{stop();status.text="Finished: "+name}}};mp.setOnErrorListener{_,_,_->if(token==generation){stop();status.text="Playback error: "+name};true}
             mp.start();current?.let{prefs.edit().putString(key(it,name)+".heard",if(isolated)"Isolated preview"else "Mix preview").apply()};status.text="Playing "+name+" · "+(mp.duration/1000f)+"s"
         }catch(ex:Exception){stop();status.text="Preview failed: "+ex.javaClass.simpleName}
     }
-    fun stop(){generation++;player?.release();player=null;if(::status.isInitialized)status.text="Stopped"}
+    private fun gateCycle(){stop();gateCycleActive=true;for((key,at) in listOf("gate_close" to 0L,"gate_relocate" to 400L,"gate_open" to 1400L)){val e=entries.firstOrNull{it.id==key}?:continue;handler.postDelayed({if(gateCycleActive&&dialog.isShowing)audition(chosen(e).takeIf{it in e.assets}?:e.assets.first(),true)},at)};handler.postDelayed({stop();status.text="Gate cycle finished"},1900L)}
+    fun stop(){gateCycleActive=false;handler.removeCallbacksAndMessages(null);generation++;player?.release();player=null;if(::status.isInitialized)status.text="Stopped"}
     fun close(){if(dialog.isShowing)dialog.dismiss()else stop()}
     private fun export(all:Boolean){
-        val out=StringBuilder("Wriggle Blast "+(ctx.packageManager.getPackageInfo(ctx.packageName,0).versionName?:"")+"\n"+diagnostics().substringBefore('\n')+"\n")
+        val info=ctx.packageManager.getPackageInfo(ctx.packageName,0);val out=StringBuilder("Wriggle Blast "+(info.versionName?:"")+" code="+info.versionCode+"\n"+diagnostics().substringBefore('\n')+"\n")
         for(e in entries)for(a in e.assets){val k=key(e,a);val rating=prefs.getInt(k+".rating",0);val state=prefs.getString(k+".status","Not tested");val note=prefs.getString(k+".note","");if(!all&&rating==0&&state=="Not tested"&&note.isNullOrBlank())continue
-            out.appendLine(e.id+" | "+e.title+" | "+a+" | rating="+(if(rating==0)"N/T"else rating.toString())+" | "+state+" | selected="+chosen(e)+" | heard="+prefs.getString(k+".heard","Not tested")+" | "+note)
+            out.appendLine(e.id+" | "+e.title+" | "+a+" | rating="+(if(rating==0)"N/T"else rating.toString())+" | "+state+" | selected="+chosen(e)+" | heard="+prefs.getString(k+".heard","Not tested")+" | live="+prefs.getString(k+".live","Not confirmed")+" | "+note)
         }
         val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clipboard.setPrimaryClip(ClipData.newPlainText("Sound Studio feedback",out.toString()));status.text="Feedback copied"
     }
