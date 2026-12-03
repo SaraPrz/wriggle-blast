@@ -106,3 +106,12 @@ with zipfile.ZipFile(apk_path) as apk:
         event=key.removesuffix("_a")
         gain=.95 if event.startswith("gate_") else {"block_match_small":.62,"block_match_medium":.72,"block_match_large":.82}.get(event,.84)
         print(f"APK_POLISH028 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f} estimatedDigitalRms={rms*.7*gain:.5f}")
+
+# Verify every live v0.29 audio resource from inside the signed APK.
+with zipfile.ZipFile(apk_path) as apk:
+    for key in ["anvil_fall","anvil_impact","anvil_water","safe_fall","safe_impact","safe_water","tire_fall","tire_impact","tire_water","duck_fall","duck_impact","duck_water","piano_fall","piano_impact","piano_water","guitar_fall","guitar_impact","guitar_water","drums_fall","drums_impact","drums_water","hazard_settle","block_rebound","gate_open","gate_open_b","gate_close","gate_close_b","gate_relocate","gate_relocate_b","mine_explosion","mine_explosion_b","piranha_activate","piranha_activate_b","fish_contact","fish_contact_b","freeze_activate","freeze_activate_b","freeze_expire","freeze_expire_b","laser_fire","laser_fire_b","laser_cut","laser_cut_b","mystery_reveal","mystery_reveal_b"]:
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1","-ar","44100","-f","s16le","-"],input=apk.read(resource("wb29_"+key)))
+        samples=array.array("h");samples.frombytes(raw)
+        duration=len(samples)/44100;rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768;peak=max(abs(x) for x in samples)/32768
+        assert duration>.04 and rms>.001 and peak<.999,(key,duration,rms,peak)
+        print(f"APK_SFX029 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f}")

@@ -79,7 +79,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
             }
             in 3..6->{
                 val ids=when(page){3->listOf(0,5,6);4->listOf(2,3,4,11);5->listOf(1,7,8);else->listOf(9,10)}
-                val tips=mapOf(0 to "Aim then fire. Clears blocks regardless of color.",5 to "Aim then fire. Cuts a line; blocks can stop it.",6 to "Aim then fire. Short, broad impact.",2 to "Tap when damaged; no charge spent at full HP.",3 to "Tap to lower your own water; does not hurt rival.",4 to "Tap before danger; two hits or 11s, then expires.",11 to "Tap to escape danger or catch crates faster.",1 to "Tap to raise rival water by up to 35 units.",7 to "Move away from the approaching fish; Shield can absorb.",8 to "15s afloat · 1.75s fuse · 26 HP blast · escape radius 85.",9 to "Tap to reverse both controls for 2.5s; 8s shared immunity.",10 to "Tap to freeze rival for 3s; 8s shared control immunity.")
+                val tips=mapOf(0 to "Aim then fire. Clears blocks regardless of color.",5 to "Aim then fire. Cuts a line; blocks can stop it.",6 to "Aim then fire. Short, broad impact.",2 to "Tap when damaged; no charge spent at full HP.",3 to "Tap to lower your own water; does not hurt rival.",4 to "Tap before danger; two hits or 11s, then expires.",11 to "Tap to escape danger or catch crates faster.",1 to "Tap to raise rival water by up to 35 units.",7 to "Move away from the approaching fish; Shield can absorb.",8 to "Solid mine: touch starts 1.75s fuse. Retreat beyond 85.",9 to "Tap to reverse both controls for 2.5s; 8s shared immunity.",10 to "Tap to freeze rival for 3s; 8s shared control immunity.")
                 for((row,id) in ids.withIndex()){val it=Item.values()[id];val y=150f+row*75f
                     art.panel(c,91f,y-9f,818f,68f,9f);art.ability(c,125f,y+21f,id,true)
                     text(c,it.title+" · "+it.target,158f,y+12f,19f,gold)
@@ -94,8 +94,9 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"You have 2 lives each round.",440f,197f)
                 text(c,"Easy: forgiving. Hard: smarter attacks and supplies.",440f,229f,17f)
                 text(c,"Own water: +4. Rival water: splash only.",440f,261f,19f)
-                text(c,"Blocks +0.4 each, max +8 per fall group.",440f,288f,17f)
-                text(c,"Gate stays above both waterlines; dodge your launch spot after a miss.",100f,322f,17f,gold)
+                text(c,"Blocks rebound; untouched falls +0.4, max +8.",440f,288f,17f)
+                text(c,"Misfires fall at your launch spot. Heavy: anvil, safe, piano, drums.",100f,322f,17f,gold)
+                text(c,"Harmless: duck, tire, guitar. Try each in Item Lab.",100f,344f,17f,gold)
                 text(c,"LAN: both phones on the same Wi-Fi or hotspot.",100f,366f,20f)
                 text(c,"One taps HOST LAN; the other taps JOIN LAN.",100f,396f,20f)
                 text(c,"Both tap READY. Pause whenever you need a break.",100f,426f,20f)

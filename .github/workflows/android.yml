@@ -13,6 +13,7 @@ on:
       - 'app/**'
       - 'tests/**'
       - 'tools/package-audio.py'
+      - 'tools/audio-029.py'
       - 'tools/original-audio.py'
       - 'tools/verify-apk-audio.py'
       - 'tools/import-audio-pack.py'

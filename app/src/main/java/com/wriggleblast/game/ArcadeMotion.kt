@@ -376,21 +376,21 @@ internal class BoardBag(seed:Int,previous:Int=-1){
 /** Stable per-event candidate IDs; persisted by resource name rather than UI index. */
 internal object CueChoices {
     val options=linkedMapOf(
-        "gate_open" to listOf("wb28_gate_open_a","wb27_gate_open"),
-        "gate_close" to listOf("wb28_gate_close_a","wb27_gate_close"),
-        "gate_relocate" to listOf("wb28_gate_relocate_a","wb27_gate_relocate"),
-        "mine_explosion" to listOf("wb28_mine_explosion_a","wb28_mine_explosion"),
-        "piranha_activate" to listOf("wb28_piranha_activate_a","wb27_piranha_activate"),
-        "fish_contact" to listOf("wb28_fish_contact_a","wb27_fish_contact"),
-        "freeze_activate" to listOf("wb28_freeze_activate_a","wb27_freeze_activate"),
-        "freeze_expire" to listOf("wb28_freeze_expire_a","wb27_freeze_expire"),
+        "gate_open" to listOf("wb29_gate_open","wb29_gate_open_b"),
+        "gate_close" to listOf("wb29_gate_close","wb29_gate_close_b"),
+        "gate_relocate" to listOf("wb29_gate_relocate","wb29_gate_relocate_b"),
+        "mine_explosion" to listOf("wb29_mine_explosion","wb29_mine_explosion_b"),
+        "piranha_activate" to listOf("wb29_piranha_activate","wb29_piranha_activate_b"),
+        "fish_contact" to listOf("wb29_fish_contact","wb29_fish_contact_b"),
+        "freeze_activate" to listOf("wb29_freeze_activate","wb29_freeze_activate_b"),
+        "freeze_expire" to listOf("wb29_freeze_expire","wb29_freeze_expire_b"),
         "turbo_activate" to listOf("wb28_turbo_activate_a","wb27_turbo_activate"),
         "turbo_expire" to listOf("wb28_turbo_expire_a","wb27_turbo_expire"),
         "shield_activate" to listOf("wb28_shield_activate_a","wb27_shield_activate"),
         "shield_absorb" to listOf("wb28_shield_absorb_a","wb27_shield_absorb"),
         "shield_break" to listOf("wb28_shield_break_a","wb27_shield_break"),
-        "laser_fire" to listOf("wb28_laser_fire_a","wb27_laser_fire"),
-        "laser_cut" to listOf("wb28_laser_cut_a","wb27_laser_cut"),
+        "laser_fire" to listOf("wb29_laser_fire","wb29_laser_fire_b"),
+        "laser_cut" to listOf("wb29_laser_cut","wb29_laser_cut_b"),
         "shotgun_fire" to listOf("wb28_shotgun_fire_a","wb27_shotgun_fire"),
         "shotgun_hit" to listOf("wb28_shotgun_hit_a","wb27_shotgun_hit"),
         "block_match_small" to listOf("wb28_block_match_small_a","wb27_block_match_small"),
@@ -399,8 +399,9 @@ internal object CueChoices {
         "reverse_activate" to listOf("wb28_reverse_activate_a","wb27_reverse_activate"),
         "reverse_expire" to listOf("wb28_reverse_expire_a","wb27_reverse_expire"),
         "heal_activate" to listOf("wb28_heal_activate_a","wb27_heal_activate"),
-        "mystery_reveal" to listOf("wb28_mystery_reveal_a","fx_3")
+        "mystery_reveal" to listOf("wb29_mystery_reveal","wb29_mystery_reveal_b")
     )
     fun candidates(event:String)=options[event]?:emptyList()
+    fun rejected(saved:String?)=saved=="reject_both"
     fun selected(event:String,saved:String?,fallback:String):String{val choices=candidates(event);return if(choices.isEmpty())fallback else saved?.takeIf{it in choices}?:choices.first()}
 }

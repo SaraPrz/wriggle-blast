@@ -163,3 +163,6 @@ for key,layers in POLISH_028.items():
     subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar","44100","-ac","1","-i","pipe:0","-c:a","libvorbis","-q:a","5",str(OUT/("wb28_"+key+".ogg"))],input=data.tobytes(),check=True)
     print("POLISH028",key,"layers",layers,"duration",len(mixed)/44100,"rms",rms*scale,"peak",peak*scale,flush=True)
 
+
+# v0.29: original short instrument gestures and exact supplied hazard cues.
+run(["python3","tools/audio-029.py"])

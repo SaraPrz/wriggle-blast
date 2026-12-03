@@ -325,7 +325,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 val shot=state.shots.firstOrNull{it.owner==s}
                 if(!(b.lastUse in listOf(0,5,6)&&b.useSerial!=lastUseSerial[s]))sound?.event("cannon_fire",DuelAudio.SHOT,.65f,pan=pan);lastShotAt[s]=now;haptic(s)
             }
-            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.mysteryReveal(pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
+            if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.mysteryReveal(pan,"pickup P"+(s+1)+" serial="+b.pickupSerial);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
             if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.75f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};haptic(s)}
             if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LASER ×"+b.matchCount;7->"SHOTGUN ×"+b.matchCount;else->"DIRECT HIT"};sound?.event(when(b.impactKind){0->PackAudioRules.matchEvent(b.matchCount);1->"block_recolor";2->"bomb_explosion";3->"small_splash";5->"projectile_miss";6->"laser_cut";7->"shotgun_hit";4->"direct_hit";else->"projectile_miss"},when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},if(b.matchCount>=7).65f else .39f,pan=pan);if(b.matchCount>=7)sound?.voice(s,b.characterId,"combo_celebrate",pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
             if(b.deathSerial!=lastDeath[s]){
@@ -348,16 +348,15 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         lastSupplyAudioId=newestSupply;supplySplashSeen.retainAll(liveSupplies)
         if(newSupply)sound?.packEvent("supply_release",.20f)
         if(newSupplySplash)sound?.packEvent("supply_splash",.20f)
-        var newestHazard=lastHazardAudioId
-        for(h in state.hazards)if(h.id>lastHazardAudioId){newestHazard=max(newestHazard,h.id);if(h.kind.damage>0&&h.waterAge<0f)sound?.packEvent(if(h.kind==HazardKind.ANVIL)"anvil_fall"else "safe_fall",.38f,if(h.side==0)-.5f else .5f)}
-        lastHazardAudioId=newestHazard
+        // Host-authored stage events survive snapshots and are independent of damage or cosmetic bursts.
+        for(ev in state.fallEvents.filter{it.id>lastHazardAudioId}.sortedBy{it.id}){lastHazardAudioId=ev.id;if(state.time-ev.at<=.75f){sound?.fallLifecycle(ev);if(ev.stage==FallAudioStage.REBOUND.ordinal&&state.boats[ev.side].active)captains[ev.side].trigger(4)}}
         val bursts=state.bursts.size
         var hazardSound=-1;var eventName="";var splash=false;var divider=false;var newest=lastAudioBurstId
         for(event in state.bursts){
             if(event.id<=lastAudioBurstId)continue
             newest=max(newest,event.id)
             when(event.kind){
-                10->{hazardSound=when(event.color){2->DuelAudio.BOING;3->DuelAudio.SURPRISE;else->DuelAudio.THUD};eventName=when(event.color){2->"tire_bounce";3->"rubber_duck_squeak";1->"safe_impact";else->"anvil_impact"}}
+                10->Unit // authoritative falling-object lifecycle already dispatched
                 9->if(state.boats[if(event.x<500f)0 else 1].active)captains[if(event.x<500f)0 else 1].trigger(6)
                 3->splash=true
                 8->divider=true
@@ -507,7 +506,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(arc in state.lightningArcs)if(arc.age>=0f)art.lightningArc(c,arc)
         for(h in state.hazards)art.hazard(c,h,state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
         for(h in state.pendingPunishments){val w=state.boats[h.side].water;art.target(c,h.x,w-12f,0xffffa66d.toInt());art.label(c,"MISFIRE QUEUED",h.x,w-35f,12f,0xffffb16e.toInt(),true,true)}
-        var effectCount=0;for(b in state.bursts)if((b.kind in 1..14||b.kind in 20..24)&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
+        var effectCount=0;for(b in state.bursts)if((b.kind in 1..14||b.kind in 20..25)&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
         for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b)
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
         c.restore()
@@ -763,7 +762,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(actionMasked==MotionEvent.ACTION_UP){if(menuTouch==which)handleModal(which,x,y);menuTouch="";performClick()}
             return true
         }
-        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems((Item.values().map{it.title+" — "+it.explanation}+"Gate audio diagnostic — real gate cycle").toTypedArray()){_,kind->if(kind==ITEM_TYPES){engine.startGateLab();diagnostics=true}else engine.equipPractice(kind);lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNeutralButton("Item guide"){_,_->showGameGuide(context)}.setNegativeButton("Cancel",null).setOnDismissListener{labDialogOpen=false;clock.reset()}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
+        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems((Item.values().map{it.title+" — "+it.explanation}+listOf("Gate audio diagnostic — real gate cycle","Falling block rebound","Mystery crate collection","Copyable audio history")+HazardKind.values().map{it.title+" — "+if(it.damage>0)"${it.damage} HP · heavy"else "harmless"}).toTypedArray()){_,kind->when(kind){ITEM_TYPES->{engine.startGateLab();diagnostics=true};ITEM_TYPES+1->{engine.startReboundLab();diagnostics=true};ITEM_TYPES+2->{engine.startCrateLab();diagnostics=true};ITEM_TYPES+3->sound?.audioHistory(context);else->if(kind<ITEM_TYPES)engine.equipPractice(kind)else HazardKind.values().getOrNull(kind-ITEM_TYPES-4)?.let{engine.startHazardLab(it);diagnostics=true}};lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNeutralButton("Item guide"){_,_->showGameGuide(context)}.setNegativeButton("Cancel",null).setOnDismissListener{labDialogOpen=false;clock.reset()}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
         if((actionMasked==MotionEvent.ACTION_DOWN||actionMasked==MotionEvent.ACTION_POINTER_DOWN)&&x in 548f..626f&&y in 44f..76f){menuTouch="";requestPause();return true}
         if(menuTouch.isNotEmpty()){if(actionMasked==MotionEvent.ACTION_UP)menuTouch="";return true}
         if(state.roundWinner!=-1||state.countdown>0f){clearControls();return true}
