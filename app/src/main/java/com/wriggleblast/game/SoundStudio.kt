@@ -130,7 +130,7 @@ internal class SoundStudio(
         val review=column();detail.addView(review)
         fun reviewForm(){
             review.removeAllViews();val k=key(e,asset)
-            val stars=RatingBar(ctx,null,android.R.attr.ratingBarStyleSmall).apply{numStars=5;stepSize=1f;isIndicator=false;rating=prefs.getInt(k+".rating",0).toFloat();setOnRatingBarChangeListener{_,r,_->prefs.edit().putInt(k+".rating",r.toInt()).apply();refreshList()}};review.addView(stars)
+            val stars=RatingBar(ctx,null,android.R.attr.ratingBarStyle).apply{numStars=5;stepSize=1f;setIsIndicator(false);rating=prefs.getInt(k+".rating",0).toFloat();setOnRatingBarChangeListener{_,r,_->prefs.edit().putInt(k+".rating",r.toInt()).apply();refreshList()}};review.addView(stars)
             val states=listOf("Not tested","Approved","Rejected","Keep current");val spinner=Spinner(ctx);spinner.adapter=ArrayAdapter(ctx,android.R.layout.simple_spinner_dropdown_item,states);spinner.setSelection(states.indexOf(prefs.getString(k+".status","Not tested")).coerceAtLeast(0));review.addView(spinner)
             spinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){prefs.edit().putString(k+".status",states[position]).apply();refreshList()};override fun onNothingSelected(parent:AdapterView<*>?){}}
             val note=EditText(ctx).apply{hint="Short feedback";setTextColor(Color.WHITE);setText(prefs.getString(k+".note",""));setSingleLine(false)};review.addView(note)
