@@ -183,3 +183,6 @@ v0.28 second candidate: Mine phase state (deployment, fall, 15s float, contact-t
 
 ### v0.28 candidate regression correction
 Build 72 failed an existing water-notice assertion: individual ungrouped debris source IDs had inadvertently been treated as destruction group IDs. The fix separates diagnostic source identity from the actual group ID; ungrouped notices retain their established aggregation, and real destruction groups stay separate. Original regression assertions remain intact. Publication remains locked while the integrated candidate is validated.
+
+### v0.28 presentation and avoidability follow-up
+Piranha keeps its warning and 16 HP hit, but its travel speed is 85 units/s, limiting its range so a boat that immediately moves away can escape. Added an actual item-input and movement regression. Expiration adds a water splash. Mystery crate uses tropical teal enamel and gold lid, with a more complete opening animation. Item lifecycle notifications display the icon and distinguish incoming, sent and active states. These changes require CI and physical visual/playability verification.

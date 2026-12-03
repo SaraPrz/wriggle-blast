@@ -560,15 +560,15 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun mysteryCrate(c:Canvas,x:Float,y:Float){
         c.save();c.translate(x,y)
-        rect(c,-21f,-17f,42f,36f,0xff303c4b.toInt(),8f);rect(c,-19f,-14f,38f,31f,0xffa46e47.toInt(),6f);rect(c,-16f,-2f,32f,15f,0xffbe8a53.toInt(),4f)
-        rect(c,-19f,-18f,38f,16f,0xffefbf75.toInt(),7f);line(c,-14f,-12f,14f,-12f,0xffffe7ad.toInt(),2.5f);line(c,-16f,-3f,16f,-3f,0xff654b38.toInt(),2f)
+        rect(c,-21f,-17f,42f,36f,0xff303c4b.toInt(),8f);rect(c,-19f,-14f,38f,31f,0xff287f81.toInt(),6f);rect(c,-16f,-2f,32f,15f,0xff43aba2.toInt(),4f)
+        rect(c,-19f,-18f,38f,16f,0xfff6cf4e.toInt(),7f);line(c,-14f,-12f,14f,-12f,0xffffefb8.toInt(),2.5f);line(c,-16f,-3f,16f,-3f,0xff654b38.toInt(),2f)
         for(sign in -1..1 step 2){rect(c,sign*13f-3f,-15f,6f,31f,0xff775040.toInt(),2f);rect(c,sign*13f-2f,-14f,4f,29f,0xffc7a46d.toInt(),2f);dot(c,sign*13f,12f,1.5f,0xffffe2a2.toInt())}
         rect(c,-11f,-5f,22f,18f,0xff654b38.toInt(),5f);rect(c,-9f,-3f,18f,14f,0xfff0cf85.toInt(),4f);label(c,"?",0f,9f,18f,0xff513c32.toInt(),true,true);c.restore()
     }
     fun itemReveal(c:Canvas,kind:Int,side:Int,x:Float,water:Float,progress:Float,beltX:Float){
         val item=Item.values().getOrNull(kind)?:return
         val t=(1f-progress).coerceIn(0f,1f);val cx=x.coerceIn(side*500f+133f,side*500f+367f);val y=(water-128f).coerceIn(90f,290f)
-        if(t<.25f){val q=t/.25f;val yy=y+18f;glowSpot(c,cx,yy,24f+q*18f,alpha(0xffffd783.toInt(),1f-q));c.save();c.rotate(-24f*q,cx-18f,yy-5f);rect(c,cx-18f,yy-21f,36f,10f,0xffefbf75.toInt(),5f);c.restore();for(i in 0..4){val angle=i*PI/4;val rr=10f+q*24f;dot(c,cx+cos(angle).toFloat()*rr,yy-sin(angle).toFloat()*rr,2f,alpha(cream,1f-q))}}
+        if(t<.25f){val q=t/.25f;val yy=y+18f;glowSpot(c,cx,yy,24f+q*18f,alpha(0xffffd783.toInt(),1f-q));rect(c,cx-19f,yy-5f,38f,22f,alpha(0xff287f81.toInt(),1f-q),5f);rect(c,cx-16f,yy-5f,32f,7f,alpha(ink,1f-q),3f);c.save();c.rotate(-24f*q,cx-18f,yy-5f);rect(c,cx-18f,yy-21f,36f,10f,0xffefbf75.toInt(),5f);c.restore();for(i in 0..4){val angle=i*PI/4;val rr=10f+q*24f;dot(c,cx+cos(angle).toFloat()*rr,yy-sin(angle).toFloat()*rr,2f,alpha(cream,1f-q))}}
         if(t<.78f){val yy=y-8f*t;panel(c,cx-126f,yy-23f,252f,43f,9f);ability(c,cx-105f,yy-4f,kind,true);label(c,item.title,cx+8f,yy-4f,15f,item.color,true,true);label(c,item.explanation,cx+8f,yy+11f,10.5f,Color.WHITE,true,true)}
         val q=((t-.48f)/.52f).coerceIn(0f,1f);if(q>0f){val f=q*q*(3f-2f*q);val ix=cx+(beltX-cx)*f;val iy=y+(449f-y)*f-44f*sin(q*PI.toFloat());ability(c,ix,iy,kind,true)}
     }

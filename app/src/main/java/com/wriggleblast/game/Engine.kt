@@ -444,11 +444,11 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                 val old=q.fishTime;val oldX=q.fishX;q.fishTime=(old-dt).coerceAtLeast(0f)
                 if(old>4.2f&&q.fishTime<=4.2f)itemEvent(1-s,s,7,ItemStage.ARMED)
                 if(q.fishTime in .0001f..4.2f){
-                    q.fishX+=q.fishDir*100f*dt
+                    q.fishX+=q.fishDir*85f*dt
                     if(sweptContact(oldX-(if(old>4.2f)b.x else previousX[s]),q.fishX-b.x,32f)){val result=damage(s,Item.PIRANHA.value.toInt(),1);contactEvent(s,7,result);burst(q.fishX,b.water-4f,7,23);q.fishTime=0f}
                     else if(q.fishX !in s*500f+22f..s*500f+478f)q.fishTime=0f
                 }
-                if(old>0f&&q.fishTime==0f&&state.itemEvents.none{it.kind==7&&it.target==s&&it.at==state.time})itemEvent(1-s,s,7,ItemStage.EXPIRED)
+                if(old>0f&&q.fishTime==0f&&state.itemEvents.none{it.kind==7&&it.target==s&&it.at==state.time}){burst(q.fishX,b.water-4f,7,3);itemEvent(1-s,s,7,ItemStage.EXPIRED)}
             }
             // The mine lives in the target arena; only the host advances its phase.
             if(q.minePhase!=MinePhase.IDLE&&q.minePhase!=MinePhase.RESOLVED)q.mineAge+=dt

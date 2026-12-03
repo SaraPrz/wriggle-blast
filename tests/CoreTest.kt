@@ -1046,6 +1046,13 @@ fun main() {
         repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==84)
         repeat(400){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==84)
     }
+    test("piranha can be escaped by moving away during the warning"){
+        val e=Engine(929);val st=e.state;val a=st.boats[0];val rival=st.boats[1];rival.x=750f;a.collect(7)
+        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=7),Input()))
+        val direction=rival.tricks.fishDir
+        repeat(330){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=direction)))}
+        check(rival.hp==100&&rival.tricks.fishTime==0f)
+    }
     test("offensive freeze blocks controls, cancels stale input, preserves simulation and grants immunity"){
         val e=Engine(930);val st=e.state;st.time=45f;val a=st.boats[0];val b=st.boats[1];a.collect(10);a.collect(10);b.collect(11)
         e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=10),Input(move=1)))
