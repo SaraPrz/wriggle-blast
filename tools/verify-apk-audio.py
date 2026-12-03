@@ -126,6 +126,7 @@ with zipfile.ZipFile(apk_path) as apk:
 print("APK_SFX029 exact original duck and 11 separate A/B resource pairs verified")
 
 with zipfile.ZipFile(apk_path) as apk:
+    assert apk.read("assets/studio030/build.txt").decode().strip()==os.environ.get("GITHUB_RUN_NUMBER","local")
     rows=apk.read("assets/studio030/catalog.tsv").decode().splitlines()
     entries={row.split("\t")[0] for row in rows}
     assert len(entries)==len(rows)

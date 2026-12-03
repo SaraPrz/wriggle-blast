@@ -24,9 +24,9 @@ internal class DuelAudio(private val context:Context) {
     private val pool=SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attributes).build()
     private val gatePool=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(attributes).build()
     private val oldPolishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","mine_activate","reverse_activate","freeze_activate","turbo_activate","shield_activate","shield_absorb","shield_break","shield_expire","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles")
-    private val polishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles","button_tap","falling_warning","anvil_impact","safe_impact")
-    private val newMineKeys=setOf("mine_splash","mine_fuse","mine_explosion","mystery_reveal","mystery_collection","mystery_open","snatch_activate","snatch_transfer","snatch_rejected")
-    private val importantKeys=newMineKeys+setOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion")
+    private val polishKeys=StudioRules.polishKeys
+    private val newMineKeys=StudioRules.newMineKeys
+    private val importantKeys=StudioRules.importantKeys
     private val itemPool=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build()
     private val fallPool=SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attributes).build()
     private val customPool=SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attributes).build()
@@ -50,7 +50,7 @@ internal class DuelAudio(private val context:Context) {
     private val fallReady=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val fallIds=mutableMapOf<String,Int>()
     private val fallStreams=mutableListOf<Int>()
-    private val fallKeys=HazardKind.values().flatMap{listOf(it.descentCue,it.impactCue,it.cue+"_water")}+listOf("hazard_settle","hazard_settle_light","block_rebound","block_rebound_water")
+    private val fallKeys=StudioRules.fallKeys
     private val diagnosticHistory=ArrayDeque<String>()
     private val lastDelivered=mutableMapOf<String,String>()
     private fun noteDelivery(key:String,asset:String){lastDelivered[key]=asset;lastDelivered[key.removePrefix("revised_")]=asset}
@@ -335,7 +335,7 @@ internal class DuelAudio(private val context:Context) {
             if(!paused&&!musicPreviewPaused&&!studioIsolated&&focusGranted&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingFallback)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||musicPreviewPaused||studioIsolated||!focusGranted||musicVolume==0)&&mp.isPlaying){mp.pause();status(if(!focusGranted)"Music paused: audio focus"else "Music paused")}
         }catch(ex:Exception){android.util.Log.e("WriggleAudio","Playback failed",ex);musicReady=false;status("Playback error: "+ex.javaClass.simpleName);if(musicDialog?.isShowing!=true&&playingTrack!=1)loadMusic(1,true)}
     }
-    private val packEvents=arrayOf("cannon_fire","direct_hit","small_splash","item_pickup","bomb_explosion","victory_jingle","button_tap","round_countdown","round_start","defeat_jingle","cannon_reload","block_match_small","gate_open","direct_hit","","water_rising","heal_activate","block_recolor","bomb_launch","falling_warning","tire_bounce","falling_warning","anvil_impact","","","pump_activate","shield_activate")
+    private val packEvents=StudioRules.packEvents
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
         if(released||paused||!focusGranted||sfx==0||kind !in packEvents.indices)return
         if(packEvents[kind].isNotEmpty()&&overridePlay(packEvents[kind],volume,pan))return

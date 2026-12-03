@@ -50,7 +50,7 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Core JVM tests
-        run: bash tests/run-core-tests.sh
+        run: WRIGGLE_CORE_JAR="$RUNNER_TEMP/wriggle-core.jar" bash tests/run-core-tests.sh
       - name: Import exact supplied original audio pack or block publication
         run: |
           if [ ! -f audio-packs/original/Wriggle_Blast_Audio_Pack.zip ]; then
@@ -74,6 +74,8 @@ jobs:
           ffprobe -version | sed -n '1p'
       - name: Package licensed audio and verify decoding
         run: python3 tools/package-audio.py
+      - name: Audit actual Sound Studio catalog
+        run: java -cp "$RUNNER_TEMP/wriggle-core.jar" com.wriggleblast.game.StudioCatalogAuditKt
       - name: Require persistent signing identity
         env:
           WRIGGLE_SIGNING_BUNDLE: ${{ secrets.WRIGGLE_SIGNING_BUNDLE }}

@@ -21,19 +21,17 @@ internal class SoundStudio(
     private val selected:(String,String)->String, private val isolate:(Boolean)->Unit, private val focus:()->Boolean,
     private val use:(String,String)->Unit, private val reset:(String)->Unit,private val selectMusic:(String)->Unit, private val diagnostics:()->String, private val closed:()->Unit, private val initialCategory:String="All sounds"
 ){
-    private data class Entry(val id:String,val title:String,val category:String,val assets:List<String>,val selectable:Boolean=false,val changed:Boolean=false)
     private val dialog=Dialog(ctx,android.R.style.Theme_Material_NoActionBar_Fullscreen)
     private val allRaw=R.raw::class.java.fields.map{it.name}.toSet()
     private val metadata=linkedMapOf<String,Pair<Float,Float>>()
     init{try{ctx.assets.open("studio030/catalog.tsv").bufferedReader().useLines{lines->lines.forEach{line->val v=line.split('\t');if(v.size==3)metadata[v[0]]=v[1].toFloat() to v[2].toFloat()}}}catch(_:Exception){}}
-    private val entries=mutableListOf<Entry>()
-    private val used=mutableSetOf<String>()
+    private val entries=mutableListOf<StudioEntry>()
     private var player:MediaPlayer?=null
     private var mixPlayer:MediaPlayer?=null
     private var generation=0
     private val handler=android.os.Handler(android.os.Looper.getMainLooper())
     private var gateCycleActive=false
-    private var current:Entry?=null
+    private var current:StudioEntry?=null
     private var asset=""
     private var category=initialCategory
     private var filter="All"
@@ -43,53 +41,20 @@ internal class SoundStudio(
     private lateinit var detail:LinearLayout
     private lateinit var status:TextView
     private lateinit var progress:TextView
-    private fun title(s:String)=s.replace('_',' ').replaceFirstChar{it.uppercase()}
-    private fun category(key:String)=when{
-        key.startsWith("gate_")->"Gate"
-        key in falls||key.contains("anvil")||key.contains("safe_")||key.contains("duck")||key.contains("tire")||key.startsWith("falling_")->"Falling objects"
-        key.startsWith("block_")->"Blocks"
-        key.startsWith("supply_")||key.startsWith("item_")||key.startsWith("mystery_")||key.startsWith("reward_")->"Crates & inventory"
-        key.startsWith("cannon_")||key.startsWith("projectile_")||key=="direct_hit"->"Cannon"
-        key.startsWith("water_")||key.contains("splash")||key.startsWith("sink_")||key.contains("ambience")||key=="ceiling_warning"->"Water & environment"
-        key.startsWith("button_")||key.startsWith("round_")||key.endsWith("jingle")||key.startsWith("menu_")||key.startsWith("match_")->"Interface & match"
-        else->"Weapons & items"
-    }
-    private fun add(id:String,name:String,cat:String,assets:List<String>,selectable:Boolean=false,changed:Boolean=false){
-        val available=assets.distinct().ifEmpty{listOf("unavailable")}
-        entries+=Entry(id,name,cat,available,selectable&&available.any{it in allRaw},changed);used+=available.filter{it!="unavailable"}
-    }
     init{
         val pack=linkedMapOf<String,List<String>>()
         for((file,prefix) in listOf("original_audio/catalog.tsv" to "","revised_audio/catalog.tsv" to "revised_")){
             ctx.assets.open(file).bufferedReader().useLines{lines->lines.forEach{line->val parts=line.split('\t');if(parts.size==7)pack[prefix+parts[0]]=parts[6].split(',')}}
         }
-        val events=StudioRules.events(important,falls,polish,legacy).sorted()
-        for(key in events){
-            val candidates=CueChoices.candidates(key)
-            val direct=if(key in falls)listOf("wb29_"+key)else listOf("wb28_"+key,"wb27_"+key,"wb26_"+key).filter{it in allRaw}
-            val fallback=(legacy.indexOf(key).takeIf{it>=0}?:StudioRules.fallbackIndices[key])?.let{i->listOf("fx_"+i,"alt_"+i,"original_"+i,"pack_fx_"+i).filter{it in allRaw}}?:emptyList()
-            val snatch=when(key){"snatch_activate"->listOf("fx_10");"snatch_transfer"->listOf("alt_3","fx_3");else->emptyList()}
-            val assets=(candidates+direct+pack[key].orEmpty()+pack["revised_"+key].orEmpty()+fallback+snatch).distinct()
-            add(key,title(key),if(key.startsWith("turbo_"))"Legacy & reference"else category(key),assets,StudioRules.selectable(key),candidates.any{it.startsWith("wb30_")})
-        }
-        for((key,assets) in pack)if(key !in events&&key !in music.keys&&assets.none{it== "harbor_theme_2"}){
-            val species=PackAudioRules.species.indexOfFirst{key.startsWith(it+"_")||key.endsWith("_"+it)&&key.startsWith("sink_vox_")}
-            val voice=species>=0
-            val name=if(voice)Captains.name(species)+" · "+title(key.removePrefix(PackAudioRules.species[species]+"_"))else title(key)
-            add("reference:"+key,name,if(voice)"Characters"else "Legacy & reference",assets)
-        }
-        for(i in PackAudioRules.species.size until 10)add("reference:captain_$i",Captains.name(i)+" · no supplied individual voice", "Characters",emptyList())
-        for((i,key) in music.keys.withIndex())add("music:"+key,musicTitles[i],"Music",listOf(music.getValue(key)))
-        for(raw in (allRaw-used).sorted())if(raw!="harbor_theme_2"&&!raw.startsWith("original_pack_music_"))add("asset:"+raw,title(raw),"Legacy & reference",listOf(raw))
-        android.util.Log.i("WriggleAudio","Sound Studio entries="+entries.size+" preview assets="+used.size+" missing="+used.count{it !in allRaw}+" active music="+music.size+" character entries="+entries.count{it.category=="Characters"})
+        entries+=StudioCatalog(allRaw,pack,music,musicTitles).entries
     }
     private fun label(text:String,size:Float=14f)=TextView(ctx).apply{this.text=text;textSize=size;setTextColor(0xfff0e7cf.toInt());setPadding(5,3,5,3)}
     private fun button(text:String,action:()->Unit)=Button(ctx).apply{this.text=text;isAllCaps=false;minHeight=42;setOnClickListener{action()}}
     private fun row()=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL}
     private fun column()=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL}
-    private fun key(e:Entry,a:String)="studio030.review."+e.id+"."+a
-    private fun rated(e:Entry)=e.assets.any{prefs.getInt(key(e,it)+".rating",0)>0||prefs.getString(key(e,it)+".status","Not tested")!="Not tested"}
-    private fun chosen(e:Entry):String=if(e.category=="Characters")"Reference · voice opt-in separate" else if(e.id.startsWith("turbo_"))"Retired · reference only"else if(e.selectable)selected(e.id,e.assets.first())else if(e.id.startsWith("music:"))if(prefs.getString("musicTrackId","faster_does_it")==e.id.removePrefix("music:"))e.assets.first() else "Not selected" else "Preset-dependent / reference"
+    private fun key(e:StudioEntry,a:String)="studio030.review."+e.id+"."+a
+    private fun rated(e:StudioEntry)=e.assets.any{prefs.getInt(key(e,it)+".rating",0)>0||prefs.getString(key(e,it)+".status","Not tested")!="Not tested"}
+    private fun chosen(e:StudioEntry):String=if(e.category=="Characters")"Reference · voice opt-in separate" else if(e.id.startsWith("turbo_"))"Retired · reference only"else if(e.selectable)selected(e.id,e.assets.first())else if(e.id.startsWith("music:"))if(prefs.getString("musicTrackId","faster_does_it")==e.id.removePrefix("music:"))e.assets.first() else "Not selected" else "Preset-dependent / reference"
     fun show(){
         val root=column().apply{setPadding(12,6,12,6);setBackgroundColor(0xff183646.toInt())}
         val head=row();head.addView(label("SOUND STUDIO",23f),LinearLayout.LayoutParams(0,-2,1f));head.addView(button("Copy reviewed"){export(false)});head.addView(button("Copy all"){export(true)});head.addView(button("Diagnostics"){val clip=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clip.setPrimaryClip(ClipData.newPlainText("Audio diagnostics",diagnostics()));status.text="Diagnostics copied"});head.addView(button("Back"){close()});root.addView(head)
@@ -127,6 +92,7 @@ internal class SoundStudio(
         }
         if(e.category=="Gate")detail.addView(button("Gate cycle preview"){gateCycle()})
         if(e.id.startsWith("music:"))detail.addView(button("Use this track"){selectMusic(e.id.removePrefix("music:"));status.text="Saved gameplay track";render()})
+        detail.addView(button("Prefer for feedback only"){prefs.edit().putString("studio030.preferred."+e.id,asset).apply();status.text="Preferred candidate recorded without changing gameplay"})
         val review=column();detail.addView(review)
         fun reviewForm(){
             review.removeAllViews();val k=key(e,asset)
@@ -140,9 +106,9 @@ internal class SoundStudio(
         variants.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){val next=e.assets[position];if(next!=asset)stop();asset=next;meta.text=assetMeta(asset);reviewForm()};override fun onNothingSelected(parent:AdapterView<*>?){}}
         reviewForm()
     }
-    private fun reviewReset(e:Entry){current=e;render()}
+    private fun reviewReset(e:StudioEntry){current=e;render()}
     private fun assetMeta(name:String):String="Asset: "+name+(metadata[name]?.let{" · "+"%.2f".format(java.util.Locale.US,it.first)+"s"}?:"")+(if(name in allRaw)""else " · unavailable")
-    private fun audition(name:String,cycle:Boolean=false,review:Entry?=current){
+    private fun audition(name:String,cycle:Boolean=false,review:StudioEntry?=current){
         if(!cycle)stop()else{generation++;player?.release();player=null};if(!focus()){status.text="Audio focus unavailable";return}
         val res=ctx.resources.getIdentifier(name,"raw",ctx.packageName);if(res==0){status.text="Unavailable: "+name;return}
         val token=++generation
@@ -156,9 +122,9 @@ internal class SoundStudio(
     fun stop(){gateCycleActive=false;handler.removeCallbacksAndMessages(null);generation++;player?.release();player=null;mixPlayer?.release();mixPlayer=null;if(::status.isInitialized)status.text="Stopped"}
     fun close(){if(dialog.isShowing)dialog.dismiss()else stop()}
     private fun export(all:Boolean){
-        val info=ctx.packageManager.getPackageInfo(ctx.packageName,0);val out=StringBuilder("Wriggle Blast "+(info.versionName?:"")+" code="+info.versionCode+"\n"+diagnostics().substringBefore('\n')+"\n")
+        val info=ctx.packageManager.getPackageInfo(ctx.packageName,0);val build=try{ctx.assets.open("studio030/build.txt").bufferedReader().use{it.readText().trim()}}catch(_:Exception){"unknown"};val out=StringBuilder("Wriggle Blast "+(info.versionName?:"")+" code="+info.versionCode+" build="+build+"\n"+diagnostics().substringBefore('\n')+"\n")
         for(e in entries)for(a in e.assets){val k=key(e,a);val rating=prefs.getInt(k+".rating",0);val state=prefs.getString(k+".status","Not tested");val note=prefs.getString(k+".note","");if(!all&&rating==0&&state=="Not tested"&&note.isNullOrBlank()&&!prefs.getBoolean(k+".confirmed",false))continue
-            out.appendLine(e.id+" | "+e.title+" | "+a+" | rating="+(if(rating==0)"N/T"else rating.toString())+" | "+state+" | selected="+chosen(e)+" | heard="+prefs.getString(k+".heard","Not tested")+" | live="+prefs.getString(k+".live","Not confirmed")+" | confirmedLive="+prefs.getBoolean(k+".confirmed",false)+" | "+note)
+            out.appendLine(e.id+" | "+e.title+" | "+a+" | rating="+(if(rating==0)"N/T"else rating.toString())+" | "+state+" | selected="+chosen(e)+" | heard="+prefs.getString(k+".heard","Not tested")+" | preferred="+prefs.getString("studio030.preferred."+e.id,"Not chosen")+" | live="+prefs.getString(k+".live","Not confirmed")+" | confirmedLive="+prefs.getBoolean(k+".confirmed",false)+" | "+note)
         }
         val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clipboard.setPrimaryClip(ClipData.newPlainText("Sound Studio feedback",out.toString()));status.text="Feedback copied"
     }

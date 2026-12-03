@@ -46,4 +46,6 @@ def metadata(path):
 files=sorted(OUT.glob("*.ogg"))
 with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:rows=list(pool.map(metadata,files))
 path=pathlib.Path("app/src/main/assets/studio030/catalog.tsv");path.parent.mkdir(parents=True,exist_ok=True);path.write_text("\n".join(rows)+"\n")
+import os
+path.with_name("build.txt").write_text(os.environ.get("GITHUB_RUN_NUMBER","local")+"\n")
 print("STUDIO030 packaged previewable assets",len(rows))
