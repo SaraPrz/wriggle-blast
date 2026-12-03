@@ -245,7 +245,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         val b=state.boats[0];val rival=state.boats[1];labKind=kind;state.labCeiling=kind==10;state.time=0f;state.shots.clear();state.debris.clear();state.hazards.clear();state.pendingPunishments.clear();state.bursts.clear();state.lightningArcs.clear();groupWater.clear();ceilingAnchors.fill(0);state.cells.clear();for(s in 0..1)populate(s);for(s in 0..1){val q=state.boats[s];q.x=s*500f+250f;q.hp=100;q.water=440f;q.waterSurge=0f;q.invuln=0f;q.reload=0f;q.tricks.clearEffects();q.tricks.freezeDebt=0f;q.velocityX=0f;velocity[s]=0f};b.clearItems();b.collect(kind);b.shieldTime=0f;b.shieldHits=0;arenaEventsEnabled=false
         if(kind==0||kind==5||kind==6){state.cells.removeAll{it.side==0};for(row in 0..3)for(col in 3..7)state.cells+=Cell(0,row,col,if(kind==0)row%COLORS else (row+col)%COLORS)}
         if(kind==11)b.x=70f
-        if(kind==4)state.debris+=Debris(0,b.x,b.water-150f,100f,0,id=nextEventId++)
+        // Shield test objects are launched only after accepted activation.
         if(kind==2)b.hp=60
         if(kind==3){b.water=390f;b.waterSurge=0f}
         if(kind==1){state.boats[1].water=440f;state.boats[1].waterSurge=0f}
@@ -334,7 +334,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                     else when(i.weapon){
                         2->{val old=b.hp;b.hp=(b.hp+Item.HEAL.value.toInt()).coerceAtMost(100);b.tricks.lastAmount=(b.hp-old).toFloat();burst(b.x,b.water-20,2,5)}
                         3->{b.tricks.lastAmount=-waterChange(s,PUMP_DROP,5,s);burst(b.x,b.water-20,3,12)}
-                        4->{b.shieldTime=SHIELD_SECONDS;b.shieldHits=2;burst(b.x,b.water-20,4,13)}
+                        4->{b.shieldTime=SHIELD_SECONDS;b.shieldHits=2;burst(b.x,b.water-20,4,13);if(practice&&labKind==4)for(k in 0..2)state.debris+=Debris(s,b.x,b.water-100f-k*230f,60f,0,id=nextEventId++)}
                         7->{val rival=state.boats[1-s];val q=rival.tricks;val left=(1-s)*500f+35f;val right=left+430f;q.fishX=if(rival.x-left>right-rival.x)left else right;q.fishDir=if(q.fishX==left)1 else -1;q.fishTime=5f}
                         8->{val rival=state.boats[1-s];val q=rival.tricks;val center=(1-s)*500f+250f;q.mineX=(rival.x+if(rival.x<center)100f else -100f).coerceIn((1-s)*500f+48f,(1-s)*500f+452f);q.mineTime=6f}
                         9->state.boats[1-s].tricks.reverseTime=2.5f
@@ -391,7 +391,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                 }
             }
         }
-        groupWater.keys.retainAll(state.debris.filter{!it.crate&&it.waterAge<0f&&it.groupId>0}.map{it.groupId}.toSet())
+        if(groupWater.isNotEmpty())groupWater.keys.retainAll(state.debris.filter{!it.crate&&it.waterAge<0f&&it.groupId>0}.map{it.groupId}.toSet())
         advanceInterference(t);updateHazards(t)
         // All damage sources in this tick are resolved before committing the result.
         if(state.finalizing)state.shots.clear()
@@ -593,7 +593,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         b.hp=(b.hp-amount).coerceAtLeast(0);b.invuln=.8f
         if(b.hp==0)beginDeath(side,cause)else burst(b.x,b.water-15f,0)
     }
-    private fun burst(x:Float,y:Float,c:Int,kind:Int=0) { state.bursts+=Burst(x,y,c,if(kind in 15..19)1.3f else if(kind==2).55f else if(kind in 4..6||kind in 12..14).7f else if(kind==7).28f else .38f,kind,nextEventId++) }
+    private fun burst(x:Float,y:Float,c:Int,kind:Int=0) { state.bursts+=Burst(x,y,c,if(kind in 15..19)1.3f else if(kind==2).55f else if(kind in 4..6||kind in 12..14).7f else if(kind==7).46f else .38f,kind,nextEventId++) }
     private fun neighbors(c:Cell):List<Cell> = state.cells.filter { it.side==c.side && it!==c && (it.x-c.x).pow(2)+(it.y-c.y).pow(2)<40f.pow(2) }
     private fun flood(start:List<Cell>, allowed:(Cell)->Boolean):Set<Cell> {
         val found=linkedSetOf<Cell>(); val q=ArrayDeque<Cell>(); start.forEach { if(allowed(it) && found.add(it)) q.add(it) }
@@ -610,7 +610,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             val links=if(p.lightning)lightningPlan(hit,p.vx,p.vy)else null
             val removed=links?.keys?:if(p.bomb)area.toSet()else flood(listOf(hit)){it.color==p.color}
             if(links!=null)for((index,entry) in links.entries.withIndex()){val from=entry.value?:continue;val c=entry.key;state.lightningArcs+=LightningArc(nextEventId++,from.x,from.y,c.x,c.y,-index*.045f)}
-            removed.forEach { burst(it.x,it.y,it.color,if(p.lightning)20 else 7) }
+            removed.sortedBy{hypot(it.x-hit.x,it.y-hit.y)}.forEachIndexed { index,c->burst(c.x,c.y,c.color,if(p.lightning)20 else 7);if(!p.lightning)state.bursts.last().ttl+=min(.12f,index*.012f) }
             removed.forEach{releaseCell(it,false,FallCause.MATCH_SUPPLY,p)}
             state.cells.removeAll(removed)
             val attached=flood(state.cells.filter { it.side==hit.side && it.row==ceilingAnchors[hit.side] }){true}

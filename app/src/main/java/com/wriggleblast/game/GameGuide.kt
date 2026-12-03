@@ -69,10 +69,9 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"the following shot.",385f,415f)
             }
             2->{
-                art.supply(c,117f,157f,0);text(c,"Question-mark gems hide mystery crates.",153f,163f,21f,gold)
+                art.supply(c,117f,157f,-1);text(c,"Question-mark gems hide mystery crates.",153f,163f,21f,gold)
                 text(c,"Catch crates to reveal an item. 5 types, 2 charges each.",100f,199f,19f)
-                val descriptions=arrayOf("Arm & blast nearby gems","Raise rival water","Repair 30 HP","Lower your water","Two hits / 11s","Arm & cut six gems","Arm & scatter hit","Dodgeable fish","Warned water mine","Reverse movement 2.5s","Pause own ceiling 5s","Speed boost 4s")
-                for(i in 0 until ITEM_TYPES){val col=i/6;val row=i%6;val x=100f+col*445f;val y=224f+row*36f;art.ability(c,x+14f,y-4f,i,true);text(c,Item.values()[i].title,x+35f,y,15f,gold);text(c,descriptions[i],x+146f,y,14f)}
+                for(i in 0 until ITEM_TYPES){val col=i/6;val row=i%6;val x=100f+col*445f;val y=224f+row*36f;art.ability(c,x+14f,y-4f,i,true);text(c,Item.values()[i].title,x+35f,y,15f,gold);text(c,Item.values()[i].explanation,x+146f,y,12f)}
                 text(c,"Tap a supply slot directly. Crates float for 7 seconds.",100f,453f,16f)
             }
             else->{
