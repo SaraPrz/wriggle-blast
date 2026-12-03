@@ -180,3 +180,6 @@ v0.28 second candidate: Mine phase state (deployment, fall, 15s float, contact-t
 
 ### Live Sound Lab and diagnostics (v0.28 candidate)
 - Per-event choices for gate, Mine explosion, fish, Freeze, Turbo, Shield, Laser, Shotgun, Reverse, Heal, block matches and mystery reveal. Actual production paths and persistent resource-name choices; no new preset reset or synthetic music. Existing pinned source archives untouched. `POLISH_028` contains exact recipes; `CueChoices` defines available candidates; verifier decodes them from signed APK. Mine explosion A uses CC0 ship-hit material with splash. Legacy fallback now honors audio ducking, and per-side item dedupe prevents simultaneous opposing effects suppressing each other. Sound Lab is in Audio Settings. Actual music selection versus playing track visible. No Android physical output verification claimed.
+
+### v0.28 candidate regression correction
+Build 72 failed an existing water-notice assertion: individual ungrouped debris source IDs had inadvertently been treated as destruction group IDs. The fix separates diagnostic source identity from the actual group ID; ungrouped notices retain their established aggregation, and real destruction groups stay separate. Original regression assertions remain intact. Publication remains locked while the integrated candidate is validated.

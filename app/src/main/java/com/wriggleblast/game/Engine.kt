@@ -404,7 +404,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                 if(d.y>=b.water){
                     FallingMotion.land(d,b.water)
                     trace(d.id)?.impact=state.time
-                    if(!practice&&!d.crate){val group=d.groupId;val allowed=if(group==0)BLOCK_RISE else min(BLOCK_RISE,(BLOCK_GROUP_CAP-(groupWater[group]?:0f)).coerceAtLeast(0f));val rise=waterChange(d.side,-allowed,3,d.responsible.takeIf{it>=0}?:trace(d.id)?.responsible,if(group>0)group else d.id,requestedRise=BLOCK_RISE);if(group>0)groupWater[group]=(groupWater[group]?:0f)+rise;trace(d.id)?.waterRise=rise}
+                    if(!practice&&!d.crate){val group=d.groupId;val allowed=if(group==0)BLOCK_RISE else min(BLOCK_RISE,(BLOCK_GROUP_CAP-(groupWater[group]?:0f)).coerceAtLeast(0f));val rise=waterChange(d.side,-allowed,3,d.responsible.takeIf{it>=0}?:trace(d.id)?.responsible,if(group>0)group else d.id,requestedRise=BLOCK_RISE,noticeGroupId=group);if(group>0)groupWater[group]=(groupWater[group]?:0f)+rise;trace(d.id)?.waterRise=rise}
                     burst(d.x,b.water,4,3)
                 }
             }else{
@@ -492,12 +492,12 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             releaseCell(bonus.copy(supply=0),false,FallCause.MATCH_SUPPLY,p);lastBonusAt[side]=state.time
         }
     }
-    private fun waterChange(side:Int,delta:Float,cause:Int,responsible:Int?=null,sourceId:Int?=null,requestedRise:Float=-delta):Float{
+    private fun waterChange(side:Int,delta:Float,cause:Int,responsible:Int?=null,sourceId:Int?=null,requestedRise:Float=-delta,noticeGroupId:Int=0):Float{
         val b=state.boats[side];val old=b.waterSurge
         b.waterSurge=(b.water+old+delta).coerceIn(112f,455f)-b.water
         val rise=old-b.waterSurge;waterTotals[side][cause]+=rise
         waterHistory.addLast(WaterTrace(nextEventId++,WaterCause.values()[cause],side,responsible,sourceId,state.time,requestedRise,rise,b.water+old,b.water+b.waterSurge));if(waterHistory.size>128)waterHistory.removeFirst()
-        if(abs(rise)>.01f){val grouped=cause==3&&b.waterCause==cause&&state.time-b.waterNoticeAt<.8f;b.waterNoticeRise=if(grouped)b.waterNoticeRise+rise else rise;b.waterNoticeCount=if(grouped)b.waterNoticeCount+1 else 1;b.waterCause=cause;b.waterNoticeAt=state.time;notice(side,cause,responsible?:-1,rise,if(cause==3)sourceId?:0 else 0)}
+        if(abs(rise)>.01f){val grouped=cause==3&&b.waterCause==cause&&state.time-b.waterNoticeAt<.8f;b.waterNoticeRise=if(grouped)b.waterNoticeRise+rise else rise;b.waterNoticeCount=if(grouped)b.waterNoticeCount+1 else 1;b.waterCause=cause;b.waterNoticeAt=state.time;notice(side,cause,responsible?:-1,rise,noticeGroupId)}
         return rise
     }
     private fun notice(side:Int,cause:Int,actor:Int,rise:Float,groupId:Int=0){
