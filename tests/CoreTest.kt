@@ -1063,7 +1063,7 @@ fun main() {
             candidate?.let{cases+=it}
         }
         // Additional targeted straight-line scenarios: align the ray with each gate position.
-        for(kind in 2..3)for(time in listOf(.5f,12.5f,24.5f))for(x in listOf(390f,430f))for(rx in listOf(570f,650f,730f))for(angle in listOf(12f,18f,24f)){
+        for(kind in 2..3)for(time in listOf(.5f,12.5f,24.5f))for(x in listOf(390f,430f))for(rx in listOf(540f,550f,560f,570f,590f,620f,650f,730f))for(angle in listOf(12f,15f,18f,21f,24f)){
             val slope=tan(angle*PI.toFloat()/180f)
             val water=MovingGate.center(time)+FlightPhysics.PIVOT+(500f-x)*slope
             val rw=MovingGate.center(time)+17f-(rx-500f)*slope
