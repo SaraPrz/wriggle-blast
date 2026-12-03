@@ -31,6 +31,8 @@ internal class DuelAudio(private val context:Context) {
     private val itemIds=mutableMapOf<String,Int>()
     private val cueSequence=mutableMapOf<String,Int>()
     private var cueEpoch=0
+    private val itemStreams=mutableListOf<Int>()
+    private fun stopItems(){cueEpoch++;itemStreams.forEach{itemPool.stop(it)};itemStreams.clear();cueSequence.clear()}
     var itemDiagnostic="No item cue yet";private set
     private val polishIds=mutableMapOf<String,Int>()
     private val polishLast=mutableMapOf<String,Long>()
@@ -82,9 +84,9 @@ internal class DuelAudio(private val context:Context) {
     private val focusListener=android.media.AudioManager.OnAudioFocusChangeListener{change->
         if(!released&&!paused){
             when(change){
-                android.media.AudioManager.AUDIOFOCUS_GAIN->{focusGranted=true;duck=1f;pack.paused(gamePaused);if(sfx>0){pool.autoResume();itemPool.autoResume()}}
+                android.media.AudioManager.AUDIOFOCUS_GAIN->{focusGranted=true;duck=1f;pack.paused(gamePaused);if(sfx>0){pool.autoResume()}}
                 android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK->{duck=.25f;focusGranted=true}
-                else->{focusGranted=false;stopGate();cueEpoch++;itemPool.autoPause();pack.paused(true);pool.autoPause();if(change==android.media.AudioManager.AUDIOFOCUS_LOSS)focusHeld=false}
+                else->{focusGranted=false;stopGate();stopItems();pack.paused(true);pool.autoPause();if(change==android.media.AudioManager.AUDIOFOCUS_LOSS)focusHeld=false}
             };syncMusic()
         }
     }
@@ -146,9 +148,9 @@ internal class DuelAudio(private val context:Context) {
         }catch(ex:Exception){failed(ex.javaClass.simpleName)}
     }
     fun setMatch(value:Boolean){inMatch=value;gamePaused=false;resetRoundAudio();if(!value)pack.captains(-1,-1);pack.paused(paused||!focusGranted);pack.environment(value,sfx/100f);syncMusic()}
-    fun setGamePaused(value:Boolean){if(gamePaused!=value){gamePaused=value;pack.paused(paused||value||!focusGranted);if(value){stopGate();pool.autoPause()}else if(!paused&&focusGranted&&sfx>0)pool.autoResume()}}
+    fun setGamePaused(value:Boolean){if(gamePaused!=value){gamePaused=value;pack.paused(paused||value||!focusGranted);if(value){stopGate();stopItems();pool.autoPause()}else if(!paused&&focusGranted&&sfx>0)pool.autoResume()}}
     fun captains(a:Int,b:Int){if(preset>=3&&voicesEnabled)pack.captains(a,b)}
-    fun resetRoundAudio(){stopGate();cueEpoch++;itemPool.autoPause();itemPool.autoResume();cueSequence.clear();polishLast.clear();pack.reset();curatedSerial.fill(0);curatedMask.fill(0);lastRewardAt=0L}
+    fun resetRoundAudio(){stopGate();stopItems();polishLast.clear();pack.reset();curatedSerial.fill(0);curatedMask.fill(0);lastRewardAt=0L}
     fun outcome(result:Int,local:Int,split:Boolean,final:Boolean){
         val win=result==local||split||result==2
         if(preset==3&&final&&result!=2&&pack.playCue(if(win)"cue_victory"else "cue_defeat",sfx/100f*.85f))return
@@ -207,8 +209,8 @@ internal class DuelAudio(private val context:Context) {
             val now=android.os.SystemClock.elapsedRealtime();if(now-(polishLast[name]?:-10000L)<80L){itemReport("$name THROTTLED");return}
             val gain=(.84f*sfx/100f*duck).coerceIn(0f,.84f);val side=pan.coerceIn(-1f,1f)
             val stream=if(loaded)itemPool.play(id,gain*(1f-max(0f,side)*.35f),gain*(1f-max(0f,-side)*.35f),8,0,1f)else 0
-            if(stream>0){polishLast[name]=now;itemReport("$name wb27_$name PLAYED stream=$stream gain=$gain priority=8");return}
-            val result=legacy(fallback,.80f,1f,pan);itemReport("$name "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
+            if(stream>0){itemStreams.add(stream);if(itemStreams.size>5)itemStreams.removeAt(0);polishLast[name]=now;itemReport("$name wb27_$name PLAYED stream=$stream gain=$gain priority=8");return}
+            val result=legacy(when{ name.startsWith("mine")->THUD;name.startsWith("fish")||name.startsWith("piranha")->SPLASH;name.startsWith("turbo")||name.startsWith("tide")->SURGE;name.startsWith("reverse")->BOING;name.startsWith("freeze")->GEM;name.startsWith("shield")->SHIELD;name.startsWith("heal")->REPAIR;name.startsWith("pump")->PUMP;name.startsWith("laser")->CHARGE;name.startsWith("shotgun")->SHOT;name.startsWith("bomb")->BOMB_LAUNCH;else->fallback},.80f,1f,pan);itemReport("$name "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
         }
         attempt(false);return true
     }
@@ -218,7 +220,7 @@ internal class DuelAudio(private val context:Context) {
             ItemStage.ACTIVATED->Item.values()[kind].audioKey
             ItemStage.ARMED->if(kind==8)"mine_armed"else "fish_armed"
             ItemStage.HIT->if(kind==8)"mine_contact"else "fish_contact"
-            ItemStage.SHIELDED->"shield_absorb"
+            ItemStage.SHIELDED->if(kind!=4)return else if(ev.amount<=0f)"shield_break"else "shield_absorb"
             ItemStage.PROTECTED->"item_protected"
             ItemStage.EXPIRED->when(kind){4->"shield_expire";7->"fish_expire";8->"mine_expire";9->"reverse_expire";10->"freeze_expire";11->"turbo_expire";else->return}
         }
@@ -259,7 +261,7 @@ internal class DuelAudio(private val context:Context) {
         return !result.fallback
     }
     fun reward(star:Boolean,pan:Float){val now=android.os.SystemClock.elapsedRealtime();if(now-lastRewardAt<220L)return;lastRewardAt=now;if(preset==5){event("reward_pickup",PICKUP,.45f,pan);return};legacy(if(star)WIN else PICKUP,if(star).42f else .31f,if(star)1f else 1.12f,pan)}
-    fun refresh(){voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100);sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0){stopGate();pool.autoPause()}else if(!paused&&focusGranted)pool.autoResume();pack.environment(inMatch,sfx/100f);syncMusic()}
+    fun refresh(){voiceVolume=prefs.getInt("voiceVolume",55).coerceIn(0,100);sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0);musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0);if(sfx==0){stopGate();stopItems();pool.autoPause()}else if(!paused&&focusGranted)pool.autoResume();pack.environment(inMatch,sfx/100f);syncMusic()}
     private fun syncMusic(){
         val mp=music?:return
         if(released||!musicReady)return
@@ -370,13 +372,13 @@ internal class DuelAudio(private val context:Context) {
         }
         val scroll=ScrollView(ctx).apply{addView(body)}
         previewDialog=AlertDialog.Builder(ctx).setTitle("Audio").setView(scroll).setPositiveButton("Done",null).create()
-        previewDialog?.setOnDismissListener{previewHandler.removeCallbacksAndMessages(null);cueEpoch++;pack.cancelPreview();stopGate();diagnosticView=null;statusView=null}
+        previewDialog?.setOnDismissListener{previewHandler.removeCallbacksAndMessages(null);stopItems();pack.cancelPreview();stopGate();diagnosticView=null;statusView=null}
         previewDialog?.show()
     }
     fun credits(ctx:Context){
         AlertDialog.Builder(ctx).setTitle("Audio credits").setMessage("Battle at sea — Thimras (OpenGameArt.org), CC0.\nKenney Impact Sounds, RPG Audio, UI Audio and Music Jingles — CC0.\nPirate Ship Theme Loop — beardalaxy, CC0.\nFaster Does It and Carefree — Kevin MacLeod (incompetech.com), CC BY 4.0.\nNo Good Layabout and Hot Swing — Kevin MacLeod (incompetech.com), CC BY 3.0; normalized and transcoded. https://creativecommons.org/licenses/by/3.0/\nBOING! — Aeva, CC0. Silly Sound Effects — EZduzziteh, CC0.\nhttps://creativecommons.org/licenses/by/4.0/\nLittle Captains music and effects: original procedural composition for Wriggle Blast.\nOriginal v0.1: original synthesized prototype, supplied for Wriggle Blast; free to use/modify/ship per manifest. No third-party audio in that pack.\nAudio trimmed, normalized and transcoded for the game. Full sources: repository docs/audio-credits.md.").setPositiveButton("Done",null).show()
     }
-    fun pause(){if(!released){previewHandler.removeCallbacksAndMessages(null);paused=true;stopGate();pack.paused(true);pool.autoPause();abandonFocus();syncMusic()}}
+    fun pause(){if(!released){previewHandler.removeCallbacksAndMessages(null);paused=true;stopGate();stopItems();pack.paused(true);pool.autoPause();abandonFocus();syncMusic()}}
     fun resume(){if(!released){paused=false;requestFocus();pack.paused(gamePaused||!focusGranted);refresh()}}
-    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);released=true;previewDialog?.dismiss();musicDialog?.dismiss();abandonFocus();pack.release();stopGate();gatePool.release();itemPool.release();pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
+    fun release(){if(!released){previewHandler.removeCallbacksAndMessages(null);released=true;previewDialog?.dismiss();musicDialog?.dismiss();abandonFocus();pack.release();stopGate();stopItems();gatePool.release();itemPool.release();pool.release();music?.release();music=null;cachedTrack?.delete();cachedTrack=null}}
 }

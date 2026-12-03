@@ -16,7 +16,7 @@ internal object Ballistics {
     fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null,pointStride:Int=1,bomb:Boolean=false,lightning:Boolean=false,shotgun:Boolean=false):Forecast {
         if(lightning||shotgun)return StraightAttack.trace(state,owner,aim,power,lightning,points)
         val b=state.boats[owner]
-        val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb)
+        val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb,scale=state.flightScale)
         val dt=FlightPhysics.DT
         var time=state.time+delay
         val anchors=IntArray(2){Ceiling.anchor(state.ceilingFor(it))};var forecastCells:List<Cell> = state.cells
@@ -34,7 +34,7 @@ internal object Ballistics {
             val d0=FlightPhysics.surgeStep(surge0,dt);val d1=FlightPhysics.surgeStep(surge1,dt);w0=(w0+d0).coerceIn(112f,455f);w1=(w1+d1).coerceIn(112f,455f);surge0-=d0;surge1-=d1
             for(side in 0..1){offsets[side]=state.ceilingFor(side,time);val nextAnchor=Ceiling.anchor(offsets[side])
                 if(nextAnchor<anchors[side]){val list=expanded?:state.cells.toMutableList().also{expanded=it;forecastCells=it};while(anchors[side]>nextAnchor){anchors[side]-=2;Ceiling.pair(list,anchors[side],offsets[side],state.round,side)}}}
-            val kind=FlightPhysics.advanceCollision(p,dt,time,forecastCells,x0,x1,w0,w1,state.boats[0].active,state.boats[1].active,offsets)
+            val kind=FlightPhysics.advanceCollision(p,dt,time,forecastCells,x0,x1,w0,w1,state.boats[0].active,state.boats[1].active,offsets,scale=state.flightScale)
             if(i%pointStride.coerceAtLeast(1)==0||kind!=null)points?.add(FlightPoint(p.x,p.y))
             if(kind!=null){
                 val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,forecastCells,descentBySide=offsets)else null
@@ -153,7 +153,7 @@ internal class TacticalBot(private val rng:Random) {
             }
             for(h in state.hazards)if(h.side==side&&h.kind.damage>0&&h.waterAge<0f&&h.warning<.8f&&h.y>b.water-180f&&abs(x-h.x)<h.kind.radius+30f)value-=45f
             if(perceiveShots)for(s in state.shots){if(s.owner==side||s.age<(if(difficulty==BotDifficulty.HARD).22f else .45f))continue
-                for(k in 1..(if(difficulty==BotDifficulty.HARD)6 else 4)){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*G*t*t;val at=(b.x+actualDir*speed*t).coerceIn(lo,hi)
+                for(k in 1..(if(difficulty==BotDifficulty.HARD)6 else 4)){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*FlightPhysics.gravity(state.flightScale)*t*t;val at=(b.x+actualDir*speed*t).coerceIn(lo,hi)
                     if(abs(xx-at)<38f&&abs(yy-(b.water-17f))<35f){value-=40f;break}
                 }
             }

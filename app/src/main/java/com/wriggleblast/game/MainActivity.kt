@@ -312,7 +312,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){GateAudioRules.event(lastGatePhase,gatePhase)?.let{sound?.gateEvent(it)};lastGatePhase=gatePhase};lastGate=state.gateOpen
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
-            for(ev in state.itemEvents.filter{it.target==s&&it.id>lastItemEvent[s]}.sortedBy{it.id}){lastItemEvent[s]=ev.id;val item=Item.values()[ev.kind];val stage=ItemStage.values()[ev.stage];sound?.itemLifecycle(ev,pan);if(stage!=ItemStage.ACTIVATED){itemResult[s]=when(stage){ItemStage.ARMED->item.title+" ARMED";ItemStage.HIT->item.title+" HIT −"+ev.amount.toInt()+" HP";ItemStage.SHIELDED->item.title+" BLOCKED · SHIELD";ItemStage.PROTECTED->item.title+" BLOCKED · PROTECTED";ItemStage.EXPIRED->item.title+" ENDED";else->item.title};itemResultUntil[s]=visualTime+1.8f}else if(ev.target!=ev.actor){itemResult[s]=item.title+" INCOMING";itemResultUntil[s]=visualTime+1.8f}}
+            for(ev in state.itemEvents.filter{it.target==s&&it.id>lastItemEvent[s]}.sortedBy{it.id}){lastItemEvent[s]=ev.id;val item=Item.values()[ev.kind];val stage=ItemStage.values()[ev.stage];sound?.itemLifecycle(ev,pan);if(stage!=ItemStage.ACTIVATED){itemResult[s]=when(stage){ItemStage.ARMED->item.title+" ARMED";ItemStage.HIT->item.title+" HIT −"+ev.amount.toInt()+" HP";ItemStage.SHIELDED->if(ev.kind==4)"SHIELD · "+ev.amount.toInt()+" HITS LEFT"else item.title+" BLOCKED · SHIELD";ItemStage.PROTECTED->item.title+" BLOCKED · PROTECTED";ItemStage.EXPIRED->item.title+" ENDED";else->item.title};itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResult[ev.actor]=itemResult[s];itemResultUntil[ev.actor]=itemResultUntil[s]}}else if(ev.target!=ev.actor){itemResult[s]=item.title+" INCOMING";itemResultUntil[s]=visualTime+1.8f}}
             if(b.tricks.rejectionSerial!=rejectionSeen[s]){rejectionSeen[s]=b.tricks.rejectionSerial;rejectNotice(s,ItemRejection.values().getOrElse(b.tricks.rejectionCode){ItemRejection.INVALID})}
             val effects=floatArrayOf(b.shieldTime,b.tricks.reverseTime,b.tricks.freezeTime,b.tricks.turboTime,b.tricks.mineTime,b.tricks.fishTime);val ids=intArrayOf(4,9,10,11,8,7);for(k in effects.indices){if(effectBefore[s][k]>0f&&effects[k]<=0f&&b.active){expiredText[s]=Item.values()[ids[k]].title+" ended";expiredUntil[s]=visualTime+1.15f};effectBefore[s][k]=effects[k]}
             val ready=canFire(state,s)
@@ -360,7 +360,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 3->splash=true
                 8->divider=true
                 11->{hazardSound=DuelAudio.SURPRISE;eventName="falling_warning"}
-                14,22->if(state.itemEvents.none{it.stage==ItemStage.SHIELDED.ordinal&&it.target==if(event.x<500f)0 else 1&&abs(state.time-it.at)<.12f})sound?.event(if(event.kind==14)"shield_absorb"else "shield_break",DuelAudio.SHIELD,.78f)
+                14,22->Unit // authoritative shield lifecycle
                 21,23,24->Unit // authoritative item lifecycle dispatch
             }
         }
@@ -457,7 +457,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(screen()=="play"&&!paused){for(s in 0..1){
             val q=gestures[s].consumeRelease()?:continue
             val i=controls[s]
-            if(readyToShoot(s)&&(!selectedBomb[s]||state.boats[s].bombs>0)&&(!selectedLightning[s]||state.boats[s].lightning>0)&&(!selectedShotgun[s]||state.boats[s].items(6)>0)){controls[s]=i.copy(aim=q.aim,charging=false,fire=i.fire+1,power=q.power,releaseAim=q.aim,bombSelected=selectedBomb[s],armedBomb=false,lightningSelected=selectedLightning[s],armedLightning=false,shotgunSelected=selectedShotgun[s],armedShotgun=false);selectedBomb[s]=false;selectedLightning[s]=false;selectedShotgun[s]=false}
+            if(i.aimEpoch==state.boats[s].tricks.aimEpoch&&readyToShoot(s)&&(!selectedBomb[s]||state.boats[s].bombs>0)&&(!selectedLightning[s]||state.boats[s].lightning>0)&&(!selectedShotgun[s]||state.boats[s].items(6)>0)){controls[s]=i.copy(aim=q.aim,charging=false,fire=i.fire+1,power=q.power,releaseAim=q.aim,bombSelected=selectedBomb[s],armedBomb=false,lightningSelected=selectedLightning[s],armedLightning=false,shotgunSelected=selectedShotgun[s],armedShotgun=false);selectedBomb[s]=false;selectedLightning[s]=false;selectedShotgun[s]=false}
             else controls[s]=i.copy(charging=false)
         };syncGuest()}
         val end=System.nanoTime()
@@ -620,7 +620,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val b=state.boats[s];val i=controls[s];val g=gestures[s]
         if(!b.active||state.finalizing){art.label(c,when{b.phase==LifePhase.ELIMINATED->"ELIMINATED";b.phase!=LifePhase.ALIVE->"SINKING...";else->"ROUND ENDING"},x+w*.5f,523f,24f,0xffffe2a2.toInt(),true,true);return}
         for(k in 0..1){val bx=x+w*boundaries[k]+3;val bw=w*(boundaries[k+1]-boundaries[k])-6
-            art.button(c,bx,480f,bw,67f,if(k==0)"◀"else "▶",0xff477d9f.toInt(),k==0&&i.move<0||k==1&&i.move>0)}
+            art.button(c,bx,480f,bw,67f,if((k==0)!=(b.tricks.reverseTime>0f))"◀"else "▶",0xff477d9f.toInt(),k==0&&i.move<0||k==1&&i.move>0)}
         if(!g.active){
             val bx=x+w*boundaries[2]+3f;val bw=w*(boundaries[5]-boundaries[2])-6f
             art.panel(c,bx,480f,bw,67f,9f)
