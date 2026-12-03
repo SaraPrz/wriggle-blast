@@ -8,9 +8,9 @@ fun main() {
     fun test(name:String, run:()->Unit){run();println("PASS: $name");passed++}
     test("sound lab choices are stable per event and invalid preferences reset"){
         for((event,options) in CueChoices.options){
-            check(options.size==2&&options.distinct().size==2)
+            check(options.size>=2&&options.distinct().size==options.size)
             check(CueChoices.selected(event,null,"unused")==options[0])
-            check(CueChoices.selected(event,options[1],"unused")==options[1])
+            for(option in options)check(CueChoices.selected(event,option,"unused")==option)
             check(CueChoices.selected(event,"missing","unused")==options[0])
         }
         check(CueChoices.selected("unknown","missing","fallback")=="fallback")

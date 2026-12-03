@@ -401,11 +401,11 @@ internal class BoardBag(seed:Int,previous:Int=-1){
 /** Stable per-event candidate IDs; persisted by resource name rather than UI index. */
 internal object CueChoices {
     val options=linkedMapOf(
-        "snatch_rejected" to listOf("wb30_snatch_rejected"),
-        "snatch_transfer" to listOf("wb30_snatch_transfer"),
-        "snatch_activate" to listOf("wb30_snatch_activate"),
-        "mystery_open" to listOf("wb30_mystery_open"),
-        "mystery_collection" to listOf("wb30_mystery_collection"),
+        "snatch_rejected" to listOf("wb30_snatch_rejected","fx_6"),
+        "snatch_transfer" to listOf("wb30_snatch_transfer","alt_3"),
+        "snatch_activate" to listOf("wb30_snatch_activate","fx_10"),
+        "mystery_open" to listOf("wb30_mystery_open","fx_14"),
+        "mystery_collection" to listOf("wb30_mystery_collection","alt_3"),
         "gate_open" to listOf("wb30_gate_open","wb29_gate_open","wb29_gate_open_b"),
         "gate_close" to listOf("wb30_gate_close","wb29_gate_close","wb29_gate_close_b"),
         "gate_relocate" to listOf("wb30_gate_relocate","wb29_gate_relocate","wb29_gate_relocate_b"),
