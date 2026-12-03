@@ -54,7 +54,9 @@ fun main() {
         repeat(BoardLayouts.patterns.size){val i=a.next();check(i==b.next()&&seen.add(i));val v=a.variation();check(v==b.variation());val x=BoardLayouts.cells(i,0,variation=v);val y=BoardLayouts.cells(i,1,variation=v);check(x.map{Triple(it.row,it.col,it.color)}==y.map{Triple(it.row,it.col,it.color)}&&x.map{it.supply}==y.map{it.supply})}
     }
     test("audio migration and delivery fallback semantics"){
-        check(PackAudioRules.musicIndex("music_01_main_menu",0)==1&&PackAudioRules.musicIndex("music_02_arcade_duel",0)==6&&PackAudioRules.musicIndex("music_04_floating_adventure",0)==7&&PackAudioRules.musicIndex("music_05_island_trouble",0)==8)
+        check(PackAudioRules.musicIndex("music_01_main_menu",0)==1&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_02_arcade_duel",0)]=="music_02_arcade_duel"&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_04_floating_adventure",0)]=="music_04_floating_adventure"&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_05_island_trouble",0)]=="music_05_island_trouble"
+        check("carefree" !in PackAudioRules.musicIds&&PackAudioRules.musicIndex("carefree",2)==1&&PackAudioRules.musicIndex(null,2)==1&&PackAudioRules.musicIds[PackAudioRules.musicIndex(null,3)]=="little_captains"&&PackAudioRules.musicResource("little_captains")=="harbor_theme_3")
+        check(PackAudioRules.musicIds.size==8&&PackAudioRules.musicIds.map{PackAudioRules.musicResource(it)}.distinct().size==8))
         check(!PackAudioRules.delivery(-1).fallback&&!PackAudioRules.delivery(-2).fallback&&PackAudioRules.delivery(-4).fallback&&PackAudioRules.delivery(0).fallback&&PackAudioRules.delivery(-3).fallback)
     }
     test("five distinct slots with two charges; full mystery remains afloat"){

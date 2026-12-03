@@ -57,8 +57,11 @@ internal object CompactDock {
 }
 internal enum class AudioDelivery(val fallback:Boolean){PLAYED(false),THROTTLED(false),MUTED(false),MISSING(true),NOT_READY(true),FAILED(true)}
 internal object PackAudioRules {
-    val musicIds=listOf("pirate","faster_does_it","carefree","little_captains","no_good_layabout","hot_swing","music_02_arcade_duel","music_04_floating_adventure","music_05_island_trouble")
-    fun musicIndex(id:String?,legacy:Int)=if(id==null)legacy.takeIf{it in 0..5}?:1 else musicIds.indexOf(id).takeIf{it>=0}?:1
+    private val legacyMusicIds=listOf("pirate","faster_does_it","carefree","little_captains","no_good_layabout","hot_swing","music_02_arcade_duel","music_04_floating_adventure","music_05_island_trouble")
+    val musicIds=legacyMusicIds.filter{it!="carefree"}
+    fun musicIndex(id:String?,legacy:Int)=musicIds.indexOf(id?:legacyMusicIds.getOrNull(legacy)).takeIf{it>=0}?:1
+    fun musicResource(id:String):String=if(id in legacyMusicIds.take(6))"harbor_theme_"+legacyMusicIds.indexOf(id) else "original_pack_"+id
+    fun legacyMusicIndex(id:String)=legacyMusicIds.indexOf(id).coerceAtLeast(0)
     fun delivery(result:Int)=when{result>0->AudioDelivery.PLAYED;result==-1->AudioDelivery.THROTTLED;result==-2->AudioDelivery.MUTED;result==-3->AudioDelivery.MISSING;result==-4->AudioDelivery.NOT_READY;else->AudioDelivery.FAILED}
     val curatedPackEvents=setOf("gate_open","gate_close","gate_relocate","lightning_launch","lightning_chain","shield_activate","shield_absorb","shield_break","shield_expire","small_splash","block_water_impact","supply_splash","large_splash","block_match_large","cannon_fire")
 

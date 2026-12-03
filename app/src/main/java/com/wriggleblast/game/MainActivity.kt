@@ -85,6 +85,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.menuPill(c,761f,365f,195f,58f,"MUSIC  ♫",0xff665c8c.toInt(),19f);art.label(c,audio?.selectedTrackName()?.take(25)?:"Choose a track",858f,420f,10f,Color.WHITE,true,true)
         art.menuPill(c,552f,436f,404f,43f,"SETTINGS",0xff36566a.toInt(),17f);art.label(c,audio?.styleName()?:"Audio unavailable",758f,495f,11f,Color.WHITE,true,true)
         art.menuPill(c,34f,502f,223f,43f,"ITEM GUIDE",0xff36566a.toInt(),16f)
+        art.menuPill(c,270f,502f,240f,43f,"SOUND STUDIO",0xff397e83.toInt(),16f)
         c.restore();postInvalidateDelayed(33)
     }
     private fun drawRoster(c:Canvas,t:Float){
@@ -110,6 +111,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
                 x in 552f..747f&&y in 365f..423f->showBoardGallery(context,practiceBoard)
                 x in 761f..956f&&y in 365f..423f->audio?.musicScreen(context)
                 x in 34f..257f&&y in 502f..545f->help()
+                x in 270f..510f&&y in 502f..545f->audio?.openStudio(context)
                 x in 552f..956f&&y in 436f..479f->settings()
             }
             performClick()
@@ -693,7 +695,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         else art.label(c,"LAN match stays connected",500f,299f,16f,0xffd5e5e9.toInt())
         art.button(c,352f,330f,296f,48f,"EXIT TO MENU",0xffbf5b49.toInt())
         art.button(c,266f,393f,224f,35f,"AUDIO SETTINGS",0xff527b97.toInt())
-        art.button(c,510f,393f,224f,35f,"AUDIO CREDITS",0xff527b97.toInt())
+        art.button(c,510f,393f,224f,35f,"SOUND STUDIO",0xff527b97.toInt())
         art.button(c,710f,123f,92f,38f,"GUIDE",0xff527b97.toInt())
 
     }
@@ -726,7 +728,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 x in 352f..648f&&y in 270f..318f&&lan==null->confirmAction="restart"
                 x in 352f..648f&&y in 330f..378f->askExit()
                 y in 393f..428f&&x in 266f..490f->{sound?.settings(context)}
-                y in 393f..428f&&x in 510f..734f->{sound?.credits(context)}
+                y in 393f..428f&&x in 510f..734f->{sound?.openStudio(context)}
             }
             "result"->if(y in 372f..421f){if(lan==null&&x in 512f..750f)restart()else if(x in (if(lan==null)250f..488f else 365f..635f))exit()}
         };invalidate()
@@ -762,7 +764,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(actionMasked==MotionEvent.ACTION_UP){if(menuTouch==which)handleModal(which,x,y);menuTouch="";performClick()}
             return true
         }
-        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;var historyOpen=false;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems((Item.values().map{it.title+" — "+it.explanation}+listOf("Gate audio diagnostic — real gate cycle","Falling block rebound","Mystery crate collection","Copyable audio history")+HazardKind.values().map{it.title+" — "+if(it.damage>0)"${it.damage} HP · heavy"else "harmless"}).toTypedArray()){_,kind->when(kind){ITEM_TYPES->{engine.startGateLab();diagnostics=true};ITEM_TYPES+1->{engine.startReboundLab();diagnostics=true};ITEM_TYPES+2->{engine.startCrateLab();diagnostics=true};ITEM_TYPES+3->{if(sound!=null){historyOpen=true;sound.audioHistory(context){labDialogOpen=false;clock.reset()}}};else->if(kind<ITEM_TYPES)engine.equipPractice(kind)else HazardKind.values().getOrNull(kind-ITEM_TYPES-4)?.let{engine.startHazardLab(it);diagnostics=true}};lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNeutralButton("Item guide"){_,_->showGameGuide(context)}.setNegativeButton("Cancel",null).setOnDismissListener{if(!historyOpen){labDialogOpen=false;clock.reset()}}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
+        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;var historyOpen=false;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems((Item.values().map{it.title+" — "+it.explanation}+listOf("Gate audio diagnostic — real gate cycle","Falling block rebound","Mystery crate collection","Copyable audio history","Sound Studio")+HazardKind.values().map{it.title+" — "+if(it.damage>0)"${it.damage} HP · heavy"else "harmless"}).toTypedArray()){_,kind->when(kind){ITEM_TYPES->{engine.startGateLab();diagnostics=true};ITEM_TYPES+1->{engine.startReboundLab();diagnostics=true};ITEM_TYPES+2->{engine.startCrateLab();diagnostics=true};ITEM_TYPES+3->{if(sound!=null){historyOpen=true;sound.audioHistory(context){labDialogOpen=false;clock.reset()}}};ITEM_TYPES+4->{if(sound!=null){historyOpen=true;sound.openStudio(context){labDialogOpen=false;clock.reset()}}};else->if(kind<ITEM_TYPES)engine.equipPractice(kind)else HazardKind.values().getOrNull(kind-ITEM_TYPES-5)?.let{engine.startHazardLab(it);diagnostics=true}};lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNeutralButton("Item guide"){_,_->showGameGuide(context)}.setNegativeButton("Cancel",null).setOnDismissListener{if(!historyOpen){labDialogOpen=false;clock.reset()}}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
         if((actionMasked==MotionEvent.ACTION_DOWN||actionMasked==MotionEvent.ACTION_POINTER_DOWN)&&x in 548f..626f&&y in 44f..76f){menuTouch="";requestPause();return true}
         if(menuTouch.isNotEmpty()){if(actionMasked==MotionEvent.ACTION_UP)menuTouch="";return true}
         if(state.roundWinner!=-1||state.countdown>0f){clearControls();return true}
