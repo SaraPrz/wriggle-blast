@@ -138,12 +138,12 @@ internal class TacticalBot(private val rng:Random) {
         // Evaluate positions reachable in about half a second, not teleports.
         var best=0;var bestValue=Float.NEGATIVE_INFINITY
         for(dir in -1..1){
-            val speed=b.tricks.speed();val actualDir=b.tricks.movement(dir);val x=(b.x+actualDir*speed*.495f).coerceIn(lo,hi);var value=if(dir==0)3f else -2f
+            val speed=b.tricks.speed();val actualDir=b.tricks.movement(dir);val x=MineObstacle.resolve(b.tricks,b.x,(b.x+actualDir*speed*.495f).coerceIn(lo,hi),lo,hi);var value=if(dir==0)3f else -2f
             if(dir==previous&&dir!=0)value+=2f
             if(dir!=0&&previous!=0&&dir!=previous)value-=4f
             for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=CRATE_FLOAT))continue
                 val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,FallingMotion.gravity(d.crate));if(t>1.6f)continue
-                val at=(b.x+actualDir*speed*t).coerceIn(lo,hi);val distance=abs(at-d.x)
+                val at=MineObstacle.resolve(b.tricks,b.x,(b.x+actualDir*speed*t).coerceIn(lo,hi),lo,hi);val distance=abs(at-d.x)
                 if(d.crate&&b.mysteryRoom()){
                     val toward=(d.x-b.x)*actualDir>0f
                     val reachable=if(toward)(abs(d.x-b.x)-speed*t).coerceAtLeast(0f)else distance
@@ -157,7 +157,7 @@ internal class TacticalBot(private val rng:Random) {
                     if(abs(xx-at)<38f&&abs(yy-(b.water-17f))<35f){value-=40f;break}
                 }
             }
-            val q=b.tricks;if(q.fishTime in .001f..4.2f&&abs(x-q.fishX)<50f)value-=32f;if(q.minePhase==MinePhase.FLOATING&&abs(x-q.mineX)<45f)value-=45f;if(q.minePhase==MinePhase.TRIGGERED&&abs(x-q.mineX)<MINE_RADIUS+12f)value-=90f
+            val q=b.tricks;if(q.fishTime in .001f..4.2f&&abs(x-q.fishX)<50f)value-=32f;if(q.minePhase==MinePhase.FLOATING&&abs(x-q.mineX)<MINE_CONTACT+8f)value-=45f;if(q.minePhase==MinePhase.TRIGGERED&&abs(x-q.mineX)<MINE_RADIUS+12f)value-=90f
             for(c in state.cells)if(c.side==side&&c.y+65f>b.water&&abs(c.x-x)<48f)value-=12f
             value-=abs(x-(side*500f+250f))*.012f
             if(value>bestValue){bestValue=value;best=dir}
@@ -194,6 +194,8 @@ internal class TacticalBot(private val rng:Random) {
         val b=state.boats[1]
         if(easyRound!=state.round){easyRound=state.round;easyNext=3.5f;easyOffenseAt=14f;plan=null;move=0;charge=0f;easyMoveUntil=0f;easyBomb=false;easyCrateId=0;easyNextCollect=3.5f}
         if(state.time<3.5f)return Input(0,aim,false,fire,.5f,special,weapon)
+        // Only adapt to the new physical obstacle; keep accepted Easy policy otherwise.
+        if(b.tricks.minePhase==MinePhase.TRIGGERED&&abs(b.x-b.tricks.mineX)<MINE_RADIUS+20f){val away=if(b.x<b.tricks.mineX)-1 else 1;return Input(b.tricks.movement(away),aim,false,fire,.5f,special,weapon)}
         if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<52f&&it.y>b.water-155f}){special++;weapon=4;easyNext=max(easyNext,state.time+1f);return Input(0,aim,false,fire,.5f,special,weapon)}
         moveClock-=dt
         if(moveClock<=0f){

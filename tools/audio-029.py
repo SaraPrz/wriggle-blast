@@ -60,6 +60,8 @@ for kind in ["anvil","safe"]:
 exact("tire_fall","tire_bounce");exact("tire_impact","tire_bounce")
 layers("tire_water",[("tire_bounce",0,.8),("small_splash",.07,.6)],.55)
 exact("hazard_settle","heavy_object_splash")
+exact("hazard_settle_light","small_splash")
+exact("block_rebound_water","small_splash")
 layers("block_rebound",[("fx_1",0,.8),("fx_20",.03,.22)],.36,.12)
 # Original non-composition instrument gestures; each object has its own descent and collision.
 for kind in ["piano","guitar","drums"]:

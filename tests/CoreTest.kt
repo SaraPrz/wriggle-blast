@@ -1407,7 +1407,7 @@ fun main() {
         for(protection in 0..2)for(move in listOf(-1,0,1)){
             val e=Engine(1191);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
             if(protection==1){b.shieldTime=11f;b.shieldHits=2};if(protection==2)b.invuln=5f
-            val d=Debris(0,b.x,b.water-62f,265f,0,id=700,groupId=701,responsible=1);s.debris+=d
+            val d=Debris(0,b.x,b.water-110f,265f,0,id=700,groupId=701,responsible=1);s.debris+=d
             val initial=b.water;var n=0
             while(!d.contactResolved&&n++<25)e.step(FlightPhysics.DT,listOf(Input(move=move),Input()))
             check(d.contactResolved&&d in s.debris&&d.vy<0f&&d.y<=b.water-55f+.1f)
@@ -1418,6 +1418,8 @@ fun main() {
             repeat(240){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
             check(b.hp==hp&&d !in s.debris&&abs(b.water+b.waterSurge-initial)<.01f)
             check(s.fallEvents.count{it.source==700&&it.stage==FallAudioStage.REBOUND.ordinal}==1)
+            check(s.fallEvents.single{it.source==700&&it.stage==FallAudioStage.REBOUND.ordinal}.outcome==when(protection){0->16;1->-1;else->-2})
+            check(s.fallEvents.count{it.source==700&&it.stage==FallAudioStage.WATER.ordinal}==1)
         }
     }
     test("all seven production hazards keep heavy weighting ownership and distinct descent audio"){
@@ -1433,6 +1435,30 @@ fun main() {
             println("HAZARD "+k.title+" hp="+st.boats[0].hp+" keys="+events.map{FallAudioRules.key(it)})
             val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==st)
         }
+    }
+    test("Mine fair placement leaves an escape corridor, Freeze and Reverse preserve solid retreat"){
+        for(seed in 0..39)for(x in listOf(530f,585f,750f,915f,970f)){
+            val e=Engine(seed);val s=e.state;val b=s.boats[1];b.x=x;s.boats[0].collect(8)
+            e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=8),Input()))
+            val mx=b.tricks.mineX;check(mx-530f>=MINE_RADIUS&&970f-mx>=MINE_RADIUS&&abs(mx-x)>=85f)
+        }
+        val e=Engine(1194);val s=e.state;val b=s.boats[0];val q=b.tricks;q.mineX=250f;q.minePhase=MinePhase.TRIGGERED;q.mineTime=MINE_FUSE_SECONDS;q.mineY=b.water-3f;b.x=250f-MINE_CONTACT
+        q.freezeTime=.3f;repeat(12){e.step(FlightPhysics.DT,listOf(Input(move=1,controlEpoch=q.controlEpoch),Input()));check(abs(b.x-(250f-MINE_CONTACT))<.1f)}
+        repeat(15){e.step(FlightPhysics.DT,listOf(Input(controlEpoch=q.controlEpoch),Input()))}
+        q.reverseTime=2.5f;repeat(20){e.step(FlightPhysics.DT,listOf(Input(move=1,controlEpoch=q.controlEpoch,aimEpoch=q.aimEpoch),Input()))}
+        check(b.x<250f-MINE_RADIUS&&b.hp==100)
+        while(q.minePhase==MinePhase.TRIGGERED)e.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(b.hp==100)
+    }
+    test("strict lifecycle audio mapping and rejected comparison persistence"){
+        for(k in Item.values()){val ev=ItemEvent(1,0,1,k.ordinal,ItemStage.ACTIVATED.ordinal,0f,0f);check(ItemAudioRules.key(ev)==k.audioKey)}
+        fun key(kind:Int,stage:ItemStage,amount:Float=0f)=ItemAudioRules.key(ItemEvent(1,0,1,kind,stage.ordinal,amount,0f))
+        check(key(8,ItemStage.EXPLODED)=="mine_explosion"&&key(8,ItemStage.HIT)==null&&key(8,ItemStage.PROTECTED)==null&&key(8,ItemStage.SHIELDED)==null&&key(8,ItemStage.MISSED)==null)
+        check(key(5,ItemStage.ACTIVATED)=="laser_fire"&&key(10,ItemStage.ACTIVATED)=="freeze_activate"&&key(10,ItemStage.EXPIRED)=="freeze_expire")
+        check(key(7,ItemStage.HIT)=="fish_contact"&&key(2,ItemStage.HIT)==null&&key(4,ItemStage.SHIELDED,1f)=="shield_absorb"&&key(4,ItemStage.SHIELDED)=="shield_break")
+        check(CueChoices.rejected("reject_both")&&!CueChoices.rejected(null)&&CueChoices.selected("mine_explosion","reject_both","fallback")=="wb29_mine_explosion")
+        check(FallAudioRules.key(FallAudioEvent(1,1,0,HazardKind.DUCK.ordinal,FallAudioStage.DESCENT.ordinal,0f))=="duck_fall")
+        check(FallAudioRules.key(FallAudioEvent(2,1,0,-1,FallAudioStage.WATER.ordinal,0f))=="block_rebound_water")
     }
     println("$passed tests passed")
 }

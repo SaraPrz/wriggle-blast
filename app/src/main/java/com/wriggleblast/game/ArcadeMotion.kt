@@ -63,20 +63,45 @@ internal object FallingMotion {
         if(d.x<lo||d.x>hi){d.x=d.x.coerceIn(lo,hi);d.vx*=-.35f}
         d.vx*=exp(-dt*.65f);d.angle+=d.spin*dt
     }
-    // Relative swept contact against captain/hull envelope. Resolve to the entry face,
-    // using the boat's velocity to choose a lateral rebound. Only first contact damages.
+    // Swept relative contact against a rounded captain envelope plus the visible hull.
+    // These are common, conservative gameplay shapes; visual springs remain cosmetic.
+    private data class Contact(val time:Float,val x:Float,val y:Float,val nx:Float,val ny:Float)
     fun rebound(d:Debris,oldX:Float,oldY:Float,boatOldX:Float,oldWater:Float,boatX:Float,water:Float,boatV:Float):Boolean{
-        val left=-43f;val right=43f;val top=-55f;val bottom=8f
         val ax=oldX-boatOldX;val ay=oldY-oldWater;val bx=d.x-boatX;val by=d.y-water
-        var enter=0f;var exit=1f;var face=0
-        fun axis(a:Float,b:Float,lo:Float,hi:Float,lowFace:Int,highFace:Int):Boolean{val delta=b-a;if(abs(delta)<.00001f)return a in lo..hi;val u=(lo-a)/delta;val v=(hi-a)/delta;val start=min(u,v);if(start>enter){enter=start;face=if(delta>0f)lowFace else highFace};exit=min(exit,max(u,v));return enter<=exit&&exit>=0f&&enter<=1f}
-        if(!axis(ax,bx,left,right,1,2)||!axis(ay,by,top,bottom,3,4))return false
-        if(face==0){if(ax !in left..right||ay !in top..bottom)return false;face=if(ay<=-17f)3 else if(ax<0f)1 else 2}
+        // Captain head is centered about 54 units above water, with 28/31 radii,
+        // expanded by the 17-unit falling tile. Hull half-width is 49+17.
+        fun head():Contact?{
+            val rx=45f;val ry=48f;val cy=-54f
+            val x=ax/rx;val y=(ay-cy)/ry;val dx=(bx-ax)/rx;val dy=(by-ay)/ry
+            val a=dx*dx+dy*dy;val b=2f*(x*dx+y*dy);val c=x*x+y*y-1f
+            val time=if(c<=0f)0f else {if(a<1e-8f)return null;val det=b*b-4f*a*c;if(det<0f)return null;(-b-sqrt(det))/(2f*a)}
+            if(time !in 0f..1f)return null
+            var u=x+dx*time;var v=y+dy*time;val len=hypot(u,v)
+            if(len<.0001f){u=0f;v=-1f}else{u/=len;v/=len}
+            val nx=u/rx;val ny=v/ry;val nl=hypot(nx,ny)
+            return Contact(time,u*rx,cy+v*ry,nx/nl,ny/nl)
+        }
+        fun hull():Contact?{
+            val left=-66f;val right=66f;val top=-33f;val bottom=8f
+            var enter=0f;var exit=1f;var face=0
+            fun axis(a:Float,b:Float,lo:Float,hi:Float,lowFace:Int,highFace:Int):Boolean{val delta=b-a;if(abs(delta)<.00001f)return a in lo..hi;val u=(lo-a)/delta;val v=(hi-a)/delta;val start=min(u,v);if(start>enter){enter=start;face=if(delta>0f)lowFace else highFace};exit=min(exit,max(u,v));return enter<=exit&&exit>=0f&&enter<=1f}
+            if(!axis(ax,bx,left,right,1,2)||!axis(ay,by,top,bottom,3,4))return null
+            if(face==0){if(ax !in left..right||ay !in top..bottom)return null;face=if(ay<0f)3 else if(ax<0f)1 else 2}
+            val x=ax+(bx-ax)*enter;val y=ay+(by-ay)*enter
+            return when(face){1->Contact(enter,left,y,-1f,0f);2->Contact(enter,right,y,1f,0f);3->Contact(enter,x,top,0f,-1f);else->Contact(enter,x,bottom,0f,1f)}
+        }
+        val a=head();val h=hull();val contact=if(a!=null&&(h==null||a.time<=h.time))a else h?:return false
+        // Resolve position to the actual entry surface. A shallow follow-up deflection
+        // sends already-resolved debris away instead of continually launching it upward.
         val lo=d.side*500f+22f;val hi=d.side*500f+478f
-        var direction=if(ax<0f)-1f else if(ax>0f)1f else if(boatV>0f)-1f else if(d.vx<0f)-1f else 1f
-        if(boatX+direction*55f !in lo..hi)direction=-direction
-        val speed=max(95f,abs(d.vx-boatV)*.55f+65f).coerceAtMost(190f)
-        when(face){1,2->{val sign=if(face==1)-1f else 1f;val boundary=boatX+sign*43.2f;if(boundary in lo..hi){d.x=boundary;direction=sign}else{d.y=water+top-.2f};d.vy=-min(115f,max(55f,abs(d.vy)*.38f))};else->{d.y=water+(if(face==4)bottom+.2f else top-.2f);d.vy=if(face==4)max(40f,abs(d.vy)*.4f)else -min(if(d.contactResolved)85f else 155f,max(65f,abs(d.vy)*.52f))}}
+        var direction=when{d.contactResolved&&abs(boatV)>20f->-sign(boatV);contact.nx<-.10f->-1f;contact.nx>.10f->1f;abs(boatV)>20f->-sign(boatV);d.vx<0f->-1f;else->1f}
+        if(boatX+direction*70f !in lo..hi)direction=-direction
+        d.x=boatX+contact.x+contact.nx*.35f;d.y=water+contact.y+contact.ny*.35f
+        if(d.x !in lo..hi){d.x=d.x.coerceIn(lo,hi);d.y=min(d.y,water-102.35f)}
+        val relX=d.vx-boatV;val dot=relX*contact.nx+d.vy*contact.ny
+        val reflectedY=d.vy-(if(dot<0f)1.48f*dot*contact.ny else 0f)
+        val speed=max(if(d.contactResolved)150f else 105f,abs(relX)*.55f+65f).coerceAtMost(200f)
+        d.vy=if(contact.ny>.5f)max(35f,reflectedY) else -min(if(d.contactResolved)48f else 155f,max(if(d.contactResolved)28f else 65f,abs(reflectedY)))
         d.vx=direction*speed;d.spin=(direction*(95f+speed*.65f)).coerceIn(-240f,240f);return true
     }
     fun land(d:Debris,water:Float){d.waterAge=0f;d.y=water;d.vy=0f;d.spin*=.48f;d.vx*=.3f}
@@ -190,7 +215,7 @@ internal object MineObstacle {
     }
 }
 internal enum class FallAudioStage { DESCENT, BOAT, WATER, BOUNCE, SETTLE, REBOUND }
-data class FallAudioEvent(val id:Int,val source:Int,val side:Int,val kind:Int,val stage:Int,val at:Float)
+data class FallAudioEvent(val id:Int,val source:Int,val side:Int,val kind:Int,val stage:Int,val at:Float,val outcome:Int=0)
 enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val damage:Int,val floatTime:Float,val spin:Float,val title:String,val cue:String){
     ANVIL(1000f,420f,25f,22,0f,75f,"Anvil","anvil"),
     SAFE(850f,380f,26f,18,0f,42f,"Safe","safe"),
@@ -209,7 +234,7 @@ enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val 
     }
 }
 internal object FallAudioRules {
-    fun key(event:FallAudioEvent):String?{val stage=FallAudioStage.values().getOrNull(event.stage)?:return null;if(event.kind==-1)return if(stage==FallAudioStage.REBOUND)"block_rebound"else null;val kind=HazardKind.values().getOrNull(event.kind)?:return null;return when(stage){FallAudioStage.DESCENT->kind.descentCue;FallAudioStage.BOAT->kind.impactCue;FallAudioStage.WATER,FallAudioStage.BOUNCE->kind.cue+"_water";FallAudioStage.SETTLE->"hazard_settle";else->null}}
+    fun key(event:FallAudioEvent):String?{val stage=FallAudioStage.values().getOrNull(event.stage)?:return null;if(event.kind==-1)return when(stage){FallAudioStage.REBOUND->"block_rebound";FallAudioStage.WATER->"block_rebound_water";else->null};val kind=HazardKind.values().getOrNull(event.kind)?:return null;return when(stage){FallAudioStage.DESCENT->kind.descentCue;FallAudioStage.BOAT->kind.impactCue;FallAudioStage.WATER,FallAudioStage.BOUNCE->kind.cue+"_water";FallAudioStage.SETTLE->if(kind.damage>0)"hazard_settle"else "hazard_settle_light";else->null}}
 }
 data class Hazard(val id:Int,val side:Int,val kind:HazardKind,val x:Float,var y:Float=25f,var vy:Float=0f,var angle:Float=0f,var spin:Float=0f,var warning:Float=0f,var waterAge:Float=-1f,var contacted:Boolean=false,var bounced:Boolean=false,val shotId:Int=0,val escapedAt:Float=-1f,var elapsed:Float=0f,var descentSent:Boolean=false)
 internal object HazardMotion {
@@ -404,4 +429,22 @@ internal object CueChoices {
     fun candidates(event:String)=options[event]?:emptyList()
     fun rejected(saved:String?)=saved=="reject_both"
     fun selected(event:String,saved:String?,fallback:String):String{val choices=candidates(event);return if(choices.isEmpty())fallback else saved?.takeIf{it in choices}?:choices.first()}
+}
+
+
+internal object ItemAudioRules {
+    fun key(ev:ItemEvent):String?{val kind=ev.kind;val stage=ItemStage.values().getOrNull(ev.stage)?:return null
+        return when(stage){
+            ItemStage.ACTIVATED->Item.values().getOrNull(kind)?.audioKey
+            ItemStage.ARMED->when(kind){7->"fish_armed";8->"mine_armed";else->null}
+            ItemStage.HIT->if(kind==7)"fish_contact"else null
+            ItemStage.SHIELDED->if(kind==4){if(ev.amount<=0f)"shield_break"else "shield_absorb"}else null
+            ItemStage.PROTECTED->if(kind==8)null else "item_protected"
+            ItemStage.WATER_ENTRY->if(kind==8)"mine_splash"else null
+            ItemStage.TRIGGERED->if(kind==8)"mine_fuse"else null
+            ItemStage.EXPLODED->if(kind==8)"mine_explosion"else null
+            ItemStage.MISSED->null
+            ItemStage.EXPIRED->when(kind){4->"shield_expire";7->"fish_expire";8->"mine_expire";9->"reverse_expire";10->"freeze_expire";11->"turbo_expire";else->null}
+        }
+    }
 }
