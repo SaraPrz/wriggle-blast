@@ -103,4 +103,6 @@ with zipfile.ZipFile(apk_path) as apk:
         samples=array.array("h");samples.frombytes(raw)
         duration=len(samples)/44100;rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768;peak=max(abs(x) for x in samples)/32768
         assert duration>.04 and rms>.001 and peak<.999,(key,duration,rms,peak)
-        print(f"APK_POLISH028 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f} estimatedDigitalRms={rms*.7*.84:.5f}")
+        event=key.removesuffix("_a")
+        gain=.95 if event.startswith("gate_") else {"block_match_small":.62,"block_match_medium":.72,"block_match_large":.82}.get(event,.84)
+        print(f"APK_POLISH028 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f} estimatedDigitalRms={rms*.7*gain:.5f}")

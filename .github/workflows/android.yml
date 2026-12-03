@@ -24,8 +24,7 @@ permissions:
   contents: write
 concurrency:
   group: wriggle-signed-release
-  # Unpublished validation only: supersede stale candidates. Restore false at release unlock.
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest

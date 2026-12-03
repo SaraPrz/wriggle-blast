@@ -6,7 +6,7 @@ import kotlin.random.Random
  * within a difficulty; only policy differs. Time cap explicitly censors unfinished matches. */
 internal fun runDifficultyComparison(){
     for(level in BotDifficulty.values())for(policy in 0..1){
-        var launches=0;var attackAttempts=0;var boatOpportunities=0;var contacts=0;var hits=0;var hpLoss=0;var blocks=0;var stationary=0;var active=0;var completed=0;var seconds=0f;var rounds=0;var reactions=0;var responseTicks=0;var responses=0;var interference=0;var defensive=0;var shieldAbsorptions=0
+        var launches=0;var attackAttempts=0;var boatOpportunities=0;var contacts=0;var hits=0;var hpLoss=0;var blocks=0;var stationary=0;var active=0;var completed=0;var seconds=0f;var rounds=0;var reactions=0;var responseTicks=0;var responses=0;var interference=0;var defensive=0;var shieldAbsorptions=0;var directHpLoss=0;var mineHits=0;var fishHits=0;var tideRise=0f
         val pickups=IntArray(ITEM_TYPES);val uses=IntArray(ITEM_TYPES)
         for(seed in 920..922){
             val e=Engine(seed,bestOf=3,pacing=MatchPacing.cpu(level))
@@ -39,16 +39,16 @@ internal fun runDifficultyComparison(){
                 }
                 e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f,special=special,weapon=weapon,bombSelected=bomb,lightningSelected=laser,shotgunSelected=shotgun,aimEpoch=player.tricks.aimEpoch,controlEpoch=player.tricks.controlEpoch),ai))
                 if(b.launchSerial>before)launches++
-                if(b.impactSerial>beforeImpact){blocks+=b.matchCount+b.detachedCount;if(e.lastImpact[1]?.kind==HitKind.BOAT&&e.lastImpact[1]?.side==0){contacts++;if(player.hp<beforeHP)hits++}}
+                if(b.impactSerial>beforeImpact){blocks+=b.matchCount+b.detachedCount;if(e.lastImpact[1]?.kind==HitKind.BOAT&&e.lastImpact[1]?.side==0){contacts++;if(player.hp<beforeHP){hits++;directHpLoss+=beforeHP-player.hp}}}
                 if(player.hp<beforeHP)hpLoss+=beforeHP-player.hp
                 if(canAct(s,1)){active++;if(abs(b.velocityX)<5f)stationary++}
-                for(ev in s.itemEvents)if(ev.id>seenEvent){seenEvent=ev.id;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(1,7,8,9,10))interference++;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(2,3,4,11))defensive++;if(ev.target==1&&ev.kind==4&&ev.stage==ItemStage.SHIELDED.ordinal)shieldAbsorptions++}
+                for(ev in s.itemEvents)if(ev.id>seenEvent){seenEvent=ev.id;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(1,7,8,9,10))interference++;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(2,3,4,11))defensive++;if(ev.target==1&&ev.kind==4&&ev.stage==ItemStage.SHIELDED.ordinal)shieldAbsorptions++;if(ev.actor==1&&ev.target==0&&ev.stage==ItemStage.HIT.ordinal){if(ev.kind==8)mineHits++;if(ev.kind==7)fishHits++};if(ev.actor==1&&ev.kind==1&&ev.stage==ItemStage.ACTIVATED.ordinal)tideRise+=ev.amount}
                 tick++
             }
             seconds+=tick/60f;rounds+=e.roundDurations.size;if(s.winner!=-1)completed++
             for(k in 0 until ITEM_TYPES){pickups[k]+=e.pickups[1][k];uses[k]+=e.itemUses[1][k]}
         }
-        println("DIFFICULTY028 policy=$policy level=$level complete=$completed/3 rounds=$rounds seconds=$seconds launches=$launches attackAttempts=$attackAttempts predictedBoat=$boatOpportunities contacts=$contacts damagingContacts=$hits totalPlayerHpLoss=$hpLoss blocks=$blocks pickups="+pickups.joinToString("/")+" uses="+uses.joinToString("/")+" opponentUtilityActivations=$interference defensiveActivations=$defensive shieldAbsorptions=$shieldAbsorptions stationaryPct="+(100f*stationary/active.coerceAtLeast(1))+" incoming=$reactions movementResponses=$responses meanMovementSeconds="+(responseTicks/60f/responses.coerceAtLeast(1)))
+        println("DIFFICULTY028 policy=$policy level=$level complete=$completed/3 rounds=$rounds seconds=$seconds launches=$launches attackAttempts=$attackAttempts predictedBoat=$boatOpportunities contacts=$contacts damagingContacts=$hits totalPlayerHpLoss=$hpLoss blocks=$blocks pickups="+pickups.joinToString("/")+" uses="+uses.joinToString("/")+" opponentUtilityActivations=$interference defensiveActivations=$defensive shieldAbsorptions=$shieldAbsorptions directHpLoss=$directHpLoss mineHits=$mineHits fishHits=$fishHits tideRise=$tideRise stationaryPct="+(100f*stationary/active.coerceAtLeast(1))+" incoming=$reactions movementResponses=$responses meanMovementSeconds="+(responseTicks/60f/responses.coerceAtLeast(1)))
         check(launches>0&&active>0&&blocks>0)
     }
 }

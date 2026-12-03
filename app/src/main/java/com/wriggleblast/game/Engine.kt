@@ -658,7 +658,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(b.hp==0)beginDeath(side,cause)else burst(b.x,b.water-15f,0)
         return before-b.hp
     }
-    private fun burst(x:Float,y:Float,c:Int,kind:Int=0) { state.bursts+=Burst(x,y,c,if(kind in 15..19)1.3f else if(kind==2).55f else if(kind in 4..6||kind in 12..14).7f else if(kind==7).46f else .38f,kind,nextEventId++) }
+    private fun burst(x:Float,y:Float,c:Int,kind:Int=0) { state.bursts+=Burst(x,y,c,if(kind in 15..19)1.3f else if(kind==2).55f else if(kind in 4..6||kind in 12..14).7f else if(kind==7).46f+(nextEventId%3)*.022f else .38f,kind,nextEventId++) }
     private fun neighbors(c:Cell):List<Cell> = state.cells.filter { it.side==c.side && it!==c && (it.x-c.x).pow(2)+(it.y-c.y).pow(2)<40f.pow(2) }
     private fun flood(start:List<Cell>, allowed:(Cell)->Boolean):Set<Cell> {
         val found=linkedSetOf<Cell>(); val q=ArrayDeque<Cell>(); start.forEach { if(allowed(it) && found.add(it)) q.add(it) }

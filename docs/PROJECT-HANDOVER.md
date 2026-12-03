@@ -192,3 +192,40 @@ Added shared eight-second post-effect immunity for Reverse and Freeze (neither c
 
 ### Validation queue recovery
 Build 74 passed JVM tests but stalled in system dependency installation; build 75 was superseded in the GitHub concurrency queue. During unpublished validation only, stale CI runs can now be superseded, runner-provided FFmpeg/FFprobe are reused, and installation has bounded timeout/retries. Restore non-cancelling concurrency before unlocking publication. Expanded paired benchmark logs accepted offensive/defensive utility activations and Shield absorption; guide states shared control immunity and gate/water behavior. No release enabled.
+
+### Build 77 verified internal candidate
+Build 77 (run 47168649214, job 144475836327, source 3e1ea0dd2211b843ec3c188dc77bd3fc760b595d) passed 120 tests, Android compile, signing and signed APK audio verification; versionCode40, app ID unchanged, signer 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555; 840 trajectories zero maximum error. No publication. Main c30c5cc584f9da3b1cfda8827f06365b597b1fc9 unchanged, both archive Git blob hashes and sizes unchanged. Detailed CI telemetry below; policy 0 old v0.27 on common current engine, policy 1 new policy. 600s cap censors incomplete matches; observed movement not proof of causal reaction. Gross HP loss includes environmental damage. Hard's direct contacts/completion did not improve vs old Hard; nevertheless new Hard has more opponent-directed shots and block clears per minute than new Medium, and moves more. Earlier extended pacing run is a different scripted strategy and not the paired benchmark.
+
+```
+840 controlled trajectories, maximum error 0.0 units; bounce/cross cases observed
+ACTIVE EASY seconds=225.00462 launches=57 matches=22 enemyImpacts=9 damage=152 items=12
+ACTIVE NORMAL seconds=225.00462 launches=75 matches=24 enemyImpacts=22 damage=116 items=19
+ACTIVE HARD seconds=225.00462 launches=73 matches=27 enemyImpacts=27 damage=132 items=25
+MINE protection=0 startHP=100 finalHP=74 distance=31.304352 outcome=HIT
+MINE protection=1 startHP=100 finalHP=100 distance=31.304352 outcome=SHIELDED
+MINE protection=2 startHP=100 finalHP=100 distance=31.304352 outcome=PROTECTED
+MINE protection=4 startHP=100 finalHP=100 distance=152.9754 outcome=MISSED
+INCOMING policy=0 kind=0 trials=60 potential=60 damaging=29 hpLoss=754 meanFlight=1.3844904 gate=60 hits=42 dodges=18 protected=13 stationaryPct=77.33093 meanResponse=0.13055556 responses=24
+INCOMING policy=1 kind=0 trials=60 potential=60 damaging=35 hpLoss=910 meanFlight=1.3781477 gate=60 hits=48 dodges=12 protected=13 stationaryPct=90.35176 meanResponse=0.059523802 responses=21
+INCOMING policy=2 kind=0 trials=60 potential=60 damaging=35 hpLoss=910 meanFlight=1.2762494 gate=60 hits=48 dodges=12 protected=13 stationaryPct=89.80256 meanResponse=0.059523802 responses=21
+INCOMING policy=0 kind=1 trials=60 potential=60 damaging=29 hpLoss=1218 meanFlight=1.3879625 gate=60 hits=40 dodges=20 protected=11 stationaryPct=74.915184 meanResponse=0.16266666 responses=25
+INCOMING policy=1 kind=1 trials=60 potential=60 damaging=37 hpLoss=1554 meanFlight=1.3762033 gate=60 hits=49 dodges=11 protected=12 stationaryPct=90.41868 meanResponse=0.09848485 responses=22
+INCOMING policy=2 kind=1 trials=60 potential=60 damaging=37 hpLoss=1554 meanFlight=1.2747217 gate=60 hits=49 dodges=11 protected=12 stationaryPct=89.87617 meanResponse=0.09848485 responses=22
+INCOMING policy=0 kind=2 trials=111 potential=111 damaging=79 hpLoss=1817 meanFlight=0.0 gate=111 hits=111 dodges=0 protected=32 stationaryPct=66.666664 meanResponse=0.01666667 responses=37
+INCOMING policy=1 kind=2 trials=111 potential=111 damaging=79 hpLoss=1817 meanFlight=0.0 gate=111 hits=111 dodges=0 protected=32 stationaryPct=66.666664 meanResponse=0.01666667 responses=37
+INCOMING policy=2 kind=2 trials=111 potential=111 damaging=79 hpLoss=1817 meanFlight=0.0 gate=111 hits=111 dodges=0 protected=32 stationaryPct=66.666664 meanResponse=0.01666667 responses=37
+INCOMING policy=0 kind=3 trials=111 potential=111 damaging=79 hpLoss=2370 meanFlight=0.0 gate=111 hits=111 dodges=0 protected=32 stationaryPct=66.666664 meanResponse=0.01666667 responses=37
+INCOMING policy=1 kind=3 trials=111 potential=111 damaging=79 hpLoss=2370 meanFlight=0.0 gate=111 hits=111 dodges=0 protected=32 stationaryPct=66.666664 meanResponse=0.01666667 responses=37
+INCOMING policy=2 kind=3 trials=111 potential=111 damaging=79 hpLoss=2370 meanFlight=0.0 gate=111 hits=111 dodges=0 protected=32 stationaryPct=66.666664 meanResponse=0.01666667 responses=37
+PACERESULT completed=3/3 matchSeconds=454.9/458.85/483.61667 roundSeconds=170.11925/197.19597/222.00658/223.47289/271.4112/273.04413 cpuShotsPerMinute=15.242956
+DIFFICULTY028 policy=0 level=EASY complete=0/3 rounds=1 seconds=1800.0 launches=465 attackAttempts=29 predictedBoat=4 contacts=7 damagingContacts=7 totalPlayerHpLoss=966 blocks=1262 pickups=17/12/8/14/11/10/9/20/8/15/14/20 uses=17/6/6/10/5/10/9/15/5/11/11/17 opponentUtilityActivations=48 defensiveActivations=38 shieldAbsorptions=5 stationaryPct=96.19214 incoming=1 movementResponses=0 meanMovementSeconds=0.0
+DIFFICULTY028 policy=1 level=EASY complete=0/3 rounds=2 seconds=1800.0 launches=469 attackAttempts=32 predictedBoat=4 contacts=2 damagingContacts=2 totalPlayerHpLoss=906 blocks=1364 pickups=5/20/4/6/15/9/13/19/14/12/19/8 uses=5/14/2/4/7/9/13/15/8/6/15/8 opponentUtilityActivations=58 defensiveActivations=21 shieldAbsorptions=9 stationaryPct=96.167984 incoming=5 movementResponses=0 meanMovementSeconds=0.0
+DIFFICULTY028 policy=0 level=NORMAL complete=2/3 rounds=5 seconds=1631.55 launches=476 attackAttempts=160 predictedBoat=39 contacts=20 damagingContacts=15 totalPlayerHpLoss=1460 blocks=1474 pickups=24/11/11/12/13/11/19/18/11/11/22/15 uses=16/0/9/0/2/11/19/17/11/11/18/14 opponentUtilityActivations=57 defensiveActivations=25 shieldAbsorptions=2 stationaryPct=95.38056 incoming=1 movementResponses=0 meanMovementSeconds=0.0
+DIFFICULTY028 policy=1 level=NORMAL complete=1/3 rounds=6 seconds=1698.95 launches=498 attackAttempts=160 predictedBoat=32 contacts=23 damagingContacts=17 totalPlayerHpLoss=1486 blocks=1390 pickups=18/13/17/11/10/7/19/8/14/16/13/16 uses=15/0/14/0/3/7/19/8/14/16/12/15 opponentUtilityActivations=50 defensiveActivations=32 shieldAbsorptions=2 stationaryPct=95.0013 incoming=1 movementResponses=1 meanMovementSeconds=0.28333333
+DIFFICULTY028 policy=0 level=HARD complete=3/3 rounds=6 seconds=1176.6833 launches=377 attackAttempts=152 predictedBoat=30 contacts=23 damagingContacts=19 totalPlayerHpLoss=1500 blocks=1126 pickups=17/11/9/12/13/13/12/11/13/14/11/19 uses=10/0/5/1/3/13/12/11/13/14/9/17 opponentUtilityActivations=47 defensiveActivations=26 shieldAbsorptions=2 stationaryPct=87.69977 incoming=2 movementResponses=0 meanMovementSeconds=0.0
+DIFFICULTY028 policy=1 level=HARD complete=2/3 rounds=6 seconds=1376.1001 launches=427 attackAttempts=150 predictedBoat=34 contacts=17 damagingContacts=14 totalPlayerHpLoss=1698 blocks=1416 pickups=20/14/18/13/17/13/20/13/21/14/16/13 uses=8/0/10/3/5/12/20/13/21/12/14/12 opponentUtilityActivations=60 defensiveActivations=30 shieldAbsorptions=4 stationaryPct=85.10162 incoming=2 movementResponses=1 meanMovementSeconds=0.0
+120 tests passed
+```
+
+### Final presentation candidate
+Irregular cached fracture masks preserve original tile surfaces, brief staggered group destruction without changing colliders, clearer Shotgun muzzle fan and terminal impact without changing instant damage, accepted item activation pulse beside captain when not aiming. Gate emits actual dry-closure/open transitions during open phase; extra legacy previews collapsed, corrected per-event digital gain estimates and fallback keys. Expanded paired telemetry with direct HP losses and actual mine/fish hit counts. Non-cancelling concurrency restored; publication remains locked until final exact candidate passes CI. See AUDIO-028-VALIDATION.md and PLAYTEST-028.md. No physical screenshot/audio or device acceptance claimed.

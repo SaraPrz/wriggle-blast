@@ -214,7 +214,7 @@ internal class DuelAudio(private val context:Context) {
             val gain=(.84f*sfx/100f*duck).coerceIn(0f,.84f);val side=pan.coerceIn(-1f,1f)
             val stream=if(loaded)itemPool.play(id,gain*(1f-max(0f,side)*.35f),gain*(1f-max(0f,-side)*.35f),8,0,1f)else 0
             if(stream>0){itemStreams.add(stream);if(itemStreams.size>5)itemStreams.removeAt(0);polishLast[slot]=now;itemReport("$name $resource PLAYED stream=$stream gain=$gain priority=8 ready=$loaded duck=$duck pan=$side");return}
-            val result=legacy(when{ name=="mine_explosion"->BLAST;name=="mine_splash"->SPLASH;name=="mine_fuse"->CHARGE;name.startsWith("mine")->THUD;name.startsWith("fish")||name.startsWith("piranha")->SPLASH;name.startsWith("turbo")||name.startsWith("tide")->SURGE;name.startsWith("reverse")->BOING;name.startsWith("freeze")->GEM;name.startsWith("shield")->SHIELD;name.startsWith("heal")->REPAIR;name.startsWith("pump")->PUMP;name.startsWith("laser")->CHARGE;name.startsWith("shotgun")->SHOT;name.startsWith("bomb")->BOMB_LAUNCH;else->fallback},.80f,1f,pan);itemReport("$name "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
+            val result=legacy(when{ name=="mystery_reveal"->PICKUP;name=="mine_explosion"->BLAST;name=="mine_splash"->SPLASH;name=="mine_fuse"->CHARGE;name.startsWith("mine")->THUD;name.startsWith("fish")||name.startsWith("piranha")->SPLASH;name.startsWith("turbo")||name.startsWith("tide")->SURGE;name.startsWith("reverse")->BOING;name.startsWith("freeze")->GEM;name.startsWith("shield")->SHIELD;name.startsWith("heal")->REPAIR;name.startsWith("pump")->PUMP;name.startsWith("laser")->CHARGE;name.startsWith("shotgun")->SHOT;name.startsWith("bomb")->BOMB_LAUNCH;else->fallback},.80f,1f,pan);itemReport("$name "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
         }
         attempt(false);return true
     }
@@ -366,7 +366,7 @@ internal class DuelAudio(private val context:Context) {
         }})
         body.addView(TextView(ctx).apply{text="SOUND LAB · LIVE EVENT COMPARISON";textSize=18f})
         body.addView(TextView(ctx).apply{text="Choose an event, then tap a candidate to hear and save that sound for gameplay. Same playback path, volume and event gain. A is the v0.28 material mix; B is the previous mix. Individual choices override the style for that event.";textSize=14f})
-        val events=(listOf("gate_open","gate_close","gate_relocate")+importantKeys.sorted()+listOf("block_match_small","block_match_medium","block_match_large")).distinct().filter{it!="mine_contact"}
+        val events=(listOf("gate_open","gate_close","gate_relocate")+importantKeys.sorted()+listOf("block_match_small","block_match_medium","block_match_large")).distinct().filter{it!="mine_contact"&&it!="mine_armed"}
         val eventSpinner=Spinner(ctx);eventSpinner.adapter=ArrayAdapter(ctx,android.R.layout.simple_spinner_dropdown_item,events.map{it.replace('_',' ')})
         body.addView(eventSpinner)
         val chosenCue=TextView(ctx).apply{textSize=14f};body.addView(chosenCue)
@@ -379,7 +379,7 @@ internal class DuelAudio(private val context:Context) {
             candidates.removeAllViews()
             for((i,resource) in resources.withIndex())candidates.addView(Button(ctx).apply{isAllCaps=false;text=(if(resource==chosenResource(key,fallback))"✓ "else "")+('A'+i)+" · "+resource;setOnClickListener{
                 if(CueChoices.candidates(key).isNotEmpty())prefs.edit().putString("cue28_"+key,resource).apply()
-                requestFocus();event(key,if(key=="mine_explosion")BLAST else POWER,.65f);redrawCue()
+                requestFocus();event(key,when{key=="mine_explosion"->BLAST;key=="mystery_reveal"->PICKUP;key.startsWith("block_match")->GEM;else->POWER},.65f);redrawCue()
             }})
             if(CueChoices.candidates(key).isNotEmpty())candidates.addView(Button(ctx).apply{text="Reset this event to recommended";setOnClickListener{prefs.edit().remove("cue28_"+key).apply();redrawCue()}})
         }
@@ -388,18 +388,21 @@ internal class DuelAudio(private val context:Context) {
             override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
         };redrawCue()
 
-        body.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
-        body.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
-        body.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{if(preset==3){pack.previewSink(prefs.getInt("captain0",0),sfx/100f,voiceVolume/100f)}else if(preset==5)previewRevisedSink()else if(preset==4)previewSequence(250L to THUD,1950L to SPLASH)else previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
-        body.addView(TextView(ctx).apply{text="Character voice previews (Original)";textSize=16f})
-        for((id,name) in Captains.names.take(6).withIndex())body.addView(Button(ctx).apply{text=name;setOnClickListener{if(preset>=3)pack.previewVoice(id,voiceVolume/100f)}})
-        body.addView(TextView(ctx).apply{text="Gameplay categories";textSize=16f})
-        for((label,key) in listOf("Large match" to "block_match_large","Lightning" to "lightning_chain","Shield" to "shield_absorb","Falling warning" to "falling_warning","Water splash" to "large_splash","Victory" to "victory_jingle"))body.addView(Button(ctx).apply{text=label;setOnClickListener{if(preset==3||preset==4&&key in PackAudioRules.curatedPackEvents)pack.play(key,sfx/100f,0f,true)else play(when(key){"block_match_large"->GEM;"lightning_chain","shield_absorb"->SHIELD;"falling_warning"->DROP;"large_splash"->SPLASH;else->WIN},.75f)}})
+        val advanced=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;visibility=android.view.View.GONE}
+        body.addView(Button(ctx).apply{text="Show more previews";setOnClickListener{val open=advanced.visibility!=android.view.View.VISIBLE;advanced.visibility=if(open)android.view.View.VISIBLE else android.view.View.GONE;text=if(open)"Hide extra previews"else "Show more previews"}})
+        body.addView(advanced)
+        advanced.addView(Button(ctx).apply{text="Preview shot → match";setOnClickListener{previewSequence(0L to SHOT,720L to GEM)}})
+        advanced.addView(Button(ctx).apply{text="Preview falling object → splash";setOnClickListener{previewSequence(0L to THUD,220L to SPLASH)}})
+        advanced.addView(Button(ctx).apply{text="Preview sinking → defeat";setOnClickListener{if(preset==3){pack.previewSink(prefs.getInt("captain0",0),sfx/100f,voiceVolume/100f)}else if(preset==5)previewRevisedSink()else if(preset==4)previewSequence(250L to THUD,1950L to SPLASH)else previewSequence(0L to SINK_START,1950L to SINK_END,2550L to LOSE)}})
+        advanced.addView(TextView(ctx).apply{text="Character voice previews (Original)";textSize=16f})
+        for((id,name) in Captains.names.take(6).withIndex())advanced.addView(Button(ctx).apply{text=name;setOnClickListener{if(preset>=3)pack.previewVoice(id,voiceVolume/100f)}})
+        advanced.addView(TextView(ctx).apply{text="Gameplay categories";textSize=16f})
+        for((label,key) in listOf("Large match" to "block_match_large","Lightning" to "lightning_chain","Shield" to "shield_absorb","Falling warning" to "falling_warning","Water splash" to "large_splash","Victory" to "victory_jingle"))advanced.addView(Button(ctx).apply{text=label;setOnClickListener{if(preset==3||preset==4&&key in PackAudioRules.curatedPackEvents)pack.play(key,sfx/100f,0f,true)else play(when(key){"block_match_large"->GEM;"lightning_chain","shield_absorb"->SHIELD;"falling_warning"->DROP;"large_splash"->SPLASH;else->WIN},.75f)}})
         val names=arrayOf("Cannon" to SHOT,"Match" to GEM,"Bomb" to BLAST,"Water" to SPLASH,"Supply" to PICKUP,"Heal" to REPAIR)
         for(row in names.toList().chunked(3)){
             val line=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL}
             for((name,id)in row)line.addView(Button(ctx).apply{text=name;setOnClickListener{play(id,.75f)}},LinearLayout.LayoutParams(0,-2,1f))
-            body.addView(line)
+            advanced.addView(line)
         }
         val scroll=ScrollView(ctx).apply{addView(body)}
         previewDialog=AlertDialog.Builder(ctx).setTitle("Audio").setView(scroll).setPositiveButton("Done",null).create()
