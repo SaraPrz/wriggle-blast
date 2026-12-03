@@ -58,13 +58,14 @@ internal class SoundStudio(
         for((file,prefix) in listOf("original_audio/catalog.tsv" to "","revised_audio/catalog.tsv" to "revised_")){
             ctx.assets.open(file).bufferedReader().useLines{lines->lines.forEach{line->val parts=line.split('\t');if(parts.size==7)pack[prefix+parts[0]]=parts[6].split(',')}}
         }
-        val events=(important+falls+polish+legacy.filter{it.isNotBlank()}+CueChoices.options.keys+listOf("gate_open","gate_close","gate_relocate","ceiling_warning","supply_release","supply_splash","round_complete","draw_jingle","reward_pickup","victory_jingle","defeat_jingle","gentle_water_ambience")).distinct().sorted()
+        val events=(important+falls+polish+legacy.filter{it.isNotBlank()}+CueChoices.options.keys+listOf("snatch_activate","snatch_transfer","gate_open","gate_close","gate_relocate","ceiling_warning","supply_release","supply_splash","round_complete","draw_jingle","reward_pickup","victory_jingle","defeat_jingle","gentle_water_ambience")).distinct().sorted()
         for(key in events){
             val candidates=CueChoices.candidates(key)
             val direct=if(key in falls)listOf("wb29_"+key)else listOf("wb28_"+key,"wb27_"+key,"wb26_"+key).filter{it in allRaw}
             val fallback=legacy.indexOf(key).takeIf{it>=0}?.let{i->listOf("fx_"+i,"alt_"+i,"original_"+i,"pack_fx_"+i).filter{it in allRaw}}?:emptyList()
-            val assets=(candidates+direct+pack[key].orEmpty()+pack["revised_"+key].orEmpty()+fallback).distinct()
-            add(key,title(key),category(key),assets,candidates.isNotEmpty(),candidates.any{it.startsWith("wb29_")})
+            val snatch=when(key){"snatch_activate"->listOf("fx_10");"snatch_transfer"->listOf("alt_3","fx_3");else->emptyList()}
+            val assets=(candidates+direct+pack[key].orEmpty()+pack["revised_"+key].orEmpty()+fallback+snatch).distinct()
+            add(key,title(key),if(key.startsWith("turbo_"))"Legacy & reference"else category(key),assets,candidates.isNotEmpty()&&!key.startsWith("turbo_"),candidates.any{it.startsWith("wb29_")})
         }
         for((key,assets) in pack)if(key !in events&&key !in music.keys&&assets.none{it== "harbor_theme_2"}){
             val species=PackAudioRules.species.indexOfFirst{key.startsWith(it+"_")||key.endsWith("_"+it)&&key.startsWith("sink_vox_")}
@@ -82,7 +83,7 @@ internal class SoundStudio(
     private fun column()=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL}
     private fun key(e:Entry,a:String)="studio030.review."+e.id+"."+a
     private fun rated(e:Entry)=e.assets.any{prefs.getInt(key(e,it)+".rating",0)>0||prefs.getString(key(e,it)+".status","Not tested")!="Not tested"}
-    private fun chosen(e:Entry):String=if(e.selectable)selected(e.id,e.assets.first())else if(e.id.startsWith("music:"))prefs.getString("musicTrackId","faster_does_it")?: "faster_does_it" else "Preset-dependent / reference"
+    private fun chosen(e:Entry):String=if(e.id.startsWith("turbo_"))"Retired · reference only"else if(e.selectable)selected(e.id,e.assets.first())else if(e.id.startsWith("music:"))prefs.getString("musicTrackId","faster_does_it")?: "faster_does_it" else "Preset-dependent / reference"
     fun show(){
         val root=column().apply{setPadding(12,6,12,6);setBackgroundColor(0xff183646.toInt())}
         val head=row();head.addView(label("SOUND STUDIO",23f),LinearLayout.LayoutParams(0,-2,1f));head.addView(button("Copy reviewed"){export(false)});head.addView(button("Copy all"){export(true)});head.addView(button("Back"){close()});root.addView(head)

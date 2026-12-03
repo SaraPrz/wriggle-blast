@@ -195,7 +195,7 @@ fun canFire(state:State,side:Int):Boolean = canAct(state,side)&&state.boats[side
 enum class FallCause { PRACTICE_SUPPLY, PRACTICE_VISITOR, ESCAPED_SHOT, CEILING, MATCH_SUPPLY, DETACHED_CLUSTER }
 data class FallTrace(val id:Int,val cause:FallCause,val side:Int,val responsible:Int?,val source:String,val x:Float,val created:Float,var activated:Float?=null,var impact:Float?=null,var damage:Int=0,var waterRise:Float=0f)
 enum class WaterCause { ENVIRONMENT, OWN_SHOT, TIDE, BLOCK, HEAVY_OBJECT, PUMP, RESET }
-data class WaterTrace(val id:Int,val cause:WaterCause,val side:Int,val responsible:Int?,val sourceId:Int?,val time:Float,val requestedRise:Float,val acceptedRise:Float,val targetBefore:Float,val targetAfter:Float)
+data class WaterTrace(val id:Int,val cause:WaterCause,val side:Int,val responsible:Int?,val sourceId:Int?,val time:Float,val requestedRise:Float,val acceptedRise:Float,val targetBefore:Float,val targetAfter:Float,val entityId:Int?=null,val groupId:Int=0)
 class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val practice:Boolean=false,pacing:MatchPacing=MatchPacing.DUEL,characters:List<Int> = listOf(0,1),private val practiceBoard:Int?=null,avoidBoard:Int=-1,flightScale:Float=FLIGHT_SCALE) {
     private val rng = Random(seed)
     private val mineRng=Random(seed xor 0x4d494e45)
@@ -368,7 +368,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         for(s in 0..1){val b=state.boats[s];val i=inputs[s]
             if(i.special!=lastSpecial[s]){
                 lastSpecial[s]=i.special;b.seenSpecial=i.special
-                val theft=if(i.weapon==11&&canUseItem(state,s,11))SnatchRules.eligible(b,state.boats[1-s]).let{if(it.isEmpty())-1 else it[snatchRng.nextInt(it.size)]}else -1
+                val theft=if(i.controlEpoch==b.tricks.controlEpoch&&i.weapon==11&&canUseItem(state,s,11))SnatchRules.eligible(b,state.boats[1-s]).let{if(it.isEmpty())-1 else it[snatchRng.nextInt(it.size)]}else -1
                 if(i.controlEpoch==b.tricks.controlEpoch&&Item.valid(i.weapon)&&!Item.aimed(i.weapon)&&canUseItem(state,s,i.weapon)&&(i.weapon!=11||theft>=0)&&b.spend(i.weapon)){
                     b.lastUse=i.weapon;b.useSerial++;b.tricks.lastAmount=0f;itemUses[s][i.weapon]++;b.tricks.utilityCooldown=UTILITY_COOLDOWN
                     if(i.weapon==1){val rival=state.boats[1-s];b.tricks.lastAmount=waterChange(1-s,-TIDE_RISE,2,s);burst(rival.x,rival.water,3,4)}
@@ -424,8 +424,8 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                 if(d.y>=b.water){
                     FallingMotion.land(d,b.water)
                     trace(d.id)?.impact=state.time
-                    if(!practice&&!d.crate&&!d.contactResolved){val group=d.groupId;val allowed=if(group==0)BLOCK_RISE else min(BLOCK_RISE,(BLOCK_GROUP_CAP-(groupWater[group]?:0f)).coerceAtLeast(0f));val rise=waterChange(d.side,-allowed,3,d.responsible.takeIf{it>=0}?:trace(d.id)?.responsible,if(group>0)group else d.id,requestedRise=BLOCK_RISE,noticeGroupId=group);if(group>0)groupWater[group]=(groupWater[group]?:0f)+rise;trace(d.id)?.waterRise=rise}
-                    if(d.contactResolved&&!d.crate){fallEvent(d.id,d.side,-1,FallAudioStage.WATER);burst(d.x,b.water,4,26)}else burst(d.x,b.water,4,3)
+                    if(!practice&&!d.crate&&!d.contactResolved){val group=d.groupId;val allowed=if(group==0)BLOCK_RISE else min(BLOCK_RISE,(BLOCK_GROUP_CAP-(groupWater[group]?:0f)).coerceAtLeast(0f));val rise=waterChange(d.side,-allowed,3,d.responsible.takeIf{it>=0}?:trace(d.id)?.responsible,if(group>0)group else d.id,requestedRise=BLOCK_RISE,noticeGroupId=group,entityId=d.id);if(group>0)groupWater[group]=(groupWater[group]?:0f)+rise;trace(d.id)?.waterRise=rise}
+                    if(d.contactResolved&&!d.crate){if(!practice)waterChange(d.side,0f,3,d.responsible.takeIf{it>=0},if(d.groupId>0)d.groupId else d.id,requestedRise=0f,noticeGroupId=d.groupId,entityId=d.id);fallEvent(d.id,d.side,-1,FallAudioStage.WATER);burst(d.x,b.water,4,26)}else burst(d.x,b.water,4,3)
                 }
             }else{
                 FallingMotion.float(d,b.water,t)
@@ -513,11 +513,11 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             releaseCell(bonus.copy(supply=0),false,FallCause.MATCH_SUPPLY,p);lastBonusAt[side]=state.time
         }
     }
-    private fun waterChange(side:Int,delta:Float,cause:Int,responsible:Int?=null,sourceId:Int?=null,requestedRise:Float=-delta,noticeGroupId:Int=0):Float{
+    private fun waterChange(side:Int,delta:Float,cause:Int,responsible:Int?=null,sourceId:Int?=null,requestedRise:Float=-delta,noticeGroupId:Int=0,entityId:Int?=null):Float{
         val b=state.boats[side];val old=b.waterSurge
         b.waterSurge=(b.water+old+delta).coerceIn(112f,455f)-b.water
         val rise=old-b.waterSurge;waterTotals[side][cause]+=rise
-        waterHistory.addLast(WaterTrace(nextEventId++,WaterCause.values()[cause],side,responsible,sourceId,state.time,requestedRise,rise,b.water+old,b.water+b.waterSurge));if(waterHistory.size>128)waterHistory.removeFirst()
+        waterHistory.addLast(WaterTrace(nextEventId++,WaterCause.values()[cause],side,responsible,sourceId,state.time,requestedRise,rise,b.water+old,b.water+b.waterSurge,entityId,noticeGroupId));if(waterHistory.size>128)waterHistory.removeFirst()
         if(abs(rise)>.01f){val grouped=cause==3&&b.waterCause==cause&&state.time-b.waterNoticeAt<.8f;b.waterNoticeRise=if(grouped)b.waterNoticeRise+rise else rise;b.waterNoticeCount=if(grouped)b.waterNoticeCount+1 else 1;b.waterCause=cause;b.waterNoticeAt=state.time;notice(side,cause,responsible?:-1,rise,noticeGroupId)}
         return rise
     }

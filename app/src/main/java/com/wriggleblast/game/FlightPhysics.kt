@@ -3,6 +3,7 @@ package com.wriggleblast.game
 import kotlin.math.*
 
 /** Single flight integrator for the authoritative game and the visual/AI forecast. */
+internal data class GateContact(val owner:Int,val time:Float,val x:Float,val y:Float,val top:Float,val bottom:Float,val blocked:Boolean)
 internal object FlightPhysics {
     fun create(owner:Int,x:Float,water:Float,aim:Float,power:Float,color:Int,bomb:Boolean=false,id:Int=0,launchTime:Float=0f,scale:Float=FLIGHT_SCALE):Shot{
         val a=aim*PI.toFloat()/180f;val v=launchSpeed(power,scale)
@@ -16,7 +17,7 @@ internal object FlightPhysics {
     fun surgeStep(remaining:Float,dt:Float):Float = if(abs(remaining)<.05f)remaining else remaining*(1f-exp(-dt*5f))
     fun gateOpen(time:Float,w0:Float=455f,w1:Float=455f)=MovingGate.open(time,w0,w1)
     fun gravity(scale:Float)=if(scale==1.3f)557.7f else 330f*scale*scale
-    fun advance(p:Shot,dt:Float,time:Float,scale:Float=FLIGHT_SCALE,w0:Float=455f,w1:Float=455f){
+    fun advance(p:Shot,dt:Float,time:Float,scale:Float=FLIGHT_SCALE,w0:Float=455f,w1:Float=455f,gateObserver:((GateContact)->Unit)?=null){
         val ox=p.x;val oy=p.y;p.age+=dt;p.vy+=gravity(scale)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt
         val dx=p.x-ox;val dy=p.y-oy
         val left=MovingGate.X-MovingGate.CONTACT;val right=MovingGate.X+MovingGate.CONTACT
@@ -27,7 +28,9 @@ internal object FlightPhysics {
                 // Sample the overlapping swept interval, including both moving edges.
                 for(k in 0..4){
                     val q=enter+(exit-enter)*k/4f
-                    if(!MovingGate.passes(oy+dy*q,time-dt*(1f-q),w0,w1)){
+                    val crossingTime=time-dt*(1f-q);val crossingY=oy+dy*q;val allowed=MovingGate.passes(crossingY,crossingTime,w0,w1)
+                    gateObserver?.invoke(GateContact(p.owner,crossingTime,ox+dx*q,crossingY,MovingGate.top(crossingTime,w0,w1),MovingGate.bottom(crossingTime,w0,w1),!allowed))
+                    if(!allowed){
                         val fromLeft=ox<MovingGate.X||(ox==MovingGate.X&&dx>0f)
                         p.vx=if(fromLeft)-abs(p.vx)*.8f else abs(p.vx)*.8f
                         p.x=(if(fromLeft)left else right)+p.vx*dt*(1f-q)

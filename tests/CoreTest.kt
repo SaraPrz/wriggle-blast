@@ -54,9 +54,9 @@ fun main() {
         repeat(BoardLayouts.patterns.size){val i=a.next();check(i==b.next()&&seen.add(i));val v=a.variation();check(v==b.variation());val x=BoardLayouts.cells(i,0,variation=v);val y=BoardLayouts.cells(i,1,variation=v);check(x.map{Triple(it.row,it.col,it.color)}==y.map{Triple(it.row,it.col,it.color)}&&x.map{it.supply}==y.map{it.supply})}
     }
     test("audio migration and delivery fallback semantics"){
-        check(PackAudioRules.musicIndex("music_01_main_menu",0)==1&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_02_arcade_duel",0)]=="music_02_arcade_duel"&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_04_floating_adventure",0)]=="music_04_floating_adventure"&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_05_island_trouble",0)]=="music_05_island_trouble"
+        check(PackAudioRules.musicIndex("music_01_main_menu",0)==1&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_02_arcade_duel",0)]=="music_02_arcade_duel"&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_04_floating_adventure",0)]=="music_04_floating_adventure"&&PackAudioRules.musicIds[PackAudioRules.musicIndex("music_05_island_trouble",0)]=="music_05_island_trouble")
         check("carefree" !in PackAudioRules.musicIds&&PackAudioRules.musicIndex("carefree",2)==1&&PackAudioRules.musicIndex(null,2)==1&&PackAudioRules.musicIds[PackAudioRules.musicIndex(null,3)]=="little_captains"&&PackAudioRules.musicResource("little_captains")=="harbor_theme_3")
-        check(PackAudioRules.musicIds.size==8&&PackAudioRules.musicIds.map{PackAudioRules.musicResource(it)}.distinct().size==8))
+        check(PackAudioRules.musicIds.size==8&&PackAudioRules.musicIds.map{PackAudioRules.musicResource(it)}.distinct().size==8)
         check(!PackAudioRules.delivery(-1).fallback&&!PackAudioRules.delivery(-2).fallback&&PackAudioRules.delivery(-4).fallback&&PackAudioRules.delivery(0).fallback&&PackAudioRules.delivery(-3).fallback)
     }
     test("five distinct slots with two charges; full mystery remains afloat"){
@@ -1167,7 +1167,7 @@ fun main() {
             check((transfer.any{it.actor==0})==expected)
             for(k in 0..10)check(a.items(k)+b.items(k)==counts[k])
             check(a.items(11)+b.items(11)==counts[11]-transfer.size)
-            check(a.hp to b.hp==hp&&a.water to b.water==water)
+            check((a.hp to b.hp)==hp&&(a.water to b.water)==water)
             check(a.heldKinds().size<=DISTINCT_ITEM_CAP&&b.heldKinds().size<=DISTINCT_ITEM_CAP)
             val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
         }
@@ -1472,6 +1472,34 @@ fun main() {
         check(CueChoices.rejected("reject_both")&&!CueChoices.rejected(null)&&CueChoices.selected("mine_explosion","reject_both","fallback")=="wb29_mine_explosion")
         check(FallAudioRules.key(FallAudioEvent(1,1,0,HazardKind.DUCK.ordinal,FallAudioStage.DESCENT.ordinal,0f))=="duck_fall")
         check(FallAudioRules.key(FallAudioEvent(2,1,0,-1,FallAudioStage.WATER.ordinal,0f))=="block_rebound_water")
+    }
+    test("mirrored cannon and bomb gate transition samples share collision geometry"){
+        var cases=0
+        for(time in listOf(9.5f,9.7f,9.8f,9.9f,9.99f,10f,10.05f,10.15f,10.25f,10.35f,10.4f,10.9f,11.4f,11.5f,11.7f,11.79f,11.8f))for(offset in listOf(-55f,-30f,0f,30f,55f))for(bomb in listOf(false,true))for(water in listOf(440f,190f)){
+            val y=MovingGate.center(time,water,440f)+offset
+            val l=Shot(0,480f,y,600f,0f,0,bomb);val r=Shot(1,520f,y,-600f,0f,0,bomb)
+            val a=mutableListOf<GateContact>();val b=mutableListOf<GateContact>()
+            repeat(8){val now=time+(it+1)*FlightPhysics.DT;FlightPhysics.advance(l,FlightPhysics.DT,now,w0=water,w1=440f,gateObserver={a+=it});FlightPhysics.advance(r,FlightPhysics.DT,now,w0=water,w1=440f,gateObserver={b+=it})}
+            check(l.dividerHits==r.dividerHits&&abs(l.x+r.x-1000f)<.1f&&abs(l.y-r.y)<.01f)
+            check(a.size==b.size&&a.zip(b).all{(u,v)->u.blocked==v.blocked&&abs(u.time-v.time)<.0001f&&abs(u.x+v.x-1000f)<.1f&&u.top==v.top&&u.bottom==v.bottom})
+            if(offset==0f&&water==440f&&!bomb)println("GATE_PAIR time=$time left=${a.firstOrNull()} right=${b.firstOrNull()} hits=${l.dividerHits}")
+            cases++
+        }
+        println("GATE_PARITY mirroredPairs=$cases")
+    }
+    test("simultaneous rebound, independent groups and Tide preserve source attribution"){
+        val e=Engine(1198);val s=e.state;val a=s.boats[0];val b=s.boats[1];e.arenaEventsEnabled=false;a.x=250f;b.collect(1)
+        val rebound=Debris(0,a.x,a.water-110f,265f,0,id=850,groupId=851,responsible=1);s.debris+=rebound
+        for(g in 851..852)for(n in 0..19)s.debris+=Debris(0,400f,a.water-1f,200f,0,id=g*100+n,groupId=g,responsible=1)
+        e.step(FlightPhysics.DT,listOf(Input(),Input(special=1,weapon=1)))
+        repeat(300){e.step(FlightPhysics.DT,listOf(Input(),Input(special=1)))}
+        val groups=e.waterHistory.filter{it.cause==WaterCause.BLOCK}.groupBy{it.groupId}
+        check(rebound.contactResolved&&groups.keys==setOf(851,852))
+        check(groups.values.all{abs(it.sumOf{w->w.acceptedRise.toDouble()}-8.0)<.02})
+        check(e.waterHistory.single{it.entityId==850}.acceptedRise==0f)
+        check(abs(e.waterHistory.filter{it.cause==WaterCause.TIDE}.sumOf{it.acceptedRise.toDouble()}-35.0)<.01)
+        check(abs(a.appliedSurgeRise-51f)<.05f)
+        println("WATER_MIX groups="+groups.mapValues{it.value.sumOf{w->w.acceptedRise.toDouble()}}+" rebound="+e.waterHistory.single{it.entityId==850}+" applied="+a.appliedSurgeRise)
     }
     println("$passed tests passed")
 }

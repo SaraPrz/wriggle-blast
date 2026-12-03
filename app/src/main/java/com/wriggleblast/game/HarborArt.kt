@@ -148,7 +148,7 @@ internal class HarborArt(private val context:android.content.Context) {
     fun barrier(c:Canvas,open:Boolean,time:Float,w0:Float,w1:Float){
         fun column(top:Float,bottom:Float){
             if(bottom<=top)return
-            rect(c,491f,top,18f,bottom-top,0xff624936.toInt(),3f)
+            rect(c,MovingGate.X-MovingGate.WALL_HALF,top,MovingGate.WALL_HALF*2f,bottom-top,0xff624936.toInt(),3f)
             rect(c,494f,top,12f,bottom-top,0xffc7a477.toInt(),3f)
             line(c,496f,top,496f,bottom,0xffead3a1.toInt(),2f)
             var y=top+12f;while(y<bottom-5f){dot(c,500f,y,2.4f,0xff72533b.toInt());y+=27f}
@@ -156,7 +156,7 @@ internal class HarborArt(private val context:android.content.Context) {
         val hi=MovingGate.top(time,w0,w1);val lo=MovingGate.bottom(time,w0,w1)
         if(MovingGate.half(time,w0,w1)>=MovingGate.RADIUS){
             column(MovingGate.TOP,hi);column(lo,MovingGate.BOTTOM)
-            for(y in listOf(hi,lo)){rect(c,486f,y-3f,28f,6f,0xff192e3c.toInt(),3f);rect(c,489f,y-2f,22f,4f,if(open)0xffb7f4b4.toInt()else 0xffffbd72.toInt(),2f)}
+            for((index,y) in listOf(hi,lo).withIndex()){val edge=if(index==0)y-5f else y;rect(c,492f,edge,16f,5f,if(open)0xffb7f4b4.toInt()else 0xffffbd72.toInt(),1f)}
             var y=hi+12f;while(y<lo-6f){line(c,500f,y,500f,y+4f,0x55c7ffdb,1.5f);y+=14f}
         }else{
             column(MovingGate.TOP,MovingGate.BOTTOM)
@@ -703,10 +703,10 @@ internal class HarborArt(private val context:android.content.Context) {
             glowSpot(c,q.mineX,y-16f,18f+age*65f,alpha(0xffffc670.toInt(),(1f-age)*.7f))
         }
         if(q.freezeTime>0f){
-            val a=(q.freezeTime/.25f).coerceIn(0f,1f)
-            path(c,poly(x-49f,y-9f,x-42f,y-58f,x-23f,y-89f,x+2f,y-98f,x+34f,y-80f,x+49f,y-18f,x+31f,y+4f,x-26f,y+6f),alpha(0xff92dbf4.toInt(),.39f*a),alpha(0xffe6fcff.toInt(),.9f*a),2.6f)
+            val a=min((q.freezeTime/.25f).coerceIn(0f,1f),((Item.FREEZE.duration-q.freezeTime)/.18f).coerceIn(0f,1f))
+            path(c,poly(x-49f,y-9f,x-42f,y-58f,x-23f,y-89f,x+2f,y-98f,x+34f,y-80f,x+49f,y-18f,x+31f,y+4f,x-26f,y+6f),alpha(0xff92dbf4.toInt(),.24f*a),alpha(0xffe6fcff.toInt(),.9f*a),2.6f)
             for(i in 0..5){val xx=x-38f+i*15f;val yy=y-35f-(i%3)*16f;path(c,poly(xx-5f,yy+11f,xx+2f,yy-10f,xx+8f,yy+7f),alpha(0xffd5faff.toInt(),.75f*a),alpha(0xff6faecc.toInt(),.8f*a),1.2f)}
-            ability(c,x,y-109f,10,true);label(c,"FROZEN · "+ceil(q.freezeTime).toInt()+"s",x,y-131f,15f,0xffd5faff.toInt(),true,true)
+            if(q.freezeTime<.45f){for(i in 0..3){val xx=x-27f+i*18f;bez(c,alpha(0xfff0ffff.toInt(),a),1.8f){moveTo(xx,y-70f);lineTo(xx+6f,y-54f);lineTo(xx-3f,y-43f);lineTo(xx+8f,y-31f)}}};ability(c,x,y-109f,10,true);label(c,"FROZEN · "+ceil(q.freezeTime).toInt()+"s",x,y-131f,15f,0xffd5faff.toInt(),true,true)
         }
         if(q.reverseTime>0f){ability(c,x-18f,y-139f,9,true);label(c,"←  AIM + MOVE  →",x,y-153f,12f,0xffffd88c.toInt(),true,true)}
         val statuses=mutableListOf<String>();if(q.reverseTime>0f)statuses+="REVERSE "+ceil(q.reverseTime).toInt()+"s";if(q.freezeTime>0f)statuses+="FREEZE "+ceil(q.freezeTime).toInt()+"s"
