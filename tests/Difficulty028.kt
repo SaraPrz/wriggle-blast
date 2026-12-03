@@ -42,7 +42,7 @@ internal fun runDifficultyComparison(){
                 if(b.impactSerial>beforeImpact){blocks+=b.matchCount+b.detachedCount;if(e.lastImpact[1]?.kind==HitKind.BOAT&&e.lastImpact[1]?.side==0){contacts++;if(player.hp<beforeHP){hits++;directHpLoss+=beforeHP-player.hp}}}
                 if(player.hp<beforeHP)hpLoss+=beforeHP-player.hp
                 if(canAct(s,1)){active++;if(abs(b.velocityX)<5f)stationary++}
-                for(ev in s.itemEvents)if(ev.id>seenEvent){seenEvent=ev.id;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(1,7,8,9,10))interference++;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(2,3,4,11))defensive++;if(ev.target==1&&ev.kind==4&&ev.stage==ItemStage.SHIELDED.ordinal)shieldAbsorptions++;if(ev.actor==1&&ev.target==0&&ev.stage==ItemStage.HIT.ordinal){if(ev.kind==8)mineHits++;if(ev.kind==7)fishHits++};if(ev.actor==1&&ev.kind==1&&ev.stage==ItemStage.ACTIVATED.ordinal)tideRise+=ev.amount}
+                for(ev in s.itemEvents)if(ev.id>seenEvent){seenEvent=ev.id;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(1,7,8,9,10,11))interference++;if(ev.actor==1&&ev.stage==ItemStage.ACTIVATED.ordinal&&ev.kind in listOf(2,3,4))defensive++;if(ev.target==1&&ev.kind==4&&ev.stage==ItemStage.SHIELDED.ordinal)shieldAbsorptions++;if(ev.actor==1&&ev.target==0&&ev.stage==ItemStage.HIT.ordinal){if(ev.kind==8)mineHits++;if(ev.kind==7)fishHits++};if(ev.actor==1&&ev.kind==1&&ev.stage==ItemStage.ACTIVATED.ordinal)tideRise+=ev.amount}
                 tick++
             }
             seconds+=tick/60f;rounds+=e.roundDurations.size;if(s.winner!=-1)completed++

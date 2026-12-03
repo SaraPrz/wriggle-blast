@@ -957,25 +957,25 @@ fun main() {
         repeat(400){val k=a.draw(boat);check(k==b.draw(boat)&&Item.valid(k));seen+=k}
         check(seen.size==ITEM_TYPES)
     }
-    test("reverse mirrors movement and aim, expires and grants immunity; turbo is bounded"){
+    test("reverse mirrors movement and aim, expires and grants immunity; Snatch does not change speed"){
         val e=Engine(928);val st=e.state;val b=st.boats[0];val rival=st.boats[1]
-        b.collect(9);b.collect(9);b.collect(11);e.step(.016f,listOf(Input(special=1,weapon=9),Input()))
+        b.collect(9);b.collect(9);b.collect(11);rival.collect(2);e.step(.016f,listOf(Input(special=1,weapon=9),Input()))
         check(rival.tricks.reverseTime>2f&&b.items(9)==1)
         val x=rival.x;repeat(12){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=1,aim=120f)))}
         check(rival.x<x&&rival.aim==60f)
         repeat(180){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
         check(rival.tricks.reverseTime==0f&&rival.tricks.reverseImmune>0f&&!canUseItem(st,0,9))
         b.reload=0f;e.step(.016f,listOf(Input(special=2,weapon=11),Input()))
-        check(b.tricks.turboTime>0f&&b.tricks.speed()>BOAT_SPEED)
-        repeat(350){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))};check(b.tricks.turboTime==0f)
+        check(b.items(11)==0&&b.heals==1&&rival.heals==0&&b.tricks.speed()==BOAT_SPEED&&rival.tricks.snatchImmune>0f)
+        repeat(510){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))};check(rival.tricks.snatchImmune==0f)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
     }
     test("utility during cannon reload, independent cooldown and live aim remain usable"){
-        val e=Engine(182);val s=e.state;val b=s.boats[0];b.collect(11);b.collect(2);b.hp=60
+        val e=Engine(182);val s=e.state;val b=s.boats[0];b.collect(11);b.collect(2);s.boats[1].collect(3);b.hp=60
         e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f),Input()))
         check(b.reload>0f&&s.shots.isNotEmpty())
         val reload=b.reload;e.step(FlightPhysics.DT,listOf(Input(fire=1,special=1,weapon=11,move=1),Input()))
-        check(b.items(11)==0&&b.tricks.turboTime==Item.TURBO.duration&&b.reload<reload&&s.shots.isNotEmpty())
+        check(b.items(11)==0&&b.pumps==1&&s.boats[1].pumps==0&&b.reload<reload&&s.shots.isNotEmpty())
         val serial=b.useSerial;e.step(FlightPhysics.DT,listOf(Input(fire=1,special=2,weapon=2),Input()))
         check(b.heals==1&&b.useSerial==serial&&b.tricks.rejectionCode==ItemRejection.UTILITY.ordinal)
         repeat(24){e.step(FlightPhysics.DT,listOf(Input(fire=1,special=2),Input()))}
@@ -1158,16 +1158,27 @@ fun main() {
             check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
         }
     }
-    test("Turbo actual traveled distance and rejection are authoritative"){
-        fun run(turbo:Boolean):Float{
-            val e=Engine(122,practice=true);val s=e.state;val b=s.boats[0];b.x=70f;b.clearItems();b.collect(11)
-            e.step(FlightPhysics.DT,listOf(Input(special=if(turbo)1 else 0,weapon=11),Input()))
-            val start=b.x
-            repeat(48){e.step(FlightPhysics.DT,listOf(Input(move=1,special=if(turbo)1 else 0),Input()))}
-            if(turbo){check(b.items(11)==0&&b.tricks.turboTime>4f);check(kotlin.math.abs(b.velocityX-304f)<.1f)}
-            return b.x-start
+    test("Snatch capacity, rejection, armed exclusion, protection and simultaneous transfer"){
+        fun testCase(setup:(Boat,Boat)->Unit,expected:Boolean,simultaneous:Boolean=false){
+            val e=Engine(122);val s=e.state;val a=s.boats[0];val b=s.boats[1];a.clearItems();b.clearItems();a.collect(11);setup(a,b)
+            val counts=IntArray(12){a.items(it)+b.items(it)};val hp=a.hp to b.hp;val water=a.water to b.water
+            e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=11),if(simultaneous)Input(special=1,weapon=11)else Input(armedBomb=b.bombSelected,armedLightning=b.lightningSelected,armedShotgun=b.tricks.armedShotgun)))
+            val transfer=s.itemEvents.filter{it.stage==ItemStage.TRANSFERRED.ordinal}
+            check((transfer.any{it.actor==0})==expected)
+            for(k in 0..10)check(a.items(k)+b.items(k)==counts[k])
+            check(a.items(11)+b.items(11)==counts[11]-transfer.size)
+            check(a.hp to b.hp==hp&&a.water to b.water==water)
+            check(a.heldKinds().size<=DISTINCT_ITEM_CAP&&b.heldKinds().size<=DISTINCT_ITEM_CAP)
+            val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
         }
-        val normal=run(false);val turbo=run(true);println("TURBO_DISTANCE normal=$normal turbo=$turbo ratio="+turbo/normal);check(turbo>normal*1.45f)
+        testCase({_,b->b.collect(2);b.collect(2)},true)
+        testCase({a,b->for(k in 0..3)a.collect(k);b.collect(4)},true)
+        testCase({a,b->a.collect(11);for(k in 0..3)a.collect(k);b.collect(4)},false)
+        testCase({_,_->},false)
+        testCase({_,b->b.collect(11)},false)
+        testCase({_,b->b.collect(0);b.bombSelected=true},false)
+        testCase({_,b->b.collect(2);b.tricks.snatchImmune=5f},false)
+        testCase({a,b->a.collect(2);b.collect(3);b.collect(11)},true,true)
         val e=Engine(123);val b=e.state.boats[0];b.collect(2);e.step(.016f,listOf(Input(special=1,weapon=2),Input()))
         check(b.heals==1&&b.tricks.rejectionCode==ItemRejection.HEALTH.ordinal&&b.tricks.rejectionSerial==1)
     }
@@ -1390,10 +1401,10 @@ fun main() {
         val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*1200){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
     }
     test("paired seeded v027 policy and v028 policy difficulty telemetry"){ runDifficultyComparison() }
-    test("solid mine prevents crossing from either direction and Turbo while allowing retreat"){
-        for(dir in listOf(-1,1))for(turbo in listOf(false,true)){
+    test("solid mine prevents crossing from either direction and while allowing retreat"){
+        for(dir in listOf(-1,1)){
             val e=Engine(1190);val s=e.state;val b=s.boats[0];val q=b.tricks;q.mineX=250f;q.mineY=b.water-3f;q.minePhase=MinePhase.FLOATING;q.mineTime=15f
-            b.x=250f-dir*110f;if(turbo)q.turboTime=5.5f
+            b.x=250f-dir*110f
             fun step(move:Int)=e.step(FlightPhysics.DT,listOf(Input(move=move,controlEpoch=q.controlEpoch,aimEpoch=q.aimEpoch),Input()))
             var n=0;while(q.minePhase==MinePhase.FLOATING&&n++<100)step(dir)
             check(q.minePhase==MinePhase.TRIGGERED&&abs(b.x-(250f-dir*MINE_CONTACT))<.1f&&b.hp==100)
@@ -1401,7 +1412,7 @@ fun main() {
             repeat(24){step(-dir)};val retreat=abs(b.x-250f);check(retreat>MINE_RADIUS)
             while(q.minePhase==MinePhase.TRIGGERED)step(0)
             check(b.hp==100)
-            println("MINE_SOLID dir=$dir turbo=$turbo contact=$contact retreat=$retreat hp=${b.hp}")
+            println("MINE_SOLID dir=$dir contact=$contact retreat=$retreat hp=${b.hp}")
             repeat(100){step(dir)};check((b.x-250f)*dir>0f)
         }
     }

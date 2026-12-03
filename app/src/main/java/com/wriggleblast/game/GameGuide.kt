@@ -78,8 +78,8 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"Practice → ITEM LAB: equip, test and replay all 12.",100f,439f,20f,gold)
             }
             in 3..6->{
-                val ids=when(page){3->listOf(0,5,6);4->listOf(2,3,4,11);5->listOf(1,7,8);else->listOf(9,10)}
-                val tips=mapOf(0 to "Aim then fire. Clears blocks regardless of color.",5 to "Aim then fire. Cuts a line; blocks can stop it.",6 to "Aim then fire. Short, broad impact.",2 to "Tap when damaged; no charge spent at full HP.",3 to "Tap to lower your own water; does not hurt rival.",4 to "Tap before danger; two hits or 11s, then expires.",11 to "Tap to escape danger or catch crates faster.",1 to "Tap to raise rival water by up to 35 units.",7 to "Move away from the approaching fish; Shield can absorb.",8 to "Solid mine: touch starts 1.75s fuse. Retreat beyond 85.",9 to "Tap to reverse both controls for 2.5s; 8s shared immunity.",10 to "Tap to freeze rival for 3s; 8s shared control immunity.")
+                val ids=when(page){3->listOf(0,5,6);4->listOf(2,3,4);5->listOf(1,7,8,11);else->listOf(9,10)}
+                val tips=mapOf(0 to "Aim then fire. Clears blocks regardless of color.",5 to "Aim then fire. Cuts a line; blocks can stop it.",6 to "Aim then fire. Short, broad impact.",2 to "Tap when damaged; no charge spent at full HP.",3 to "Tap to lower your own water; does not hurt rival.",4 to "Tap before danger; two hits or 11s, then expires.",11 to "Steal one unarmed charge; 8s rival theft protection.",1 to "Tap to raise rival water by up to 35 units.",7 to "Move away from the approaching fish; Shield can absorb.",8 to "Solid mine: touch starts 1.75s fuse. Retreat beyond 85.",9 to "Tap to reverse both controls for 2.5s; 8s shared immunity.",10 to "Tap to freeze rival for 3s; 8s shared control immunity.")
                 for((row,id) in ids.withIndex()){val it=Item.values()[id];val y=150f+row*75f
                     art.panel(c,91f,y-9f,818f,68f,9f);art.ability(c,125f,y+21f,id,true)
                     text(c,it.title+" · "+it.target,158f,y+12f,19f,gold)

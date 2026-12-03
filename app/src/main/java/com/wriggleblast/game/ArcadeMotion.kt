@@ -229,7 +229,7 @@ enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val 
     val impactCue get()=cue+"_impact"
     companion object {
         // 18/24 heavy, same as the prior 9/12 cycle. Stable IDs; no new spawn clock.
-        private val cycle=listOf(DUCK,ANVIL,SAFE,PIANO,TIRE,ANVIL,DRUM_KIT,SAFE,DUCK,ANVIL,PIANO,SAFE,GUITAR,ANVIL,DRUM_KIT,PIANO,DUCK,SAFE,ANVIL,DRUM_KIT,TIRE,PIANO,SAFE,ANVIL)
+        private val cycle=listOf(DUCK,ANVIL,SAFE,PIANO,TIRE,ANVIL,DRUM_KIT,SAFE,DUCK,ANVIL,PIANO,SAFE,GUITAR,ANVIL,DRUM_KIT,PIANO,DUCK,SAFE,ANVIL,DRUM_KIT,GUITAR,PIANO,SAFE,ANVIL)
         fun punishment(index:Int)=cycle[Math.floorMod(index,cycle.size)]
     }
 }
@@ -444,7 +444,8 @@ internal object ItemAudioRules {
             ItemStage.TRIGGERED->if(kind==8)"mine_fuse"else null
             ItemStage.EXPLODED->if(kind==8)"mine_explosion"else null
             ItemStage.MISSED->null
-            ItemStage.EXPIRED->when(kind){4->"shield_expire";7->"fish_expire";8->"mine_expire";9->"reverse_expire";10->"freeze_expire";11->"turbo_expire";else->null}
+            ItemStage.TRANSFERRED->if(kind==11)"snatch_transfer"else null
+            ItemStage.EXPIRED->when(kind){4->"shield_expire";7->"fish_expire";8->"mine_expire";9->"reverse_expire";10->"freeze_expire";else->null}
         }
     }
 }

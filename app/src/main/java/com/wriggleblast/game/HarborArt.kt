@@ -604,7 +604,7 @@ internal class HarborArt(private val context:android.content.Context) {
             8->{for(i in 0..7){val q=i*PI/4;val dx=cos(q).toFloat();val dy=sin(q).toFloat();line(c,dx*7f,dy*7f,dx*13f,dy*13f,dark,5f);dot(c,dx*13f,dy*13f,2.5f,color)};ellipse(c,-10f,-10f,20f,20f,0xff6b637f.toInt(),dark);oval(c,-5f,-6f,6f,4f,0xffbab4ce.toInt());rect(c,-4f,-11f,8f,5f,dark,2f);dot(c,0f,-9f,2.8f,0xffff775a.toInt());dot(c,-1f,-10f,1.1f,Color.WHITE)}
             9->{bez(c,dark,6f){moveTo(-12f,-4f);quadTo(-10f,-12f,7f,-8f)};bez(c,color,3.5f){moveTo(-12f,-4f);quadTo(-10f,-12f,7f,-8f)};path(c,poly(5f,-14f,14f,-6f,4f,-1f),color,dark,1.4f);bez(c,dark,6f){moveTo(12f,4f);quadTo(10f,12f,-7f,8f)};bez(c,light,3.5f){moveTo(12f,4f);quadTo(10f,12f,-7f,8f)};path(c,poly(-5f,14f,-14f,6f,-4f,1f),light,dark,1.4f)}
             10->{for(i in 0..2){val q=i*PI/3;val dx=cos(q).toFloat();val dy=sin(q).toFloat();line(c,-dx*13f,-dy*13f,dx*13f,dy*13f,dark,5f);line(c,-dx*12f,-dy*12f,dx*12f,dy*12f,color,3f);for(sign in -1..1 step 2){line(c,dx*sign*8f,dy*sign*8f,dx*sign*4f-dy*5f,dy*sign*4f+dx*5f,light,2f);line(c,dx*sign*8f,dy*sign*8f,dx*sign*4f+dy*5f,dy*sign*4f-dx*5f,light,2f)}};dot(c,0f,0f,4f,Color.WHITE)}
-            11->{path(c,poly(-13f,-10f,-5f,-10f,4f,0f,-5f,10f,-13f,10f,-4f,0f),color,dark,1.6f);path(c,poly(-2f,-12f,6f,-12f,15f,0f,6f,12f,-2f,12f,7f,0f),light,dark,1.6f)}
+            11->{path(c,poly(-14f,-6f,-6f,-14f,1f,-8f,-5f,-2f,10f,-2f,10f,-8f,16f,0f,10f,8f,10f,2f,-4f,2f,1f,9f,-6f,14f,-14f,6f),color,dark,1.8f);dot(c,-9f,0f,3f,light)}
         }
     }
     fun spark(c:Canvas,x:Float,y:Float,vx:Float,vy:Float,life:Float,color:Int,size:Float,water:Boolean){
@@ -696,7 +696,6 @@ internal class HarborArt(private val context:android.content.Context) {
             val message=when(q.minePhase){MinePhase.DEPLOYMENT,MinePhase.FALLING->"MINE INCOMING";MinePhase.TRIGGERED->"BLAST "+String.format(java.util.Locale.US,"%.1f",q.mineTime)+"s";else->"MINE · AVOID CONTACT"}
             label(c,message,mx.coerceIn(if(x<500f)85f else 585f,if(x<500f)415f else 915f),max(64f,my-33f),14f,if(triggered)0xffffb1a0.toInt()else 0xffffe2a2.toInt(),true,true)
         }
-        if(q.turboTime>0f){val boost=(q.turboTime/Item.TURBO.duration).coerceIn(0f,1f);glowSpot(c,x,y-16f,28f,alpha(0xff9bf2ca.toInt(),.25f+.18f*boost));if(abs(b.velocityX)>20f){val dir=sign(b.velocityX);for(i in 0..2){val xx=x-dir*(38f+i*16f);line(c,xx,y-17f-i*6f,xx-dir*(18f+sin(t*16f+i)*5f),y-17f-i*6f,0xaad6fff0.toInt(),2.5f)};wake(c,x-dir*15f,y,t,1.6f*dir)}}
         if(q.minePhase==MinePhase.EXPLOSION){
             val age=1f-(q.mineTime/.45f).coerceIn(0f,1f)
             solid(alpha(0xffffb14e.toInt(),(1f-age)*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=4f*(1f-age)+1f
@@ -709,8 +708,8 @@ internal class HarborArt(private val context:android.content.Context) {
             for(i in 0..5){val xx=x-38f+i*15f;val yy=y-35f-(i%3)*16f;path(c,poly(xx-5f,yy+11f,xx+2f,yy-10f,xx+8f,yy+7f),alpha(0xffd5faff.toInt(),.75f*a),alpha(0xff6faecc.toInt(),.8f*a),1.2f)}
             ability(c,x,y-109f,10,true);label(c,"FROZEN · "+ceil(q.freezeTime).toInt()+"s",x,y-131f,15f,0xffd5faff.toInt(),true,true)
         }
-        if(q.reverseTime>0f){ability(c,x-18f,y-139f,9,true);label(c,"←  AIM + MOVE  →",x,y-153f,12f,0xffffd88c.toInt(),true,true)};if(q.turboTime>0f)ability(c,x+18f,y-139f,11,true)
-        val statuses=mutableListOf<String>();if(q.reverseTime>0f)statuses+="REVERSE "+ceil(q.reverseTime).toInt()+"s";if(q.freezeTime>0f)statuses+="FREEZE "+ceil(q.freezeTime).toInt()+"s";if(q.turboTime>0f)statuses+="TURBO "+ceil(q.turboTime).toInt()+"s"
+        if(q.reverseTime>0f){ability(c,x-18f,y-139f,9,true);label(c,"←  AIM + MOVE  →",x,y-153f,12f,0xffffd88c.toInt(),true,true)}
+        val statuses=mutableListOf<String>();if(q.reverseTime>0f)statuses+="REVERSE "+ceil(q.reverseTime).toInt()+"s";if(q.freezeTime>0f)statuses+="FREEZE "+ceil(q.freezeTime).toInt()+"s"
         if(statuses.isNotEmpty()){val text=statuses.joinToString(" · ");val cx=x.coerceIn(if(b.x<500f)95f else 595f,if(b.x<500f)405f else 905f);label(c,text,cx,y-118f,14f,0xffffe8ae.toInt(),true,true)}
     }
     fun crate(c:Canvas,x:Float,y:Float){
@@ -777,7 +776,7 @@ internal class HarborArt(private val context:android.content.Context) {
             }else label(c,"–",xx+9.5f,25f,10f,0xff78909a.toInt())
         }
         val q=b.tricks
-        val effects=listOf("S" to b.shieldTime,"R" to q.reverseTime,"F" to q.freezeTime,"T" to q.turboTime,"P" to q.fishTime,"M" to (if(q.minePhase==MinePhase.TRIGGERED||q.minePhase==MinePhase.FLOATING)q.mineTime else 0f)).filter{it.second>0f}
+        val effects=listOf("S" to b.shieldTime,"R" to q.reverseTime,"F" to q.freezeTime,"P" to q.fishTime,"M" to (if(q.minePhase==MinePhase.TRIGGERED||q.minePhase==MinePhase.FLOATING)q.mineTime else 0f)).filter{it.second>0f}
         if(effects.isNotEmpty()){val status=effects.joinToString("  "){(name,seconds)->name+ceil(seconds).toInt()+"s"}
             label(c,status,x+210f,39f,if(effects.size>4)7.6f else 10f,0xffd5faff.toInt(),true,true)
         }
