@@ -259,12 +259,38 @@ internal object BoardLayouts {
     // Retire repetitive striped wedges, ladders and near-identical tails.
     private val selected=listOf(0,1,3,4,6,7,8,13,16,19,20,22,24,26,27,28,30,31,34,35,39,40,43,45)
     val names=selected.map{sourceNames[it]}.toTypedArray()
-    val patterns=selected.map{sourcePatterns[it]}.toTypedArray()
+    // Candy Glass: authored local color islands and support bridges, 24 stable gallery IDs.
+    val patterns=arrayOf(
+        arrayOf("00111222333","0011...2333","00.......33","0.........3","11.......22"),
+        arrayOf("000.111.222","000.111.222",".00.111.22.","..0..1..2..",".....11...."),
+        arrayOf("..0011122..",".000111222.","..0033322..","...33333...","....444...."),
+        arrayOf("33344400011","3334...0011","33.......11",".3.......1.","..44....00."),
+        arrayOf("000.111.222","000.111.222",".00.141.22.","..33.4.00..","...3...0..."),
+        arrayOf("..0011122..",".000111222.","..0033322..","...34443...","....444....",".....4....."),
+        arrayOf("00011.22333","00011.22333",".001...233.","..11...22..","...1...2..."),
+        arrayOf("00011122233","00..11...33","0....1....3","00...1...33",".00..1..33."),
+        arrayOf("000..111222","00...111222","000...11.22","..00...1.2.","...0...1.2."),
+        arrayOf("00112233444","001.223.444",".11223344..",".11.2.34...","..1...3...."),
+        arrayOf("00011122233","00.11122.33","00..1.2..33","000.1.2.333","0.........3"),
+        arrayOf("000.111.222","000.111.222","00..111..22","00...1...22","0....1....2"),
+        arrayOf("..0011122..",".001111222.","00113332211",".00.333.11.","....333....",".....3....."),
+        arrayOf("00111222333","00..1.2..33","00111.22233","..1.....2..","..11...22.."),
+        arrayOf("00111222333","00.......33","00.......33",".11.....22.","..1112222..","....444...."),
+        arrayOf("0011...2233",".011...233.","..111.333..","...11133...","....443...."),
+        arrayOf("00011122233","000.1.2.333",".00.1.2.33.","..0.1.2.3..","....112...."),
+        arrayOf("..0011122..",".000...222.","00.......22","00.......22",".00.....22.","..111.333.."),
+        arrayOf("...00111...","..0001112..",".000112222.","00112233444",".00.22.44.."),
+        arrayOf("00011122233","00..11...33","0....1....3","00...1...33",".00..1..33.","..00...33.."),
+        arrayOf("00011122233","00.11122.33","00.1...2.33","00.11122.33","..00...33.."),
+        arrayOf("..0011122..",".000111222.","00112233444","00..2.3..44","0...2......"),
+        arrayOf("00.111.222.","00111222333","00.1.2.333.","0..1...3...","...11..33.."),
+        arrayOf("00112233444",".011...344.","..112233...","...12.33...","...11.33...","....4.4....")
+    )
     private val families=selected.map{sourceFamilies[it]}
     fun family(index:Int)=families[index]
     fun cells(index:Int,side:Int,anchor:Int=0,offset:Float=0f,round:Int=1,variation:Int=0):List<Cell>{
-        val rows=patterns[index];val out=mutableListOf<Cell>();val random=kotlin.random.Random(variation xor (index*7919));val palette=(0 until COLORS).map{(it+Math.floorMod(variation, COLORS))%COLORS}
-        for((r,line) in rows.withIndex())for((c,ch) in line.withIndex())if(ch!='.')out+=Cell(side,anchor+r,c,palette[Math.floorMod(ch.digitToInt()+index/3,COLORS)],offset)
+        val rows=patterns[index];val out=mutableListOf<Cell>();val random=kotlin.random.Random(variation xor (index*7919));val palette=listOf(listOf(0,4,3,2,1),listOf(3,1,2,0,4),listOf(4,0,2,1,3),listOf(2,0,4,3,1))[Math.floorMod(index+variation/4,4)]
+        for((r,line) in rows.withIndex())for((c,ch) in line.withIndex())if(ch!='.')out+=Cell(side,anchor+r,c,palette[ch.digitToInt()],offset)
         // Seeded pruning changes the silhouette, never authoritative collision geometry.
         // Both arenas use the identical local seed; supply placement follows support validation.
         if(variation!=0){
