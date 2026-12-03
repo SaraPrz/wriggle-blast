@@ -36,3 +36,58 @@ A/B use distinct source recipes; exact IDs are wb29_<event> and wb29_<event>_b. 
 | Piranha contact | wood/soft impact + splash | soft/light material + water |
 
 CI Build 81 verified compiled Android and signed packaged audio before final geometry and alternate gate refinements. Build 82 passed 125 core tests and was superseded by final separate-gate-alternative candidate Build 83. See the final release validation entry in PROJECT-HANDOVER.md for exact candidate and release results. Decoded samples and positive SoundPool stream IDs are not acoustic or concurrent device playback evidence.
+
+## Final signed candidate Build 83
+All 47 v0.29 resources decoded and the exact duck resource matched original bytes in the signed APK. Eleven A/B pairs are separate packaged assets. Actual digital values:
+
+| Clip | Duration (s) | RMS | Peak |
+|---|---:|---:|---:|
+| anvil_fall | 1.300 | 0.08972 | 0.20276 |
+| anvil_impact | 0.473 | 0.19396 | 0.88309 |
+| anvil_water | 0.797 | 0.14949 | 0.81793 |
+| safe_fall | 1.300 | 0.09452 | 0.23337 |
+| safe_impact | 1.920 | 0.10871 | 0.86285 |
+| safe_water | 0.801 | 0.14775 | 0.83392 |
+| tire_fall | 0.597 | 0.15631 | 0.78287 |
+| tire_impact | 0.597 | 0.15631 | 0.78287 |
+| tire_water | 0.547 | 0.15010 | 0.76083 |
+| duck_fall | 0.367 | 0.11743 | 0.35583 |
+| duck_impact | 0.367 | 0.11743 | 0.35583 |
+| duck_water | 0.647 | 0.09404 | 0.83911 |
+| piano_fall | 0.643 | 0.13796 | 0.67059 |
+| piano_impact | 0.872 | 0.12131 | 0.88193 |
+| piano_water | 0.877 | 0.12317 | 0.86981 |
+| guitar_fall | 0.643 | 0.12767 | 0.82150 |
+| guitar_impact | 0.847 | 0.09157 | 0.80765 |
+| guitar_water | 0.877 | 0.09177 | 0.80765 |
+| drums_fall | 0.617 | 0.13830 | 0.79947 |
+| drums_impact | 0.847 | 0.08766 | 0.84412 |
+| drums_water | 0.877 | 0.09156 | 0.84406 |
+| hazard_settle | 1.573 | 0.07675 | 0.64911 |
+| hazard_settle_light | 0.692 | 0.06608 | 0.70325 |
+| block_rebound | 0.373 | 0.08198 | 0.63580 |
+| block_rebound_water | 0.692 | 0.06608 | 0.70325 |
+| gate_open | 0.397 | 0.08529 | 0.84415 |
+| gate_open_b | 0.397 | 0.05328 | 0.82574 |
+| gate_close | 0.401 | 0.09219 | 0.88419 |
+| gate_close_b | 0.397 | 0.10000 | 0.87820 |
+| gate_relocate | 0.997 | 0.07551 | 0.88171 |
+| gate_relocate_b | 0.997 | 0.06075 | 0.89520 |
+| mine_explosion | 0.821 | 0.17025 | 0.88776 |
+| mine_explosion_b | 0.922 | 0.14528 | 0.88446 |
+| piranha_activate | 0.477 | 0.13212 | 0.85400 |
+| piranha_activate_b | 0.397 | 0.14990 | 0.83441 |
+| fish_contact | 0.417 | 0.13919 | 0.67294 |
+| fish_contact_b | 0.467 | 0.14965 | 0.72440 |
+| freeze_activate | 0.477 | 0.07776 | 0.62152 |
+| freeze_activate_b | 0.497 | 0.15008 | 0.60724 |
+| freeze_expire | 0.397 | 0.10835 | 0.63693 |
+| freeze_expire_b | 0.477 | 0.07992 | 0.62170 |
+| laser_fire | 0.317 | 0.14893 | 0.47946 |
+| laser_fire_b | 0.497 | 0.11685 | 0.92749 |
+| laser_cut | 0.463 | 0.14557 | 0.69443 |
+| laser_cut_b | 0.447 | 0.12244 | 0.89069 |
+| mystery_reveal | 0.457 | 0.13072 | 0.67798 |
+| mystery_reveal_b | 0.497 | 0.11292 | 0.85904 |
+
+Digital sample levels only, not speaker output.
