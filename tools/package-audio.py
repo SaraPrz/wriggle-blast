@@ -100,3 +100,24 @@ for i,(primary,backup) in enumerate(jazz,4):
         run(["ffmpeg","-v","error","-i",str(out),"-f","null","-"])
         assert out.stat().st_size>10000
 print("Verified two additional licensed jazz recordings")
+
+# v0.26 targeted material-cue edits, from already licensed packaged CC0 recordings.
+# Neither supplied ZIP nor its generator is modified or executed.
+import array, math, sys
+POLISH_026={"laser_fire":[["fx_14",0,0.65,1.08],["fx_11",28,0.36,1.14]],"laser_cut":[["fx_11",0,0.8,1.08],["fx_17",50,0.3,1.12]],"shotgun_fire":[["fx_18",0,0.9,1.14],["fx_14",0,0.35,0.92]],"shotgun_hit":[["fx_22",0,0.8,1.08],["fx_19",35,0.35,1.08]],"piranha_activate":[["fx_21",0,1,1.12]],"mine_activate":[["fx_10",0,0.85,0.92],["fx_2",80,0.3,1.1]],"reverse_activate":[["fx_20",0,1,0.92],["fx_14",95,0.35,1.04]],"freeze_activate":[["fx_11",0,0.8,0.86],["fx_14",70,0.25,0.86]],"turbo_activate":[["fx_15",0,0.8,1.14],["fx_14",0,0.3,1.12]],"shield_activate":[["fx_16",0,0.8,1.08],["fx_21",40,0.35,1.14]],"shield_absorb":[["fx_11",0,0.7,0.88],["fx_22",0,0.5,1.1]],"shield_break":[["fx_11",0,0.8,1.14],["fx_19",45,0.4,1.12]],"shield_expire":[["fx_10",0,1,1.14]],"block_match_small":[["fx_11",0,1,1.12]],"block_match_medium":[["fx_11",0,0.8,1.02],["fx_11",55,0.35,1.14]],"block_match_large":[["fx_11",0,0.8,0.94],["fx_11",48,0.55,1.06],["fx_11",110,0.33,1.14]],"sink_creak":[["fx_23",0,1,0.9]],"sink_splash":[["fx_2",0,0.8,0.94],["fx_24",120,0.32,1]],"sink_bubbles":[["fx_24",0,0.8,0.9],["fx_24",140,0.4,1.1]],"gate":[["fx_12",0,1,1]]}
+for key,layers in POLISH_026.items():
+    mixed=[]
+    for source,delay,gain,rate in layers:
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(OUT/(source+".ogg")),"-af",f"asetrate={int(44100*rate)},aresample=44100","-ac","1","-ar","44100","-f","f32le","-"])
+        pcm=array.array("f");pcm.frombytes(raw)
+        if sys.byteorder!="little":pcm.byteswap()
+        offset=round(delay*44.1)
+        if len(mixed)<offset+len(pcm):mixed.extend([0.0]*(offset+len(pcm)-len(mixed)))
+        for i,sample in enumerate(pcm):mixed[offset+i]+=sample*gain
+    mixed=mixed[:int(44100*1.35)]
+    rms=math.sqrt(sum(x*x for x in mixed)/len(mixed));peak=max(abs(x) for x in mixed)
+    scale=min((.135 if key=="gate" else .11)/max(rms,1e-8),.86/max(peak,1e-8))
+    data=array.array("f",(x*scale*min(1.0,(len(mixed)-i)/441.0) for i,x in enumerate(mixed)))
+    if sys.byteorder!="little":data.byteswap()
+    subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar","44100","-ac","1","-i","pipe:0","-c:a","libvorbis","-q:a","5",str(OUT/("wb26_"+key+".ogg"))],input=data.tobytes(),check=True)
+    print("POLISH026",key,"layers",layers,"duration",len(mixed)/44100,"rms",rms*scale,"peak",peak*scale,flush=True)

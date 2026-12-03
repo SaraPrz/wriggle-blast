@@ -22,10 +22,14 @@ internal class DuelAudio(private val context:Context) {
     private var musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0)
     private val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val pool=SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attributes).build()
-    private val gatePool=SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attributes).build()
+    private val gatePool=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(attributes).build()
+    private val polishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","mine_activate","reverse_activate","freeze_activate","turbo_activate","shield_activate","shield_absorb","shield_break","shield_expire","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles")
+    private val polishIds=mutableMapOf<String,Int>()
+    private val polishLast=mutableMapOf<String,Long>()
     private var gateSample=0
     private var gateReady=false
     private var gateStream=0
+    private val gateStreams=mutableListOf<Int>()
     private var gateSequence=0
     var gateDiagnostic="No gate event yet";private set
     private var diagnosticView:TextView?=null
@@ -90,8 +94,9 @@ internal class DuelAudio(private val context:Context) {
     }
     init {
         gatePool.setOnLoadCompleteListener{_,id,status->if(id==gateSample)gateReady=status==0}
-        val gateRes=context.resources.getIdentifier("fx_12","raw",context.packageName);if(gateRes!=0)gateSample=gatePool.load(context,gateRes,1)
+        val gateRes=context.resources.getIdentifier("wb26_gate","raw",context.packageName);if(gateRes!=0)gateSample=gatePool.load(context,gateRes,1)
         pool.setOnLoadCompleteListener{_,id,status->if(status==0)ready.add(id)}
+        for(key in polishKeys){val res=context.resources.getIdentifier("wb26_"+key,"raw",context.packageName);if(res!=0)polishIds[key]=pool.load(context,res,1)}
         for(kind in ids.indices){
             val res=context.resources.getIdentifier("fx_"+kind,"raw",context.packageName)
             if(res!=0)ids[kind]=pool.load(context,res,1)
@@ -133,7 +138,7 @@ internal class DuelAudio(private val context:Context) {
     fun setMatch(value:Boolean){inMatch=value;gamePaused=false;resetRoundAudio();if(!value)pack.captains(-1,-1);pack.paused(paused||!focusGranted);pack.environment(value,sfx/100f);syncMusic()}
     fun setGamePaused(value:Boolean){if(gamePaused!=value){gamePaused=value;pack.paused(paused||value||!focusGranted);if(value){stopGate();pool.autoPause()}else if(!paused&&focusGranted&&sfx>0)pool.autoResume()}}
     fun captains(a:Int,b:Int){if(preset>=3&&voicesEnabled)pack.captains(a,b)}
-    fun resetRoundAudio(){pack.reset();curatedSerial.fill(0);curatedMask.fill(0);lastRewardAt=0L}
+    fun resetRoundAudio(){stopGate();polishLast.clear();pack.reset();curatedSerial.fill(0);curatedMask.fill(0);lastRewardAt=0L}
     fun outcome(result:Int,local:Int,split:Boolean,final:Boolean){
         val win=result==local||split||result==2
         if(preset==3&&final&&result!=2&&pack.playCue(if(win)"cue_victory"else "cue_defeat",sfx/100f*.85f))return
@@ -162,7 +167,7 @@ internal class DuelAudio(private val context:Context) {
     private val styleNames=arrayOf("Harbor — natural","Cartoon — softer and playful","Little Captains — original","Original","Curated arcade","Arcade Revised · v0.26 recommended")
     fun styleName()=styleNames[preset]
     private fun gateReport(message:String){gateDiagnostic=message;diagnosticView?.text=styleName()+"\n"+message;android.util.Log.i("WriggleAudio",message)}
-    private fun stopGate(){gateSequence++;if(gateStream>0)gatePool.stop(gateStream);gateStream=0}
+    private fun stopGate(){gateSequence++;gateStreams.forEach{gatePool.stop(it)};gateStreams.clear();gateStream=0}
     fun gateEvent(name:String){
         val sequence=++gateSequence
         val preview=previewDialog?.isShowing==true
@@ -170,13 +175,13 @@ internal class DuelAudio(private val context:Context) {
             if(sequence!=gateSequence||released)return
             if(paused||!focusGranted||sfx==0||(gamePaused&&!preview)){gateReport("$name MUTED focus=$focusGranted pause=$paused gamePause=$gamePaused volume=$sfx");return}
             val gain=(sfx/100f*.95f*duck).coerceIn(0f,.95f)
-            if(!gateReady&&gateSample>0&&!retry){gateReport("$name fx_12 NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
+            if(!gateReady&&gateSample>0&&!retry){gateReport("$name wb26_gate NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
             val rate=when(name){"gate_open"->1.12f;"gate_close"->.86f;else->1f}
-            if(gateStream>0)gatePool.stop(gateStream)
             gateStream=if(gateReady)gatePool.play(gateSample,gain,gain,10,0,rate)else 0
-            if(gateStream>0){val stream=gateStream;gateReport("$name fx_12 PLAYED stream=$stream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$gateReady rate=$rate");previewHandler.postDelayed({if(sequence==gateSequence&&!released)android.util.Log.i("WriggleAudio","Gate $name stream=$stream expected sample window ended (not physical output proof)")},(550/rate).toLong());return}
-            val fallback=pack.delivery("revised_"+name,gain,0f,preview)
-            gateReport("$name fx_12 FAILED ready=$gateReady; revised fallback=$fallback gain=%.2f".format(java.util.Locale.US,gain))
+            if(gateStream>0){val stream=gateStream;gateStreams.add(stream);if(gateStreams.size>3)gateStreams.removeAt(0);gateReport("$name wb26_gate PLAYED stream=$stream gain=%.2f".format(java.util.Locale.US,gain)+" priority=10 ready=$gateReady rate=$rate");previewHandler.postDelayed({if(sequence==gateSequence&&!released)android.util.Log.i("WriggleAudio","Gate $name stream=$stream expected sample window ended (not physical output proof)")},(550/rate).toLong());return}
+            val revised=pack.delivery("revised_"+name,gain,0f,preview)
+            val fallback=if(revised.fallback)legacy(GATE,.95f,rate,0f)else revised
+            gateReport("$name wb26_gate FAILED ready=$gateReady; revised fallback=$fallback gain=%.2f".format(java.util.Locale.US,gain))
         }
         attempt(false)
     }
@@ -185,6 +190,7 @@ internal class DuelAudio(private val context:Context) {
     fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(name.startsWith("gate_")){gateEvent(name);return};if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(targeted(name,pan))return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
     // Existing licensed material cues, selected separately from the rejected generic reuse.
     private fun targeted(name:String,pan:Float):Boolean{
+        if(preset==5&&name in polishKeys){val id=polishIds[name]?:0;if(id>0&&ready.contains(id)){val now=android.os.SystemClock.elapsedRealtime();val group=if(name.startsWith("block_match"))"block_match"else name;val gap=if(group=="block_match")180L else 90L;if(now-(polishLast[group]?:-10000L)<gap)return true;val relative=when(name){"shotgun_fire"->.85f;"sink_creak"->.50f;"sink_splash"->.72f;"sink_bubbles"->.36f;"block_match_small"->.62f;"block_match_medium"->.72f;"block_match_large"->.82f;else->.72f};val gain=(relative*sfx/100f*duck).coerceIn(0f,.9f);val p=pan.coerceIn(-1f,1f);val stream=pool.play(id,gain*(1f-max(0f,p)*.45f),gain*(1f-max(0f,-p)*.45f),3,0,1f);if(stream>0){polishLast[group]=now;return true}}}
         val cue=when(name){
             "laser_fire"->Triple(CHARGE,.60f,1.12f)
             "laser_cut"->Triple(GEM,.56f,1.12f)
@@ -300,7 +306,7 @@ internal class DuelAudio(private val context:Context) {
             }
             body.addView(spinner)
         }
-        choices("Sound style",styleNames,preset){i->if(i!=preset){preset=i;if(i>=4){voicesEnabled=false;voiceToggle.isChecked=false;prefs.edit().putBoolean("voicesEnabled",false).apply()};pack.revised(i==5);pack.enabled(i>=3);pack.environment(inMatch,sfx/100f);prefs.edit().putInt("sfxPresetV19",i).apply();play(GEM,.65f)}}
+        choices("Sound style",styleNames,preset){i->if(i!=preset){preset=i;if(i>=4){voicesEnabled=false;voiceToggle.isChecked=false;prefs.edit().putBoolean("voicesEnabled",false).apply()};pack.revised(i==5);pack.enabled(i>=3);pack.environment(inMatch,sfx/100f);prefs.edit().putInt("sfxPresetV19",i).apply();diagnosticView?.text=styleName()+"\n"+gateDiagnostic;play(GEM,.65f)}}
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f};body.addView(statusView)
         diagnosticView=TextView(ctx).apply{text=styleName()+"\n"+gateDiagnostic;textSize=14f};body.addView(diagnosticView)
         body.addView(Button(ctx).apply{text="Open Harbor Radio";setOnClickListener{previewDialog?.dismiss();musicScreen(ctx)}})

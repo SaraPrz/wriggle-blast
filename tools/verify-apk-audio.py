@@ -73,3 +73,17 @@ with zipfile.ZipFile(apk_path) as apk:
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
         for name,duration,rms in executor.map(check_pack,sorted(source)):
             print(f"APK_REVISED {name} duration={duration:.3f} rms={rms:.5f}")
+
+# Verify decoded targeted clips, including gate output at the default digital gain.
+with zipfile.ZipFile(apk_path) as apk:
+    for key in ["laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","mine_activate","reverse_activate","freeze_activate","turbo_activate","shield_activate","shield_absorb","shield_break","shield_expire","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles","gate"]:
+        name="wb26_"+key
+        info=resource(name)
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1","-ar","44100","-f","s16le","-"],input=apk.read(info))
+        samples=array.array("h");samples.frombytes(raw)
+        duration=len(samples)/44100
+        rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768
+        peak=max(abs(x) for x in samples)/32768
+        assert duration>.04 and rms>.001 and peak<.999,(name,duration,rms,peak)
+        print(f"APK_POLISH026 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f}")
+        if key=="gate":print(f"APK_GATE estimated decoded RMS after default 70% SFX and 0.95 mix gain: {rms*.665:.5f}; sample duration {duration:.3f}s; not measured speaker output")

@@ -499,7 +499,7 @@ internal class HarborArt(private val context:android.content.Context) {
     private val itemSprites by lazy{Array(ITEM_TYPES){kind->Bitmap.createBitmap(84,84,Bitmap.Config.ARGB_8888).also{bm->val c=Canvas(bm);c.translate(42f,42f);c.scale(2.6f,2.6f);paintItem(c,kind)}}}
     fun ability(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean){
         if(!Item.valid(kind))return
-        solid(Color.WHITE);p.alpha=if(active)255 else 112;bitmapRect.set(x-16f,y-16f,x+16f,y+16f);c.drawBitmap(itemSprites[kind],null,bitmapRect,p);p.alpha=255
+        val sprite=itemSprites[kind];solid(Color.WHITE);p.alpha=if(active)255 else 112;bitmapRect.set(x-14f,y-14f,x+14f,y+14f);c.drawBitmap(sprite,null,bitmapRect,p);p.alpha=255
     }
     private fun paintItem(c:Canvas,kind:Int){
         val color=itemColor(kind);val dark=0xff253746.toInt();val light=glow(color,.55f)
@@ -564,10 +564,10 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     fun trickFeedback(c:Canvas,b:Boat,x:Float,y:Float,t:Float){val q=b.tricks
         if(q.fishTime>0f){val fy=y+5f+sin(t*8f)*2f;for(i in 0..2)line(c,q.fishX-q.fishDir*(18f+i*8f),fy+6f+i*2f,q.fishX-q.fishDir*(28f+i*8f),fy+6f+i*2f,0x88d6fff0.toInt(),2f);c.save();c.scale(1.3f*q.fishDir,1.3f,q.fishX,fy);ability(c,q.fishX,fy,7,true);c.restore();label(c,if(q.fishTime>4.2f)"FISH INCOMING"else "PIRANHA · "+ceil(q.fishTime).toInt()+"s",q.fishX.coerceIn(if(x<500f)78f else 578f,if(x<500f)422f else 922f),fy-28f,12f,0xffffe2a2.toInt(),true,true)}
-        if(q.mineTime>0f){val armed=q.mineTime<=5f;oval(c,q.mineX-30f,y-5f,60f,9f,if(armed)0x99ec6f62.toInt()else 0x66f5c984);c.save();c.scale(1.35f,1.35f,q.mineX,y-5f);ability(c,q.mineX,y-5f,8,true);c.restore();label(c,if(armed)"ARMED · "+ceil(q.mineTime).toInt()+"s"else "MINE INCOMING",q.mineX.coerceIn(if(x<500f)78f else 578f,if(x<500f)422f else 922f),y-29f,12f,0xffffe2a2.toInt(),true,true)}
+        if(q.mineTime>0f){val armed=q.mineTime<=5f;oval(c,q.mineX-30f,y-5f,60f,9f,if(armed)0x99ec6f62.toInt()else 0x66f5c984);c.save();c.scale(1.35f,1.35f,q.mineX,y-5f);ability(c,q.mineX,y-5f,8,true);c.restore();dot(c,q.mineX+6f,y-15f,3f,if(!armed&&sin(t*12f)>0f)0xffffda72.toInt()else 0xffff7164.toInt());label(c,if(armed)"ARMED · "+ceil(q.mineTime).toInt()+"s"else "MINE INCOMING",q.mineX.coerceIn(if(x<500f)78f else 578f,if(x<500f)422f else 922f),y-29f,12f,0xffffe2a2.toInt(),true,true)}
         if(q.turboTime>0f&&abs(b.velocityX)>20f){val dir=sign(b.velocityX);for(i in 0..2){val xx=x-dir*(38f+i*16f);line(c,xx,y-17f-i*6f,xx-dir*(18f+sin(t*16f+i)*5f),y-17f-i*6f,0xaad6fff0.toInt(),2.5f)};wake(c,x-dir*15f,y,t,1.6f*dir)}
         if(q.freezeTime>0f){val left=if(x<500f)0f else 500f;rect(c,left+5f,43f,480f,7f,0xffb6edf7.toInt(),3f);ability(c,left+245f,82f,10,true);label(c,"FROZEN · "+ceil(q.freezeTime).toInt()+"s",left+245f,105f,13f,0xffd5faff.toInt(),true,true)}
-        if(q.reverseTime>0f)ability(c,x,y-139f,9,true)
+        if(q.reverseTime>0f)ability(c,x-18f,y-139f,9,true);if(q.turboTime>0f)ability(c,x+18f,y-139f,11,true)
         val statuses=mutableListOf<String>();if(q.reverseTime>0f)statuses+="REVERSED "+ceil(q.reverseTime).toInt()+"s";if(q.freezeTime>0f)statuses+="FREEZE "+ceil(q.freezeTime).toInt()+"s";if(q.turboTime>0f)statuses+="TURBO "+ceil(q.turboTime).toInt()+"s"
         if(statuses.isNotEmpty()){val text=statuses.joinToString(" · ");val cx=x.coerceIn(if(b.x<500f)95f else 595f,if(b.x<500f)405f else 905f);label(c,text,cx,y-118f,14f,0xffffe8ae.toInt(),true,true)}
     }

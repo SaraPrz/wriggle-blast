@@ -293,7 +293,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         sound?.captains(state.boats[0].characterId,state.boats[1].characterId)
         val now=System.nanoTime()
         if(lastRound!=state.round){
-            sound?.resetRoundAudio();lastSupplyAudioId=0;supplySplashSeen.clear();lastHazardAudioId=0;reloadWasReady.fill(true);ceilingWarned=false;lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
+            sound?.resetRoundAudio();rejectionSeen.fill(0);rejectionUntil.fill(0f);expiredUntil.fill(0f);effectBefore.forEach{it.fill(0f)};lastSupplyAudioId=0;supplySplashSeen.clear();lastHazardAudioId=0;reloadWasReady.fill(true);ceilingWarned=false;lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
             lastCharges=IntArray(2);launchSeen.fill(0);for(s in 0..1)captains[s]=CaptainMotion();lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false;lastGatePhase=-1;bonusSeen[0]=state.boats[0].arcade.earned;bonusSeen[1]=state.boats[1].arcade.earned;rewardSeen[0]=state.boats[0].arcade.rewardSerial;rewardSeen[1]=state.boats[1].arcade.rewardSerial
         }
         val count=ceil(state.countdown).toInt().coerceIn(0,3)
@@ -427,8 +427,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(s in 0..1){
             if(!state.boats[s].active||state.finalizing){cancelSide(s);continue}
             if(state.boats[s].items(6)==0&&selectedShotgun[s]){selectedShotgun[s]=false;controls[s]=controls[s].copy(armedShotgun=false)}
-            if(state.boats[s].lightning==0&&selectedLightning[s]){selectedLightning[s]=false;selectedShotgun[s]=false;controls[s]=controls[s].copy(armedLightning=false)}
-            if(state.boats[s].bombs==0&&selectedBomb[s]){selectedBomb[s]=false;controls[s]=controls[s].copy(armedBomb=false,armedLightning=false,armedShotgun=false)}
+            if(state.boats[s].lightning==0&&selectedLightning[s]){selectedLightning[s]=false;controls[s]=controls[s].copy(armedLightning=false)}
+            if(state.boats[s].bombs==0&&selectedBomb[s]){selectedBomb[s]=false;controls[s]=controls[s].copy(armedBomb=false)}
             if(!canFire(state,s)||state.countdown>0f||state.roundWinner!=-1){
                 gestures[s].cancel();if(controls[s].charging)controls[s]=controls[s].copy(charging=false)
             }
@@ -754,7 +754,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(actionMasked==MotionEvent.ACTION_UP){if(menuTouch==which)handleModal(which,x,y);menuTouch="";performClick()}
             return true
         }
-        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems(Item.values().map{it.title+" — "+it.explanation}.toTypedArray()){_,kind->engine.equipPractice(kind);lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNegativeButton("Cancel",null).setOnDismissListener{labDialogOpen=false;clock.reset()}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
+        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){clearControls();labDialogOpen=true;AlertDialog.Builder(context).setTitle("Item Lab · choose or replay a demonstration").setItems((Item.values().map{it.title+" — "+it.explanation}+"Gate audio diagnostic — real gate cycle").toTypedArray()){_,kind->if(kind==ITEM_TYPES){engine.startGateLab();diagnostics=true}else engine.equipPractice(kind);lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false;controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false);invalidate()}.setNegativeButton("Cancel",null).setOnDismissListener{labDialogOpen=false;clock.reset()}.show();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
         if((actionMasked==MotionEvent.ACTION_DOWN||actionMasked==MotionEvent.ACTION_POINTER_DOWN)&&x in 548f..626f&&y in 44f..76f){menuTouch="";requestPause();return true}
         if(menuTouch.isNotEmpty()){if(actionMasked==MotionEvent.ACTION_UP)menuTouch="";return true}
         if(state.roundWinner!=-1||state.countdown>0f){clearControls();return true}

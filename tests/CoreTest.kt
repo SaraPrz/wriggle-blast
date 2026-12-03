@@ -1062,6 +1062,21 @@ fun main() {
             }
             candidate?.let{cases+=it}
         }
+        // Additional targeted straight-line scenarios: align the ray with each gate position.
+        for(kind in 2..3)for(time in listOf(.5f,12.5f,24.5f))for(x in listOf(390f,430f))for(rx in listOf(570f,650f,730f))for(angle in listOf(12f,18f,24f)){
+            val slope=tan(angle*PI.toFloat()/180f)
+            val water=MovingGate.center(time)+FlightPhysics.PIVOT+(500f-x)*slope
+            val rw=MovingGate.center(time)+17f-(rx-500f)*slope
+            if(water !in 150f..455f||rw !in 150f..455f)continue
+            val st=fixture(145,time,x,rx,water,rw).state
+            for(power in listOf(.75f,1f)){
+                val points=mutableListOf<FlightPoint>()
+                val hit=Ballistics.trace(st,0,angle,power,lightning=kind==2,shotgun=kind==3,points=points)
+                scanned[kind]++
+                if(points.any{it.x>MovingGate.X+MovingGate.CONTACT}||hit.side==1&&hit.kind==HitKind.BOAT)validGate[kind]++
+                if(hit.kind==HitKind.BOAT&&hit.side==1){stationaryHit[kind]++;cases+=Scenario(kind,time,x,rx,water,rw,angle,power,cases.size%3==1,cases.size%7);break}
+            }
+        }
         val stats=Array(2){Array(4){Metrics()}}
         for((index,c) in cases.withIndex())for(policy in 0..1){
             val e=fixture(145+index,c.time,c.x,c.rivalX,c.water,c.rivalWater);val st=e.state;val target=st.boats[1]
@@ -1086,7 +1101,7 @@ fun main() {
             println("INCOMING_SCAN kind=$k candidates="+scanned[k]+" validGate="+validGate[k]+" stationaryHit="+stationaryHit[k])
             for(p in 0..1){val s=stats[p][k];println("INCOMING policy=$p kind=$k trials="+s.trials+" gate="+s.cross+" hits="+s.hits+" dodges="+s.dodges+" protected="+s.blocked+" stationaryPct="+(100f*s.stationary/s.ticks.coerceAtLeast(1))+" meanResponse="+(s.latency/s.responses.coerceAtLeast(1))+" responses="+s.responses)}
         }
-        check(cases.count{it.kind==0}>=8&&cases.count{it.kind==1}>=8&&cases.any{it.kind==2}&&cases.any{it.kind==3})
+        check(cases.count{it.kind==0}>=8&&cases.count{it.kind==1}>=8&&cases.count{it.kind==2}>=12&&cases.count{it.kind==3}>=12)
         check(stats[1].take(2).sumOf{it.hits}>=stats[0].take(2).sumOf{it.hits})
     }
     test("lab equips all items and accepted Freeze changes only its ceiling"){
@@ -1097,6 +1112,19 @@ fun main() {
         check(abs(st.ceilingFor(0)-own)<.02f&&st.ceilingFor(1)>rival)
         check(e.equipPractice(2));val b=st.boats[0];e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==90&&b.tricks.lastAmount==30f)
         check(e.equipPractice(3));e.step(.016f,listOf(Input(special=3,weapon=3),Input()));check(b.hp==100&&abs(b.tricks.lastAmount-22f)<.01f)
+    }
+    test("all twelve lab items activate through normal inputs and cannot consume duplicate commands"){
+        for(kind in 0 until ITEM_TYPES){
+            val e=Engine(128,practice=true);val st=e.state;check(e.equipPractice(kind));val b=st.boats[0];val serial=b.useSerial
+            val input=when(kind){0->Input(fire=1,bombSelected=true,power=1f);5->Input(fire=1,lightningSelected=true,power=1f);6->Input(fire=1,shotgunSelected=true,power=1f);else->Input(special=1,weapon=kind)}
+            e.step(FlightPhysics.DT,listOf(input,Input()))
+            check(b.items(kind)==0&&b.useSerial==serial+1){"Lab item "+kind+" failed"}
+            repeat(10){e.step(FlightPhysics.DT,listOf(input,Input()))}
+            check(b.useSerial==serial+1)
+        }
+        val e=Engine(129,practice=true);check(e.startGateLab());check(e.state.boats[0].charges==0)
+        val phases=mutableSetOf<Int>();repeat(60*20){e.step(FlightPhysics.DT,listOf(Input(),Input()));phases+=MovingGate.phase(e.state.time)}
+        check(phases.containsAll(listOf(0,1,2,3)))
     }
     test("water indicator persists and authoritative displacement balances"){
         val e=Engine(94,practice=true);val st=e.state;val b=st.boats[1];b.water=390f

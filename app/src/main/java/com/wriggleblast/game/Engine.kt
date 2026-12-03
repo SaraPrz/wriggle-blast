@@ -241,9 +241,11 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     private fun populate(side: Int) {
         val cells=BoardLayouts.cells(layoutIndex,side,ceilingAnchors[side],state.ceilingFor(side),state.round,boardVariation);state.cells.addAll(cells);for(c in cells)if(Item.valid(c.supply))marked[side][c.supply]++
     }
-    internal fun equipPractice(kind:Int):Boolean{
-        if(!practice||!Item.valid(kind)||!state.boats[0].active)return false
-        val b=state.boats[0];labKind=kind;labDirection=1;state.labCeiling=kind==10;state.time=0f;state.shots.clear();state.debris.clear();state.hazards.clear();state.pendingPunishments.clear();state.bursts.clear();state.lightningArcs.clear();state.waterNotices.clear();fallHistory.clear();waterHistory.clear();groupWater.clear();ceilingAnchors.fill(0);state.cells.clear();for(s in 0..1)populate(s);for(s in 0..1){val q=state.boats[s];q.x=s*500f+250f;q.hp=100;q.water=440f;q.waterSurge=0f;q.invuln=0f;q.reload=0f;q.tricks.clearEffects();q.tricks.freezeDebt=0f;q.velocityX=0f;velocity[s]=0f};b.clearItems();b.collect(kind);b.shieldTime=0f;b.shieldHits=0;arenaEventsEnabled=false
+    internal fun equipPractice(kind:Int):Boolean=Item.valid(kind)&&resetLab(kind)
+    internal fun startGateLab():Boolean=resetLab(-1)
+    private fun resetLab(kind:Int):Boolean{
+        if(!practice||!state.boats[0].active)return false
+        val b=state.boats[0];labKind=kind;labDirection=1;state.labCeiling=kind==10;state.time=0f;state.shots.clear();state.debris.clear();state.hazards.clear();state.pendingPunishments.clear();state.bursts.clear();state.lightningArcs.clear();state.waterNotices.clear();fallHistory.clear();waterHistory.clear();groupWater.clear();ceilingAnchors.fill(0);state.cells.clear();for(s in 0..1)populate(s);for(s in 0..1){val q=state.boats[s];q.x=s*500f+250f;q.hp=100;q.water=440f;q.waterSurge=0f;q.invuln=0f;q.reload=0f;q.tricks.clearEffects();q.tricks.freezeDebt=0f;q.velocityX=0f;velocity[s]=0f};b.clearItems();if(Item.valid(kind))b.collect(kind);for(q in state.boats){q.shieldTime=0f;q.shieldHits=0};arenaEventsEnabled=false
         if(kind==0||kind==5||kind==6){state.cells.removeAll{it.side==0};for(row in 0..3)for(col in 3..7)state.cells+=Cell(0,row,col,if(kind==0)row%COLORS else (row+col)%COLORS)}
         if(kind==11)b.x=70f
         // Shield test objects are launched only after accepted activation.
