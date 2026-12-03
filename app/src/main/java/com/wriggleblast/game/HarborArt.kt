@@ -145,7 +145,7 @@ internal class HarborArt(private val context:android.content.Context) {
         rect(c,x+3f,y+3f,w-6f,h-6f,0xff385765.toInt(),max(2f,r-2f))
         rect(c,x+12,y+5,w-24,1.6f,0x88fff0bd.toInt(),1f)
     }
-    fun barrier(c:Canvas,open:Boolean,time:Float){
+    fun barrier(c:Canvas,open:Boolean,time:Float,w0:Float,w1:Float){
         fun column(top:Float,bottom:Float){
             if(bottom<=top)return
             rect(c,491f,top,18f,bottom-top,0xff624936.toInt(),3f)
@@ -153,8 +153,8 @@ internal class HarborArt(private val context:android.content.Context) {
             line(c,496f,top,496f,bottom,0xffead3a1.toInt(),2f)
             var y=top+12f;while(y<bottom-5f){dot(c,500f,y,2.4f,0xff72533b.toInt());y+=27f}
         }
-        val hi=MovingGate.top(time);val lo=MovingGate.bottom(time)
-        if(MovingGate.half(time)>0.01f){
+        val hi=MovingGate.top(time,w0,w1);val lo=MovingGate.bottom(time,w0,w1)
+        if(MovingGate.half(time,w0,w1)>=MovingGate.RADIUS){
             column(MovingGate.TOP,hi);column(lo,MovingGate.BOTTOM)
             for(y in listOf(hi,lo)){rect(c,486f,y-3f,28f,6f,0xff192e3c.toInt(),3f);rect(c,489f,y-2f,22f,4f,if(open)0xffb7f4b4.toInt()else 0xffffbd72.toInt(),2f)}
             var y=hi+12f;while(y<lo-6f){line(c,500f,y,500f,y+4f,0x55c7ffdb,1.5f);y+=14f}

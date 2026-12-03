@@ -557,6 +557,32 @@ fun main() {
         }
         check(MovingGate.center(2f)==MovingGate.center(8f)&&MovingGate.half(2f)==MovingGate.half(8f));check(abs(MovingGate.center(2f)-MovingGate.center(12f))>60f)
     }
+    test("gate aperture stays dry under independent water changes and on LAN"){
+        for(time in listOf(.5f,10.2f,10.9f,11.6f,12.5f,24.5f))for(w0 in listOf(112f,175f,185f,235f,310f,440f,455f))for(w1 in listOf(112f,175f,185f,235f,310f,440f,455f)){
+            val h=MovingGate.half(time,w0,w1);val hi=MovingGate.top(time,w0,w1);val lo=MovingGate.bottom(time,w0,w1)
+            check(hi>=MovingGate.TOP-.001f&&lo<=min(w0,w1)-MovingGate.DRY_CLEARANCE+.001f)
+            if(min(w0,w1)-MovingGate.DRY_CLEARANCE-MovingGate.TOP<2f*MovingGate.FULL_HALF)check(h==0f)
+            check(!MovingGate.passes(min(w0,w1),time,w0,w1))
+            if(h>=MovingGate.RADIUS){
+                check(MovingGate.passes(MovingGate.center(time,w0,w1),time,w0,w1))
+                check(!MovingGate.passes(hi+2f,time,w0,w1)&&!MovingGate.passes(lo-2f,time,w0,w1))
+            }
+            check(MovingGate.passes(-80f,time,w0,w1))
+        }
+        val e=Engine(928);val s=e.state;s.time=24.5f;s.cells.clear();s.boats[0].water=235f;s.boats[1].water=440f
+        val center=MovingGate.center(s.time,235f,440f)
+        for(dir in listOf(-1,1)){
+            val p=Shot(0,500f-dir*8f,center,dir*600f,0f,0)
+            FlightPhysics.advance(p,FlightPhysics.DT,s.time,w0=235f,w1=440f);check(p.dividerHits==0)
+            val blocked=Shot(0,500f-dir*8f,338f,dir*600f,0f,0)
+            FlightPhysics.advance(blocked,FlightPhysics.DT,s.time,w0=235f,w1=440f);check(blocked.dividerHits==1)
+        }
+        s.boats[0].waterSurge=-35f
+        repeat(30){e.step(FlightPhysics.DT,listOf(Input(),Input()));check(MovingGate.bottom(s.time,s.boats[0].water,s.boats[1].water)<=s.boats[0].water-MovingGate.DRY_CLEARANCE+.001f)}
+        val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)}
+        val copy=Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))
+        check(copy.gateOpen==s.gateOpen&&MovingGate.bottom(copy.time,copy.boats[0].water,copy.boats[1].water)==MovingGate.bottom(s.time,s.boats[0].water,s.boats[1].water))
+    }
     test("outer escapes terminate without reflection and release the slot"){
         val e=Engine(910,practice=true);val s=e.state;s.cells.clear();s.debris.clear()
         s.shots+=Shot(0,2f,200f,-600f,0f,0)
@@ -1113,8 +1139,11 @@ fun main() {
         // Additional targeted straight-line scenarios: align the ray with each gate position.
         for(kind in 2..3)for(time in listOf(.5f,12.5f,24.5f))for(x in listOf(390f,430f))for(rx in listOf(540f,550f,560f,570f,590f,620f,650f,730f))for(angle in listOf(12f,15f,18f,21f,24f)){
             val slope=tan(angle*PI.toFloat()/180f)
-            val water=MovingGate.center(time)+FlightPhysics.PIVOT+(500f-x)*slope
-            val rw=MovingGate.center(time)+17f-(rx-500f)*slope
+            // Aim near the upper edge of the rival's hitbox; the ray must be
+            // above both surfaces while crossing, rather than through a submerged gap.
+            val crossingY=MovingGate.center(time)+35f
+            val water=crossingY+FlightPhysics.PIVOT+(500f-x)*slope
+            val rw=crossingY+25f
             if(water !in 150f..455f||rw !in 150f..455f)continue
             val st=fixture(145,time,x,rx,water,rw).state
             for(power in listOf(.75f,1f)){
@@ -1127,7 +1156,7 @@ fun main() {
         }
         val stats=Array(3){Array(4){Metrics()}}
         for((index,c) in cases.withIndex())for(policy in 0..2){
-            val e=fixture(145+index,c.time,c.x,c.rivalX,c.water,c.rivalWater,if(policy==2)FLIGHT_SCALE else 1.3f);val st=e.state;val target=st.boats[1]
+            val e=fixture(145+index,c.time,c.x,c.rivalX,c.water,c.rivalWater,if(policy==2)V027_FLIGHT_SCALE else FLIGHT_SCALE);val st=e.state;val target=st.boats[1]
             val legacy=TacticalBot025(kotlin.random.Random(index+19));val current=TacticalBot(kotlin.random.Random(index+19))
             if(c.crate)st.debris+=Debris(1,(target.x+if(target.x<750f)130f else -130f).coerceIn(535f,965f),target.water-4f,0f,0,true,waterAge=0f,item=-1,id=9000)
             if(c.protection==2){target.shieldTime=11f;target.shieldHits=2}else if(c.protection==3)target.invuln=4f

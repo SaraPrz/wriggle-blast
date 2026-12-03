@@ -14,9 +14,9 @@ internal object FlightPhysics {
     fun launchSpeed(power:Float,scale:Float=FLIGHT_SCALE):Float {val q=if(power.isFinite())power.coerceIn(0f,1f)else .5f;return (160f+440f*q)*scale}
     fun waterAfter(water:Float,time:Float,dt:Float,practice:Boolean,pacing:MatchPacing=MatchPacing.DUEL)=water // Standard and Practice modes: only explicit events move water.
     fun surgeStep(remaining:Float,dt:Float):Float = if(abs(remaining)<.05f)remaining else remaining*(1f-exp(-dt*5f))
-    fun gateOpen(time:Float)=MovingGate.open(time)
+    fun gateOpen(time:Float,w0:Float=455f,w1:Float=455f)=MovingGate.open(time,w0,w1)
     fun gravity(scale:Float)=if(scale==1.3f)557.7f else 330f*scale*scale
-    fun advance(p:Shot,dt:Float,time:Float,scale:Float=FLIGHT_SCALE){
+    fun advance(p:Shot,dt:Float,time:Float,scale:Float=FLIGHT_SCALE,w0:Float=455f,w1:Float=455f){
         val ox=p.x;val oy=p.y;p.age+=dt;p.vy+=gravity(scale)*dt;p.x+=p.vx*dt;p.y+=p.vy*dt
         val dx=p.x-ox;val dy=p.y-oy
         val left=MovingGate.X-MovingGate.CONTACT;val right=MovingGate.X+MovingGate.CONTACT
@@ -27,7 +27,7 @@ internal object FlightPhysics {
                 // Sample the overlapping swept interval, including both moving edges.
                 for(k in 0..4){
                     val q=enter+(exit-enter)*k/4f
-                    if(!MovingGate.passes(oy+dy*q,time-dt*(1f-q))){
+                    if(!MovingGate.passes(oy+dy*q,time-dt*(1f-q),w0,w1)){
                         val fromLeft=ox<MovingGate.X||(ox==MovingGate.X&&dx>0f)
                         p.vx=if(fromLeft)-abs(p.vx)*.8f else abs(p.vx)*.8f
                         p.x=(if(fromLeft)left else right)+p.vx*dt*(1f-q)
@@ -35,7 +35,7 @@ internal object FlightPhysics {
                     }
                 }
             }
-        }else if(ox in left..right&&!MovingGate.passes(p.y,time)){
+        }else if(ox in left..right&&!MovingGate.passes(p.y,time,w0,w1)){
             p.x=if(ox<MovingGate.X)left else right;p.dividerHits++
         }
     }
@@ -51,7 +51,7 @@ internal object FlightPhysics {
      * use the same substep count and clock; the outer game tick remains 60 Hz. */
     fun advanceCollision(p:Shot,dt:Float,time:Float,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float,alive0:Boolean=true,alive1:Boolean=true,descentBySide:FloatArray?=null,scale:Float=FLIGHT_SCALE):HitKind?{
         val n=ceil((hypot(p.vx,p.vy)+gravity(scale)*dt)*dt/5f).toInt().coerceIn(1,32);val sub=dt/n
-        for(k in 1..n){advance(p,sub,time-dt+sub*k,scale);val hit=collision(p,cells,x0,x1,w0,w1,alive0=alive0,alive1=alive1,descentBySide=descentBySide,scale=scale);if(hit!=null)return hit}
+        for(k in 1..n){advance(p,sub,time-dt+sub*k,scale,w0,w1);val hit=collision(p,cells,x0,x1,w0,w1,alive0=alive0,alive1=alive1,descentBySide=descentBySide,scale=scale);if(hit!=null)return hit}
         return null
     }
     fun collision(p:Shot,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float,descent:Float?=null,alive0:Boolean=true,alive1:Boolean=true,descentBySide:FloatArray?=null,scale:Float=FLIGHT_SCALE):HitKind? {
@@ -90,7 +90,7 @@ internal object StraightAttack {
         points?.add(FlightPoint(x,y))
         for(k in 1..ceil(range/3f).toInt()){
             val distance=min(range,k*3f);endX=x+dx*distance;endY=y+dy*distance;side=if(endX<500f)0 else 1
-            if(endX in MovingGate.X-MovingGate.CONTACT..MovingGate.X+MovingGate.CONTACT&&!MovingGate.passes(endY,state.time))break
+            if(endX in MovingGate.X-MovingGate.CONTACT..MovingGate.X+MovingGate.CONTACT&&!MovingGate.passes(endY,state.time,state.boats[0].water,state.boats[1].water))break
             if(endX< -MovingGate.RADIUS||endX>WIDTH+MovingGate.RADIUS){kind=HitKind.ESCAPED;break}
             if(hits.isNotEmpty()&&side!=hits.first().side)break
             if(endY>=43f){val target=state.cells.firstOrNull{it.side==side&&it.y<Ceiling.BOTTOM&&it !in hits&&hypot(it.x-endX,it.y-endY)<TILE_RADIUS+4f}

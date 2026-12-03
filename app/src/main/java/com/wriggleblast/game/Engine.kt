@@ -13,8 +13,9 @@ const val TILE_RADIUS = 19f
 const val PORT = 28571
 const val COLORS = 5
 const val GRAY = 5
-const val FLIGHT_SCALE=1.404f
-const val G = 650.5013f // 330 * 1.404 squared; time-compressed arcs
+const val FLIGHT_SCALE=1.3f
+const val V027_FLIGHT_SCALE=1.404f // controlled historical comparison only
+const val G = 557.7f // 330 * 1.3 squared; restore v0.26 arc timing
 const val BOAT_SPEED=190f
 const val RELOAD_SECONDS = .55f
 const val ITEM_RELOAD_SECONDS = .85f
@@ -169,7 +170,7 @@ internal fun sweptContact(before:Float,after:Float,radius:Float)=min(before,afte
 data class State(val boats: MutableList<Boat>, val cells: MutableList<Cell>, val shots: MutableList<Shot> = mutableListOf(), val debris: MutableList<Debris> = mutableListOf(), val bursts: MutableList<Burst> = mutableListOf(), var time: Float = 0f, var winner: Int = -1, var round: Int = 1, var p1Wins: Int = 0, var p2Wins: Int = 0, var countdown: Float = 0f, var roundWinner: Int = -1, val practice:Boolean=false,val pacing:MatchPacing=MatchPacing.DUEL,val hazards:MutableList<Hazard> = mutableListOf(),val pendingPunishments:MutableList<Hazard> = mutableListOf(),val waterNotices:MutableList<WaterNotice> = mutableListOf(),val rewards:MutableList<Reward> = mutableListOf(),val lightningArcs:MutableList<LightningArc> = mutableListOf(),var labCeiling:Boolean=false,val itemEvents:MutableList<ItemEvent> = mutableListOf(),val flightScale:Float=FLIGHT_SCALE) {
     val ceiling get()=ceilingFor(0)
     fun ceilingFor(side:Int,at:Float=time):Float{val effects=boats[side].tricks;val future=(at-time).coerceAtLeast(0f);return if(practice&&labCeiling) ((at-effects.freezeDebt-min(future,effects.freezeTime)).coerceAtLeast(0f)*3.2f) else Ceiling.distance((at-effects.freezeDebt-min(future,effects.freezeTime)).coerceAtLeast(0f),practice,pacing)}
-    val gateOpen get() = FlightPhysics.gateOpen(time)
+    val gateOpen get() = FlightPhysics.gateOpen(time,boats[0].water,boats[1].water)
     val finalizing get()=!practice&&boats.any{it.lives<=0}
 }
 internal fun canAct(state:State,side:Int)=state.boats[side].active&&!state.finalizing&&state.winner==-1&&state.roundWinner==-1&&state.countdown<=0f
@@ -682,6 +683,6 @@ object Wire {
         val rewards=MutableList(count(i)){Reward(i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat())};require(rewards.size<=24&&rewards.all{it.owner in 0..1&&it.kind in 0..1&&it.id>0}&&rewards.map{it.id}.distinct().size==rewards.size)
         val arcs=MutableList(count(i)){LightningArc(i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readInt())};require(arcs.size<=64)
         val lab=i.readBoolean();val events=MutableList(count(i)){ItemEvent(i.readInt(),i.readInt(),i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readFloat())};require(events.size<=64&&events.all{it.id>0&&it.actor in 0..1&&it.target in 0..1&&Item.valid(it.kind)&&it.stage in ItemStage.values().indices&&it.amount.isFinite()&&it.at.isFinite()})
-        return State(b,cells,shots,debris,bursts,time,winner,round,p1,p2,countdown,roundWinner,practice,pacing,active,pending,notices,rewards,arcs,lab,events,i.readFloat().also{require(it==FLIGHT_SCALE||it==1.3f)})
+        return State(b,cells,shots,debris,bursts,time,winner,round,p1,p2,countdown,roundWinner,practice,pacing,active,pending,notices,rewards,arcs,lab,events,i.readFloat().also{require(it==FLIGHT_SCALE||it==V027_FLIGHT_SCALE)})
     }
 }

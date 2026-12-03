@@ -127,18 +127,29 @@ internal object MovingGate {
         val t=elapsed(time)
         return when{t<OPEN_SECONDS->0;t<OPEN_SECONDS+CLOSING->1;t<OPEN_SECONDS+CLOSING+RELOCATING->2;else->3}
     }
-    fun center(time:Float):Float{
+    const val FULL_HALF=58f
+    // Include decorative wave crests (up to 6.7 units) and the edge trim.
+    const val DRY_CLEARANCE=12f
+    private fun dryBottom(w0:Float,w1:Float)=min(BOTTOM,min(w0,w1)-DRY_CLEARANCE).coerceAtLeast(TOP)
+    private fun room(w0:Float,w1:Float)=dryBottom(w0,w1)-TOP-2f*FULL_HALF
+    fun center(time:Float,w0:Float=455f,w1:Float=455f):Float{
         val n=index(time);val old=positions[n];val next=positions[(n+1)%positions.size]
-        return old+(next-old)*ease((elapsed(time)-OPEN_SECONDS-CLOSING)/RELOCATING)
+        val desired=old+(next-old)*ease((elapsed(time)-OPEN_SECONDS-CLOSING)/RELOCATING)
+        val bottom=dryBottom(w0,w1)
+        if(room(w0,w1)<=0f)return (TOP+bottom)*.5f
+        return desired.coerceIn(TOP+FULL_HALF,bottom-FULL_HALF)
     }
-    fun half(time:Float):Float{
+    fun half(time:Float,w0:Float=455f,w1:Float=455f):Float{
         val t=elapsed(time)
-        return when(phase(time)){0->58f;1->58f*(1f-ease((t-OPEN_SECONDS)/CLOSING));2->0f;else->58f*ease((t-OPEN_SECONDS-CLOSING-RELOCATING)/OPENING)}
+        val scheduled=when(phase(time)){0->FULL_HALF;1->FULL_HALF*(1f-ease((t-OPEN_SECONDS)/CLOSING));2->0f;else->FULL_HALF*ease((t-OPEN_SECONDS-CLOSING-RELOCATING)/OPENING)}
+        // Fully shut if a complete aperture cannot fit; gradually narrow before
+        // reaching that limit so water movement does not teleport shutter edges.
+        return scheduled*ease(room(w0,w1)/12f)
     }
-    fun top(time:Float)=center(time)-half(time)
-    fun bottom(time:Float)=center(time)+half(time)
-    fun open(time:Float)=phase(time)==0
-    fun passes(y:Float,time:Float)=y+RADIUS<TOP||y-RADIUS>BOTTOM||(half(time)>=RADIUS&&y-RADIUS>=top(time)&&y+RADIUS<=bottom(time))
+    fun top(time:Float,w0:Float=455f,w1:Float=455f)=center(time,w0,w1)-half(time,w0,w1)
+    fun bottom(time:Float,w0:Float=455f,w1:Float=455f)=center(time,w0,w1)+half(time,w0,w1)
+    fun open(time:Float,w0:Float=455f,w1:Float=455f)=phase(time)==0&&half(time,w0,w1)>=RADIUS
+    fun passes(y:Float,time:Float,w0:Float=455f,w1:Float=455f)=y+RADIUS<TOP||(half(time,w0,w1)>=RADIUS&&y-RADIUS>=top(time,w0,w1)&&y+RADIUS<=bottom(time,w0,w1))
 }
 
 enum class LifePhase { ALIVE, SINKING, SUBMERGED, ELIMINATED }

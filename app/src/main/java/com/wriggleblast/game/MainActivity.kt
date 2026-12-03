@@ -477,16 +477,17 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(visualRound!=state.round){visualRound=state.round;sparks.clear();seenBursts.clear();for(s in 0..1){lastBoatX[s]=state.boats[s].x;visualVelocity[s]=0f;visualRecoil[s]=0f;hitPulse[s]=0f;pickupPulse[s]=0f}}
         val now=System.nanoTime()
         val interpolate=mode=="guest"&&!gestures.any{it.active}
-        for(s in 0..1)art.water(c,s*500f,500f,if(interpolate)lanMotion.water(s,state,now)else state.boats[s].water,visualTime,state.boats[s].waterSurge)
+        // Gate, water surfaces and boats share authoritative water coordinates, including LAN.
+        for(s in 0..1)art.water(c,s*500f,500f,state.boats[s].water,visualTime,state.boats[s].waterSurge)
         c.save()
         c.save();c.clipRect(0f,43f,1000f,474f)
         for(cell in state.cells)if(cell.y>=22f)art.liveGem(c,cell,visualTime,if(bomb(cell.side))-1 else state.boats[cell.side].ammo)
         c.restore()
         for(s in 0..1)art.wood(c,s*500f+5,43f,480f,7f)
-        art.barrier(c,state.gateOpen,state.time)
+        art.barrier(c,state.gateOpen,state.time,state.boats[0].water,state.boats[1].water)
         for(s in 0..1){
             val b=state.boats[s];val a=if(owns(s))b.tricks.effectiveAim(controls[s].aim) else b.aim
-            val bx=if(interpolate)lanMotion.boatX(s,state,now)else b.x;val wy=if(interpolate)lanMotion.water(s,state,now)else b.water
+            val bx=if(interpolate)lanMotion.boatX(s,state,now)else b.x;val wy=b.water
             if(b.active){
                 val motion=captains[s]
                 art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
@@ -497,11 +498,11 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             }else art.sinking(c,s,b,visualTime,captains[s],if(interpolate)lanMotion.lifeTime(s,state,now)else b.lifeTime,wy)
         }
         state.shots.forEach{shot->if(interpolate){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}
-        for(d in state.debris){val water=if(interpolate)lanMotion.water(d.side,state,now)else state.boats[d.side].water
+        for(d in state.debris){val water=state.boats[d.side].water
             if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
         
         for(arc in state.lightningArcs)if(arc.age>=0f)art.lightningArc(c,arc)
-        for(h in state.hazards)art.hazard(c,h,if(interpolate)lanMotion.water(h.side,state,now)else state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
+        for(h in state.hazards)art.hazard(c,h,state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
         for(h in state.pendingPunishments){val w=state.boats[h.side].water;art.target(c,h.x,w-12f,0xffffa66d.toInt());art.label(c,"MISFIRE QUEUED",h.x,w-35f,12f,0xffffb16e.toInt(),true,true)}
         var effectCount=0;for(b in state.bursts)if((b.kind in 1..14||b.kind in 20..24)&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
         for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b)
@@ -554,7 +555,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
     }
     private fun drawDiagnostics(c:Canvas){
-        art.panel(c,535f,266f,445f,78f,8f);art.label(c,"GATE PHASE "+MovingGate.phase(state.time)+" · "+(sound?.styleName()?:"Audio unavailable"),550f,286f,12f,Color.WHITE,false);art.label(c,sound?.gateDiagnostic?.take(74)?:"No event yet",550f,305f,11f,Color.WHITE,false);art.label(c,"Boat speed %.0f · target %.0f".format(java.util.Locale.US,abs(state.boats[0].velocityX),state.boats[0].tricks.speed()),550f,328f,12f,Color.WHITE,false);art.panel(c,535f,348f,445f,30f,6f);art.label(c,sound?.itemDiagnostic?.take(82)?:"No item cue yet",550f,367f,10f,Color.WHITE,false)
+        art.panel(c,535f,266f,445f,78f,8f);art.label(c,"GATE PHASE "+MovingGate.phase(state.time)+(if(!state.gateOpen&&MovingGate.phase(state.time)==0)" · HIGH WATER"else "")+" · "+(sound?.styleName()?:"Audio unavailable"),550f,286f,12f,Color.WHITE,false);art.label(c,sound?.gateDiagnostic?.take(74)?:"No event yet",550f,305f,11f,Color.WHITE,false);art.label(c,"Boat speed %.0f · target %.0f".format(java.util.Locale.US,abs(state.boats[0].velocityX),state.boats[0].tricks.speed()),550f,328f,12f,Color.WHITE,false);art.panel(c,535f,348f,445f,30f,6f);art.label(c,sound?.itemDiagnostic?.take(82)?:"No item cue yet",550f,367f,10f,Color.WHITE,false)
         for((i,event) in engine.fallHistory.takeLast(3).asReversed().withIndex())art.label(c,"#${event.id} ${event.cause} P${event.side+1} ${event.source}",550f,197f+i*16f,12f,Color.WHITE,false)
         engine.waterHistory.lastOrNull()?.let{event->art.label(c,"WATER #${event.id} ${event.cause} P${event.side+1} ${event.acceptedRise}",550f,246f,12f,Color.WHITE,false)}
         val predicted=engine.lastPrediction[0];val actual=engine.lastImpact[0]
