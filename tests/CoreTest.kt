@@ -196,7 +196,9 @@ fun main() {
             until{c.latest?.shots?.size==2};check(c.latest==e.state&&e.state.boats[0].bombs==0&&e.state.boats[1].tides==1)
             c.local=c.local.copy(fire=2,special=1,weapon=1);until{h.remote.fire==2}
             e.step(1f/60,listOf(Input(fire=1,bombSelected=true),h.remote));h.publish(e.state)
-            check(e.state.shots.count{it.owner==1}<=1&&e.state.boats[1].tides==1)
+            check(e.state.shots.count{it.owner==1}<=1&&e.state.boats[1].tides==0)
+            until{c.latest?.boats?.get(1)?.seenSpecial==1};check(c.latest!!.itemEvents.any{it.kind==Item.TIDE.id&&it.actor==1&&it.target==0&&it.stage==ItemStage.ACTIVATED.ordinal})
+            val serial=e.state.boats[1].useSerial;e.step(1f/60,listOf(Input(fire=1),h.remote));check(e.state.boats[1].useSerial==serial)
             c.close();until{!h.connected};check(h.remote==Input()&&!h.remoteReady&&!h.remotePaused)
         }finally{c.close();h.close()}
     }
