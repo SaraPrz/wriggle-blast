@@ -104,7 +104,7 @@ fun main() {
         check(gem.waterAge>=0f&&gem in s.debris)
         val water=b.water
         repeat(20){e.step(1f/60,listOf(Input(),Input()))}
-        check(gem.y>b.water&&abs(water-b.water-b.waterSurge-1.8f)<.3f)
+        check(gem.y>b.water&&abs(water-b.water-b.waterSurge-BLOCK_RISE)<.3f)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,s)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==s)
         repeat(100){e.step(1f/60,listOf(Input(),Input()))}
@@ -928,7 +928,7 @@ fun main() {
         check(rival.tricks.reverseTime==0f&&rival.tricks.reverseImmune>0f&&!canUseItem(st,0,9))
         b.reload=0f;e.step(.016f,listOf(Input(special=2,weapon=11),Input()))
         check(b.tricks.turboTime>0f&&b.tricks.speed()>BOAT_SPEED)
-        repeat(260){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))};check(b.tricks.turboTime==0f)
+        repeat(350){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))};check(b.tricks.turboTime==0f)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
     }
     test("fish and mine are warned, bounded and avoidable"){
@@ -989,8 +989,8 @@ fun main() {
         st.debris+=Debris(0,400f,439f,200f,0);st.debris+=Debris(0,420f,439f,200f,0)
         e.step(FlightPhysics.DT,listOf(Input(),Input(special=1,weapon=1)))
         check(st.waterNotices.any{it.cause==2&&it.responsible==1})
-        check(st.waterNotices.any{it.cause==3&&it.count==2&&abs(it.rise-3.6f)<.01f})
-        check(abs(b.water+b.waterSurge-(440f-35f-3.6f))<.01f)
+        check(st.waterNotices.any{it.cause==3&&it.count==2&&abs(it.rise-(2*BLOCK_RISE))<.01f})
+        check(abs(b.water+b.waterSurge-(440f-35f-(2*BLOCK_RISE)))<.01f)
         val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,st)}
         check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==st)
         b.reload=0f;e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=3),Input(special=1)))
@@ -1008,6 +1008,35 @@ fun main() {
         repeat(60*19){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
         check(st.cells.count{it.side==0&&it.supply==0}==1&&st.cells.count{it.side==1&&it.supply==0}==1)
         check(st.boats.all{it.charges==0}&&st.debris.none{it.crate})
+    }
+    test("destruction group cap survives staggered impacts and separate groups"){
+        for(n in listOf(1,5,10,20,40))for(stagger in listOf(false,true)){
+            val e=Engine(121);val s=e.state;val b=s.boats[0];b.x=70f;e.arenaEventsEnabled=false
+            for(i in 0 until n){s.debris+=Debris(0,400f,if(stagger)440f-(i%10)*24f else 439f,200f,0,id=500+i,groupId=700,responsible=1)}
+            repeat(180){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+            val accepted=minOf(n*BLOCK_RISE,BLOCK_GROUP_CAP)
+            check(kotlin.math.abs(440f-b.water-b.waterSurge-accepted)<.02f)
+            check(e.waterHistory.filter{it.cause==WaterCause.BLOCK}.all{it.sourceId==700&&it.responsible==1})
+            println("GROUPWATER n=$n stagger=$stagger old="+n*1.8f+" requested="+n*BLOCK_RISE+" accepted="+accepted+" applied="+b.appliedSurgeRise)
+            s.debris+=Debris(0,400f,b.water-1f,200f,0,id=900,groupId=701,responsible=0)
+            repeat(60){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+            check(kotlin.math.abs(440f-b.water-b.waterSurge-accepted-BLOCK_RISE)<.03f)
+            val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)}
+            check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
+        }
+    }
+    test("Turbo actual traveled distance and rejection are authoritative"){
+        fun run(turbo:Boolean):Float{
+            val e=Engine(122,practice=true);val s=e.state;val b=s.boats[0];b.x=70f;b.clearItems();b.collect(11)
+            e.step(FlightPhysics.DT,listOf(Input(special=if(turbo)1 else 0,weapon=11),Input()))
+            val start=b.x
+            repeat(48){e.step(FlightPhysics.DT,listOf(Input(move=1,special=if(turbo)1 else 0),Input()))}
+            if(turbo){check(b.items(11)==0&&b.tricks.turboTime>4f);check(kotlin.math.abs(b.velocityX-304f)<.1f)}
+            return b.x-start
+        }
+        val normal=run(false);val turbo=run(true);println("TURBO_DISTANCE normal=$normal turbo=$turbo ratio="+turbo/normal);check(turbo>normal*1.45f)
+        val e=Engine(123);val b=e.state.boats[0];b.collect(2);e.step(.016f,listOf(Input(special=1,weapon=2),Input()))
+        check(b.heals==1&&b.tricks.rejectionCode==ItemRejection.HEALTH.ordinal&&b.tricks.rejectionSerial==1)
     }
     test("water indicator persists and authoritative displacement balances"){
         val e=Engine(94,practice=true);val st=e.state;val b=st.boats[1];b.water=390f

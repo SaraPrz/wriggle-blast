@@ -45,7 +45,7 @@ internal object Ballistics {
         return Forecast(HitKind.LOST,owner,p.x,p.y,p.age)
     }
 }
-internal class TacticalBot(private val rng:Random) {
+internal class TacticalBot(private val rng:Random,private val legacyMedium:Boolean=false) {
     internal class Stats{val opportunities=HashSet<Int>();var attempts=0;var abandoned=0;var supplyPlans=0}
     val stats=Stats()
     private var easyRound=-1
@@ -76,7 +76,7 @@ internal class TacticalBot(private val rng:Random) {
     // Spread the 65 forecasts over simulation ticks instead of blocking the UI for all of them.
     private fun incrementalChoice(state:State,level:BotDifficulty):ShotPlan?{
         val b=state.boats[1]
-        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>100f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchState=State(state.boats.map{it.copy()}.toMutableList(),state.cells.map{it.copy()}.toMutableList(),time=state.time,round=state.round,practice=state.practice,pacing=state.pacing);val snapshot=checkNotNull(searchState);searchGroups=snapshot.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,snapshot.cells)}}
+        if(searchIndex==0||searchAmmo!=b.ammo||abs(b.x-searchX)>100f){resetSearch();searchAmmo=b.ammo;searchX=b.x;searchState=State(state.boats.map{it.copy(tricks=it.tricks.copy())}.toMutableList(),state.cells.map{it.copy()}.toMutableList(),time=state.time,round=state.round,practice=state.practice,pacing=state.pacing,labCeiling=state.labCeiling);val snapshot=checkNotNull(searchState);searchGroups=snapshot.cells.filter{it.side==1&&it.color==b.ammo}.associateWith{group(it,snapshot.cells)}}
         val snapshot=checkNotNull(searchState)
         repeat(4){
             if(searchIndex<65){
@@ -138,22 +138,22 @@ internal class TacticalBot(private val rng:Random) {
         // Evaluate positions reachable in about half a second, not teleports.
         var best=0;var bestValue=Float.NEGATIVE_INFINITY
         for(dir in -1..1){
-            val x=(b.x+dir*94f).coerceIn(lo,hi);var value=if(dir==0)3f else -2f
+            val speed=if(legacyMedium)BOAT_SPEED else b.tricks.speed();val actualDir=if(legacyMedium)dir else b.tricks.movement(dir);val x=(b.x+actualDir*speed*.495f).coerceIn(lo,hi);var value=if(dir==0)3f else -2f
             if(dir==previous&&dir!=0)value+=2f
             if(dir!=0&&previous!=0&&dir!=previous)value-=4f
             for(d in state.debris){if(d.side!=side||d.waterAge>=0f&&(!d.crate||d.waterAge>=CRATE_FLOAT))continue
                 val t=if(d.waterAge>=0f).4f else interceptTime(d.y,d.vy,b.water,FallingMotion.gravity(d.crate));if(t>1.6f)continue
-                val at=(b.x+dir*BOAT_SPEED*t).coerceIn(lo,hi);val distance=abs(at-d.x)
+                val at=(b.x+actualDir*speed*t).coerceIn(lo,hi);val distance=abs(at-d.x)
                 if(d.crate&&b.mysteryRoom()){
-                    val toward=(d.x-b.x)*dir>0f
-                    val reachable=if(toward)(abs(d.x-b.x)-BOAT_SPEED*t).coerceAtLeast(0f)else distance
+                    val toward=(d.x-b.x)*actualDir>0f
+                    val reachable=if(toward)(abs(d.x-b.x)-speed*t).coerceAtLeast(0f)else distance
                     value+=(38f-reachable*.24f).coerceAtLeast(0f)/(1f+t)
                 }
                 else if(!d.crate&&distance<46f){value-=55f/(.25f+t)}
             }
             for(h in state.hazards)if(h.side==side&&h.kind.damage>0&&h.waterAge<0f&&h.warning<.8f&&h.y>b.water-180f&&abs(x-h.x)<h.kind.radius+30f)value-=45f
             if(perceiveShots)for(s in state.shots){if(s.owner==side||s.age<(if(difficulty==BotDifficulty.HARD).22f else .45f))continue
-                for(k in 1..(if(difficulty==BotDifficulty.HARD)6 else 4)){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*G*t*t;val at=(b.x+dir*BOAT_SPEED*t).coerceIn(lo,hi)
+                for(k in 1..(if(difficulty==BotDifficulty.HARD)6 else 4)){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*G*t*t;val at=(b.x+actualDir*speed*t).coerceIn(lo,hi)
                     if(abs(xx-at)<38f&&abs(yy-(b.water-17f))<35f){value-=40f;break}
                 }
             }
@@ -257,9 +257,11 @@ internal class TacticalBot(private val rng:Random) {
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
         if(b.lives!=lastLife){resetSearch();lastLife=b.lives;plan=null;charge=0f;pause=.55f}
         pause-=dt;moveClock-=dt;committedMove=(committedMove-dt).coerceAtLeast(0f)
-        if(moveClock<=0f){
+        val steady=level==BotDifficulty.NORMAL&&!legacyMedium&&(plan!=null||state.shots.any{it.owner==1}||pause in 0f..0.55f)
+        if(steady){move=0;committedMove=0f}
+        if(moveClock<=0f&&!steady){
             moveClock=if(level==BotDifficulty.HARD).28f else .35f+rng.nextFloat()*.20f
-            val wanted=safeMove(state,previous=move,perceiveShots=level==BotDifficulty.HARD||plan==null&&rng.nextFloat()<.72f)
+            val wanted=safeMove(state,previous=move,perceiveShots=level==BotDifficulty.HARD||plan==null&&rng.nextFloat()<(if(legacyMedium).72f else .18f))
             val urgent=state.debris.any{!it.crate&&it.waterAge<0f&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
             if(committedMove<=0f||wanted==move||urgent&&level==BotDifficulty.HARD){
                 if(wanted!=move)committedMove=if(level==BotDifficulty.HARD).36f else .65f+rng.nextFloat()*.28f
@@ -282,7 +284,7 @@ internal class TacticalBot(private val rng:Random) {
                 val target=state.cells.filter{it.side==1&&it.color==b.ammo&&abs(it.x-b.x)>48f}.minByOrNull{abs(it.x-b.x)}
                 if(target!=null){move=if(target.x>b.x)1 else -1;moveClock=.34f;pause=.34f;return Input(move,aim,false,fire,.5f,special,weapon)}
             }
-            plan=candidate;plannedX=b.x;charge=0f;aimWait=.13f+rng.nextFloat()*.18f
+            plan=candidate;if(level==BotDifficulty.NORMAL&&!legacyMedium)move=0;plannedX=b.x;charge=0f;aimWait=.13f+rng.nextFloat()*.18f
         }
         val p=plan
         if(p==null)return Input(move,aim,false,fire,.5f,special,weapon)
