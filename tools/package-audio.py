@@ -121,3 +121,23 @@ for key,layers in POLISH_026.items():
     if sys.byteorder!="little":data.byteswap()
     subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar","44100","-ac","1","-i","pipe:0","-c:a","libvorbis","-q:a","5",str(OUT/("wb26_"+key+".ogg"))],input=data.tobytes(),check=True)
     print("POLISH026",key,"layers",layers,"duration",len(mixed)/44100,"rms",rms*scale,"peak",peak*scale,flush=True)
+
+
+# v0.27 material edits: exact existing licensed recordings, no source-archive changes.
+POLISH_027={"gate_open":[["fx_10",0,0.65,1.08],["fx_14",135,0.45,0.96]],"gate_close":[["fx_7",0,0.7,0.88],["fx_1",65,0.55,0.88]],"gate_relocate":[["fx_14",0,0.58,0.9],["fx_10",75,0.65,1.1],["fx_14",170,0.35,1.07]],"laser_fire":[["fx_14",0,0.45,1.08],["fx_17",22,0.78,1.13]],"laser_cut":[["fx_11",0,0.78,1.12],["fx_17",40,0.4,0.92]],"shotgun_fire":[["fx_0",0,0.9,0.91],["fx_19",22,0.45,1.12]],"shotgun_hit":[["fx_22",0,0.8,1.08],["fx_11",40,0.4,0.96]],"piranha_activate":[["fx_2",0,0.65,1.1],["fx_24",85,0.55,1.14]],"fish_armed":[["fx_24",0,0.8,1.08],["fx_2",75,0.35,1.12]],"fish_contact":[["fx_22",0,0.7,1.12],["fx_2",45,0.55,0.9]],"fish_expire":[["fx_24",0,1,0.92]],"mine_activate":[["fx_10",0,0.9,0.95],["fx_2",100,0.34,1.08]],"mine_armed":[["fx_14",0,0.9,1],["fx_14",100,0.36,0.95]],"mine_contact":[["fx_0",0,0.8,0.86],["fx_22",12,0.75,0.9],["fx_2",95,0.65,1.04]],"mine_expire":[["fx_10",0,0.5,0.9],["fx_24",120,0.7,0.91]],"reverse_activate":[["fx_20",0,0.58,0.96],["fx_14",80,0.4,1.12]],"reverse_expire":[["fx_14",0,0.65,0.95],["fx_10",60,0.36,1.12]],"freeze_activate":[["fx_11",0,0.54,1.12],["fx_14",60,0.42,1.08],["fx_11",128,0.36,0.93]],"freeze_expire":[["fx_11",0,0.67,0.91],["fx_24",95,0.38,1.1]],"turbo_activate":[["fx_2",0,0.72,1.1],["fx_15",80,0.62,1.04]],"turbo_expire":[["fx_2",0,0.55,0.9],["fx_24",90,0.4,0.92]],"shield_activate":[["fx_16",0,0.57,0.97],["fx_11",100,0.43,1.1]],"shield_absorb":[["fx_22",0,0.8,0.92],["fx_11",35,0.35,0.86]],"shield_break":[["fx_11",0,0.8,1.08],["fx_11",90,0.35,0.94]],"shield_expire":[["fx_24",0,0.65,0.94]],"item_protected":[["fx_13",0,0.67,0.88]],"heal_activate":[["fx_16",0,0.7,1.1],["fx_14",95,0.4,1.12]],"pump_activate":[["fx_24",0,0.7,0.86],["fx_2",90,0.35,0.92]],"tide_activate":[["fx_15",0,0.8,0.9],["fx_2",150,0.52,0.9]],"bomb_launch":[["fx_18",0,1,0.96]],"bomb_explosion":[["fx_4",0,0.85,0.86],["fx_19",26,0.4,0.94]],"block_match_small":[["fx_11",0,1,1.02]],"block_match_medium":[["fx_11",0,0.8,1.04],["fx_11",65,0.4,0.91]],"block_match_large":[["fx_11",0,0.8,0.91],["fx_11",40,0.48,1.11],["fx_11",108,0.35,0.98]],"sink_creak":[["fx_19",0,0.52,0.88],["fx_22",72,0.34,0.92]],"sink_splash":[["fx_2",0,0.78,0.92],["fx_24",140,0.4,1]],"sink_bubbles":[["fx_24",0,0.68,0.92],["fx_24",140,0.36,1.12]],"button_tap":[["fx_6",0,1,0.94]],"falling_warning":[["fx_14",0,0.55,0.92]],"anvil_impact":[["fx_22",0,0.8,0.87],["fx_1",40,0.3,0.93]],"safe_impact":[["fx_19",0,0.75,0.93],["fx_22",35,0.35,0.92]]}
+for key,layers in POLISH_027.items():
+    mixed=[]
+    for source,delay,gain,rate in layers:
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(OUT/(source+".ogg")),"-af",f"asetrate={int(44100*rate)},aresample=44100","-ac","1","-ar","44100","-f","f32le","-"])
+        pcm=array.array("f");pcm.frombytes(raw)
+        if sys.byteorder!="little":pcm.byteswap()
+        offset=round(delay*44.1)
+        if len(mixed)<offset+len(pcm):mixed.extend([0.0]*(offset+len(pcm)-len(mixed)))
+        for i,sample in enumerate(pcm):mixed[offset+i]+=sample*gain
+    mixed=mixed[:int(44100*1.25)]
+    rms=math.sqrt(sum(x*x for x in mixed)/len(mixed));peak=max(abs(x) for x in mixed)
+    scale=min((.135 if key.startswith("gate_") else .13)/max(rms,1e-8),.84/max(peak,1e-8))
+    data=array.array("f",(x*scale*min(1.0,(len(mixed)-i)/441.0) for i,x in enumerate(mixed)))
+    if sys.byteorder!="little":data.byteswap()
+    subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar","44100","-ac","1","-i","pipe:0","-c:a","libvorbis","-q:a","5",str(OUT/("wb27_"+key+".ogg"))],input=data.tobytes(),check=True)
+    print("POLISH027",key,"layers",layers,"duration",len(mixed)/44100,"rms",rms*scale,"peak",peak*scale,flush=True)

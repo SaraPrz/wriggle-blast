@@ -72,7 +72,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 art.supply(c,117f,157f,-1);text(c,"Question-mark gems hide mystery crates.",153f,163f,21f,gold)
                 text(c,"Catch crates to reveal an item. 5 types, 2 charges each.",100f,199f,19f)
                 for(i in 0 until ITEM_TYPES){val col=i/6;val row=i%6;val x=100f+col*445f;val y=224f+row*36f;art.ability(c,x+14f,y-4f,i,true);text(c,Item.values()[i].title,x+35f,y,15f,gold);text(c,Item.values()[i].explanation,x+146f,y,12f)}
-                text(c,"Tap a supply slot directly. Crates float for 7 seconds.",100f,453f,16f)
+                text(c,"Tap utility items even during reload. Aim Bomb, Laser and Shotgun.",100f,453f,15f);text(c,"Practice → ITEM LAB: equip, test and replay every item.",100f,473f,15f,gold)
             }
             else->{
                 art.badgePortrait(c,0,180f,242f,61f);art.badgePortrait(c,1,334f,242f,61f)

@@ -87,3 +87,12 @@ with zipfile.ZipFile(apk_path) as apk:
         assert duration>.04 and rms>.001 and peak<.999,(name,duration,rms,peak)
         print(f"APK_POLISH026 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f}")
         if key=="gate":print(f"APK_GATE estimated decoded RMS after default 70% SFX and 0.95 mix gain: {rms*.665:.5f}; sample duration {duration:.3f}s; not measured speaker output")
+
+with zipfile.ZipFile(apk_path) as apk:
+    for key in ["gate_open","gate_close","gate_relocate","laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles","button_tap","falling_warning","anvil_impact","safe_impact"]:
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1","-ar","44100","-f","s16le","-"],input=apk.read(resource("wb27_"+key)))
+        samples=array.array("h");samples.frombytes(raw)
+        duration=len(samples)/44100;rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768;peak=max(abs(x) for x in samples)/32768
+        assert duration>.04 and rms>.001 and peak<.999,(key,duration,rms,peak)
+        gain=.665 if key.startswith("gate_") else .7*.84
+        print(f"APK_POLISH027 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f} estimatedDigitalRms={rms*gain:.5f}")
