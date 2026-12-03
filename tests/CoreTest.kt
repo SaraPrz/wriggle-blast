@@ -14,7 +14,7 @@ fun main() {
                 val x=start+i*CompactDock.SLOT+30f
                 check(CompactDock.heldItem(split,side,x,449f,false,held)==k)
                 check(CompactDock.heldItem(split,side,x,474f,false,held)==-1)
-                check(CompactDock.heldItem(split,side,x,449f,true,held)==-1)
+                check(CompactDock.heldItem(split,side,x,449f,true,held)==if(Item.aimed(k))-1 else k)
             }
         }
         val roles=TouchRoles();check(roles.claim(1,0,"item5"));check(!roles.claim(3,0,"item0"));check(roles.claim(3,1,"item0"));check(roles.claim(2,0,"move",1));check(roles.release(1)?.role=="item5"&&roles.direction(0)==1)
@@ -454,7 +454,7 @@ fun main() {
         check(b.reload==0f&&s.shots.isNotEmpty()&&!canFire(s,0))
         s.shots.clear();check(canFire(s,0))
         e.step(FlightPhysics.DT,listOf(Input(fire=1,special=1,weapon=1),Input()))
-        check(b.reload>=.84f&&b.tides==0)
+        check(b.reload==0f&&b.tricks.utilityCooldown>0f&&b.tides==0)
         println("  normal minimum reload ${RELOAD_SECONDS}s vs .85s previously; items ${ITEM_RELOAD_SECONDS}s")
     }
     test("visible supplies are deterministic, typed and never duplicated by hidden match credit"){
@@ -825,9 +825,9 @@ fun main() {
         val control=Engine(71,practice=true);control.arenaEventsEnabled=false;val c=control.state.boats[0];c.hp=55;c.water=390f;c.waterSurge=-8f
         e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=2),Input()));control.step(FlightPhysics.DT,listOf(Input(),Input()))
         check(b.hp==85&&b.heals==0&&b.water==c.water&&b.waterSurge==c.waterSurge)
-        b.reload=0f;val hp=b.hp;val old=b.water+b.waterSurge
+        b.tricks.utilityCooldown=0f;val hp=b.hp;val old=b.water+b.waterSurge
         e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=3),Input()));check(b.hp==hp&&b.pumps==0&&abs(b.water+b.waterSurge-old-22f)<.001f)
-        b.hp=100;b.heals=1;b.reload=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
+        b.hp=100;b.heals=1;b.tricks.utilityCooldown=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
         check(!canUseItem(s,0,2)&&!canUseItem(s,0,3))
         e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=3),Input()));check(b.pumps==1)
         val q=Boat(200f);for(k in 0 until ITEM_TYPES){repeat(2){check(q.collect(k))};check(!q.collect(k));repeat(2){check(q.spend(k))}};check(q.charges==0&&!q.spend(3)&&!q.collect(99))
@@ -841,7 +841,7 @@ fun main() {
         e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=4),Input()))
         check(b.hp==100&&b.shieldHits==1&&b.shieldTime>0f&&b.shields==1&&s.bursts.any{it.kind==14})
         b.invuln=0f;s.shots+=Shot(1,b.x,b.water-17f,0f,0f,0,age=.5f);e.step(FlightPhysics.DT,listOf(Input(),Input()));check(b.hp==100&&b.shieldHits==0&&b.shieldTime==0f)
-        b.reload=0f;b.invuln=0f;e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=4),Input()))
+        b.tricks.utilityCooldown=0f;b.invuln=0f;e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=4),Input()))
         check(b.shields==0&&b.shieldTime>0f)
         repeat(665){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.shieldTime==0f)
         s.cells.clear();s.cells+=Cell(0,0,0,1);s.cells+=Cell(1,0,0,1);b.shieldTime=5f;b.water=130f;b.invuln=0f
@@ -918,18 +918,64 @@ fun main() {
         repeat(400){val k=a.draw(boat);check(k==b.draw(boat)&&Item.valid(k));seen+=k}
         check(seen.size==ITEM_TYPES)
     }
-    test("reverse is movement only, expires and grants immunity; turbo is bounded"){
+    test("reverse mirrors movement and aim, expires and grants immunity; turbo is bounded"){
         val e=Engine(928);val st=e.state;val b=st.boats[0];val rival=st.boats[1]
         b.collect(9);b.collect(9);b.collect(11);e.step(.016f,listOf(Input(special=1,weapon=9),Input()))
         check(rival.tricks.reverseTime>2f&&b.items(9)==1)
         val x=rival.x;repeat(12){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=1,aim=120f)))}
-        check(rival.x<x&&rival.aim==120f)
+        check(rival.x<x&&rival.aim==60f)
         repeat(180){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
         check(rival.tricks.reverseTime==0f&&rival.tricks.reverseImmune>0f&&!canUseItem(st,0,9))
         b.reload=0f;e.step(.016f,listOf(Input(special=2,weapon=11),Input()))
         check(b.tricks.turboTime>0f&&b.tricks.speed()>BOAT_SPEED)
         repeat(350){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))};check(b.tricks.turboTime==0f)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
+    }
+    test("utility during cannon reload, independent cooldown and live aim remain usable"){
+        val e=Engine(182);val s=e.state;val b=s.boats[0];b.collect(11);b.collect(2);b.hp=60
+        e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f),Input()))
+        check(b.reload>0f&&s.shots.isNotEmpty())
+        val reload=b.reload;e.step(FlightPhysics.DT,listOf(Input(fire=1,special=1,weapon=11,move=1),Input()))
+        check(b.items(11)==0&&b.tricks.turboTime==Item.TURBO.duration&&b.reload<reload&&s.shots.isNotEmpty())
+        val serial=b.useSerial;e.step(FlightPhysics.DT,listOf(Input(fire=1,special=2,weapon=2),Input()))
+        check(b.heals==1&&b.useSerial==serial&&b.tricks.rejectionCode==ItemRejection.UTILITY.ordinal)
+        repeat(24){e.step(FlightPhysics.DT,listOf(Input(fire=1,special=2),Input()))}
+        e.step(FlightPhysics.DT,listOf(Input(fire=1,special=3,weapon=2),Input()))
+        check(b.hp==90&&b.heals==0&&b.useSerial==serial+1)
+    }
+    test("mine production input contact reports actual damage, shield, immunity and expiration"){
+        for(protect in 0..3){
+            val e=Engine(183);val s=e.state;e.arenaEventsEnabled=false;val a=s.boats[0];val b=s.boats[1];a.collect(8);a.reload=.4f
+            e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=8),Input()))
+            check(a.items(8)==0&&b.tricks.mineTime>5f&&s.itemEvents.any{it.kind==8&&it.stage==ItemStage.ACTIVATED.ordinal})
+            val x=b.tricks.mineX
+            repeat(63){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+            if(protect==1){b.shieldTime=11f;b.shieldHits=2}
+            if(protect==2)b.invuln=3f
+            if(protect!=3){val dir=if(x>b.x)1 else -1;repeat(40){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=dir)))}}
+            else repeat(360){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+            val stage=when(protect){0->ItemStage.HIT;1->ItemStage.SHIELDED;2->ItemStage.PROTECTED;else->ItemStage.EXPIRED}
+            check(b.hp==if(protect==0)78 else 100)
+            val ev=s.itemEvents.lastOrNull{it.kind==8&&it.stage==stage.ordinal};check(ev!=null&&ev.target==1&&ev.actor==0&&ev.amount==if(protect==0)22f else 0f)
+            if(protect==1)check(b.shieldHits==1)
+            val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
+            println("MINE protection=$protect hp="+b.hp+" stage="+stage+" amount="+ev.amount)
+        }
+        check(sweptContact(-40f,40f,30f)&&!sweptContact(-50f,-35f,30f))
+    }
+    test("Reverse raw aim epoch rejects stale release and all aimed previews share effective direction"){
+        for(kind in listOf(-1,0,5,6)){
+            val e=Engine(184,practice=true);val s=e.state;val a=s.boats[0];val b=s.boats[1];b.clearItems();b.collect(9);a.clearItems();if(kind>=0)a.collect(kind)
+            e.step(FlightPhysics.DT,listOf(Input(),Input(special=1,weapon=9)))
+            val epoch=a.tricks.aimEpoch;check(epoch>0&&a.tricks.effectiveAim(60f)==120f)
+            val command=Input(fire=1,aim=60f,releaseAim=60f,power=.9f,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6)
+            e.step(FlightPhysics.DT,listOf(command,Input(special=1)));check(a.launchSerial==0&&a.tricks.rejectionCode==ItemRejection.AIM_CHANGED.ordinal)
+            val predicted=Ballistics.trace(s,0,a.tricks.effectiveAim(60f),.9f,bomb=kind==0,lightning=kind==5,shotgun=kind==6)
+            e.step(FlightPhysics.DT,listOf(command.copy(fire=2,aimEpoch=epoch),Input(special=1)))
+            check(a.launchSerial==1&&e.lastPrediction[0]==predicted)
+            repeat(180){e.step(FlightPhysics.DT,listOf(command.copy(fire=2,aimEpoch=epoch),Input(special=1)))}
+            check(a.tricks.reverseTime==0f&&a.tricks.aimEpoch!=epoch&&a.tricks.effectiveAim(60f)==60f)
+        }
     }
     test("fish and mine are warned, bounded and avoidable"){
         for(kind in listOf(7,8)){

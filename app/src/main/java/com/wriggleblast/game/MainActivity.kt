@@ -185,6 +185,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val impactNotice=FloatArray(2)
     private val impactText=Array(2){""}
     private val useNotice=FloatArray(2)
+    private val lastItemEvent=IntArray(2)
+    private val itemResult=Array(2){""}
+    private val itemResultUntil=FloatArray(2)
+    private val aimEpochSeen=IntArray(2)
     private val usedKind=IntArray(2)
     private fun bomb(s:Int)=if(owns(s))selectedBomb[s] else state.boats[s].bombSelected
     private fun zap(s:Int)=if(owns(s))selectedLightning[s] else state.boats[s].lightningSelected
@@ -293,7 +297,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         sound?.captains(state.boats[0].characterId,state.boats[1].characterId)
         val now=System.nanoTime()
         if(lastRound!=state.round){
-            sound?.resetRoundAudio();rejectionSeen.fill(0);rejectionUntil.fill(0f);expiredUntil.fill(0f);effectBefore.forEach{it.fill(0f)};lastSupplyAudioId=0;supplySplashSeen.clear();lastHazardAudioId=0;reloadWasReady.fill(true);ceilingWarned=false;lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
+            sound?.resetRoundAudio();rejectionSeen.fill(0);rejectionUntil.fill(0f);itemResultUntil.fill(0f);expiredUntil.fill(0f);effectBefore.forEach{it.fill(0f)};lastSupplyAudioId=0;supplySplashSeen.clear();lastHazardAudioId=0;reloadWasReady.fill(true);ceilingWarned=false;lastRound=state.round;lastCount=-1;lastHealth=intArrayOf(100,100);lastLives=intArrayOf(2,2);lastDeath.fill(0);lastSubmerged.fill(0);lastRespawn.fill(0)
             lastCharges=IntArray(2);launchSeen.fill(0);for(s in 0..1)captains[s]=CaptainMotion();lastPickupSerial.fill(0);lastUseSerial.fill(0);lastCellCount=0;lastShots=0;lastBursts=0;lastGate=false;lastGatePhase=-1;bonusSeen[0]=state.boats[0].arcade.earned;bonusSeen[1]=state.boats[1].arcade.earned;rewardSeen[0]=state.boats[0].arcade.rewardSerial;rewardSeen[1]=state.boats[1].arcade.rewardSerial
         }
         val count=ceil(state.countdown).toInt().coerceIn(0,3)
@@ -308,6 +312,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){GateAudioRules.event(lastGatePhase,gatePhase)?.let{sound?.gateEvent(it)};lastGatePhase=gatePhase};lastGate=state.gateOpen
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
+            for(ev in state.itemEvents.filter{it.target==s&&it.id>lastItemEvent[s]}.sortedBy{it.id}){lastItemEvent[s]=ev.id;val item=Item.values()[ev.kind];val stage=ItemStage.values()[ev.stage];if(stage!=ItemStage.ACTIVATED){itemResult[s]=when(stage){ItemStage.ARMED->item.title+" ARMED";ItemStage.HIT->item.title+" HIT −"+ev.amount.toInt()+" HP";ItemStage.SHIELDED->item.title+" BLOCKED · SHIELD";ItemStage.PROTECTED->item.title+" BLOCKED · PROTECTED";ItemStage.EXPIRED->item.title+" ENDED";else->item.title};itemResultUntil[s]=visualTime+1.8f;sound?.itemLifecycle(ev,pan)}else if(ev.target!=ev.actor){itemResult[s]=item.title+" INCOMING";itemResultUntil[s]=visualTime+1.8f}}
             if(b.tricks.rejectionSerial!=rejectionSeen[s]){rejectionSeen[s]=b.tricks.rejectionSerial;rejectNotice(s,ItemRejection.values().getOrElse(b.tricks.rejectionCode){ItemRejection.INVALID})}
             val effects=floatArrayOf(b.shieldTime,b.tricks.reverseTime,b.tricks.freezeTime,b.tricks.turboTime,b.tricks.mineTime,b.tricks.fishTime);val ids=intArrayOf(4,9,10,11,8,7);for(k in effects.indices){if(effectBefore[s][k]>0f&&effects[k]<=0f&&b.active){expiredText[s]=Item.values()[ids[k]].title+" ended";expiredUntil[s]=visualTime+1.15f};effectBefore[s][k]=effects[k]}
             val ready=canFire(state,s)
@@ -319,7 +324,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 sound?.event(when{b.lastUse==5&&b.useSerial!=lastUseSerial[s]->"laser_fire";b.lastUse==6&&b.useSerial!=lastUseSerial[s]->"shotgun_fire";shot?.bomb==true->"bomb_launch";else->"cannon_fire"},if(shot?.bomb==true)DuelAudio.BOMB_LAUNCH else DuelAudio.SHOT,.65f,pan=pan);lastShotAt[s]=now;haptic(s)
             }
             if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.mysteryReveal(pan);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
-            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.25f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};if(b.lastUse in 7..11)sound?.event(Item.values()[b.lastUse].audioKey,DuelAudio.POWER,.48f,pan);if(b.lastUse in 1..4)sound?.event(when(b.lastUse){1->"tide_activate";3->"pump_activate";4->"shield_activate";else->"heal_activate"},when(b.lastUse){1->DuelAudio.SURGE;3->DuelAudio.PUMP;4->DuelAudio.SHIELD;else->DuelAudio.REPAIR},.65f,pan=pan)}
+            if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.75f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};if(b.lastUse in 7..11)sound?.event(Item.values()[b.lastUse].audioKey,DuelAudio.POWER,.48f,pan);if(b.lastUse in 1..4)sound?.event(when(b.lastUse){1->"tide_activate";3->"pump_activate";4->"shield_activate";else->"heal_activate"},when(b.lastUse){1->DuelAudio.SURGE;3->DuelAudio.PUMP;4->DuelAudio.SHIELD;else->DuelAudio.REPAIR},.65f,pan=pan)}
             if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LASER ×"+b.matchCount;7->"SHOTGUN ×"+b.matchCount;else->"DIRECT HIT"};sound?.event(when(b.impactKind){0->PackAudioRules.matchEvent(b.matchCount);1->"block_recolor";2->"bomb_explosion";3->"small_splash";5->"projectile_miss";6->"laser_cut";7->"shotgun_hit";4->"direct_hit";else->"projectile_miss"},when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},if(b.matchCount>=7).65f else .39f,pan=pan);if(b.matchCount>=7)sound?.voice(s,b.characterId,"combo_celebrate",pan);if(b.impactKind==0||b.impactKind==2){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
             if(b.deathSerial!=lastDeath[s]){
                 lastDeath[s]=b.deathSerial;captains[s].trigger(7);sound?.legacySink(true,pan);haptic(s);lastSoundAt=now
@@ -426,6 +431,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(stop){syncGuest();if(mode=="host"&&now-lastSend>=33_000_000L){lan?.publish(state);lastSend=now};return}
         for(s in 0..1){
             if(!state.boats[s].active||state.finalizing){cancelSide(s);continue}
+            if(aimEpochSeen[s]!=state.boats[s].tricks.aimEpoch){aimEpochSeen[s]=state.boats[s].tricks.aimEpoch;if(gestures[s].active||gestures[s].awaitingRelease){gestures[s].cancel();controls[s]=controls[s].copy(charging=false);rejectNotice(s,ItemRejection.AIM_CHANGED)}}
             if(state.boats[s].items(6)==0&&selectedShotgun[s]){selectedShotgun[s]=false;controls[s]=controls[s].copy(armedShotgun=false)}
             if(state.boats[s].lightning==0&&selectedLightning[s]){selectedLightning[s]=false;controls[s]=controls[s].copy(armedLightning=false)}
             if(state.boats[s].bombs==0&&selectedBomb[s]){selectedBomb[s]=false;controls[s]=controls[s].copy(armedBomb=false)}
@@ -482,7 +488,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(s in 0..1)art.wood(c,s*500f+5,43f,480f,7f)
         art.barrier(c,state.gateOpen,state.time)
         for(s in 0..1){
-            val b=state.boats[s];val a=if(owns(s))controls[s].aim else b.aim
+            val b=state.boats[s];val a=if(owns(s))b.tricks.effectiveAim(controls[s].aim) else b.aim
             val bx=if(interpolate)lanMotion.boatX(s,state,now)else b.x;val wy=if(interpolate)lanMotion.water(s,state,now)else b.water
             if(b.active){
                 val motion=captains[s]
@@ -530,7 +536,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(mode=="cpu")art.label(c,if(difficulty==BotDifficulty.NORMAL)"MEDIUM"else difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
         for(side in 0..1){val boat=state.boats[side];if(!state.practice&&boat.active&&state.cells.any{it.side==side&&it.y>boat.water-95f})art.label(c,"LOW CEILING · CLEAR A PATH",side*500f+250f,196f,12f,0xffffbf86.toInt(),true,true)}
         if(Ceiling.warning(state.time,state.practice,state.pacing)){art.label(c,"CEILING DESCENDS IN "+ceil(state.pacing.start-state.time).toInt().coerceAtLeast(1),250f,108f,15f,0xffffdda1.toInt(),true,true)}
-        for(s in 0..1)if(useNotice[s]>0f){val who=Captains.name(state.boats[s].characterId);val target=Captains.name(state.boats[1-s].characterId);val item=Item.values().getOrNull(usedKind[s]);val amount=state.boats[s].tricks.lastAmount;val msg=when(usedKind[s]){1->"$who → $target: TIDE +%.1f".format(java.util.Locale.US,amount);2->"$who · HEAL +"+amount.toInt()+" HP";3->"$who · PUMP −%.1f".format(java.util.Locale.US,amount);else->(if(item?.target=="Opponent")"$who → $target" else who)+" · "+art.itemName(usedKind[s])};art.label(c,msg,250f+500f*s,94f,16f,Color.WHITE,true,true)}
+        for(s in 0..1)if(useNotice[s]>0f){val who=Captains.name(state.boats[s].characterId);val target=Captains.name(state.boats[1-s].characterId);val item=Item.values().getOrNull(usedKind[s]);val amount=state.boats[s].tricks.lastAmount;val msg=when(usedKind[s]){1->"$who → $target: TIDE +%.1f".format(java.util.Locale.US,amount);2->"$who · HEAL +"+amount.toInt()+" HP";3->"$who · PUMP −%.1f".format(java.util.Locale.US,amount);else->art.itemName(usedKind[s])+(if(item!=null&&item.duration>0f)" · "+item.duration+"s"else " ACTIVE")};val cx=250f+500f*s;art.panel(c,cx-110f,80f,220f,35f,9f);art.ability(c,cx-88f,97f,usedKind[s],true);art.label(c,msg,cx+10f,102f,14f,Color.WHITE,true,true)}
+        for(s in 0..1)if(visualTime<itemResultUntil[s]){val cx=250f+500f*s;art.panel(c,cx-118f,130f,236f,28f,8f);art.label(c,itemResult[s],cx,148f,13f,0xffffe8ad.toInt(),true,true)}
         // Foreground guide is not hidden by gems, effects or arena HUD.
         if(screen()=="play")for(s in 0..1)if(owns(s)&&gestures[s].active)trajectory(c,s)
         if(mode=="split"){drawControls(c,0,0f,500f);drawControls(c,1,500f,500f)}
@@ -569,7 +576,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val sample=gestures[s].present()?:return
         val points=previewPoints[s];points.clear()
         val isBomb=selectedBomb[s];val isZap=selectedLightning[s];val isShotgun=selectedShotgun[s]
-        val hit=Ballistics.trace(state,s,sample.aim,sample.power,points=points,pointStride=2,bomb=isBomb,lightning=isZap,shotgun=isShotgun)
+        val hit=Ballistics.trace(state,s,state.boats[s].tricks.effectiveAim(sample.aim),sample.power,points=points,pointStride=2,bomb=isBomb,lightning=isZap,shotgun=isShotgun)
         if((isZap||isShotgun)&&points.size>=2){val first=points.first();val end=points.last();art.line(c,first.x,first.y,end.x,end.y,0xff142333.toInt(),6f);art.line(c,first.x,first.y,end.x,end.y,if(isZap)0xffa5f2ff.toInt()else 0xffffce8c.toInt(),2.5f)}
         // Spatial spacing, rather than a fixed time stride, keeps slow shots legible too.
         var lx=Float.NaN;var ly=Float.NaN
@@ -601,7 +608,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for((index,k) in held.withIndex()){
             val x=start+index*cw;val armed=(k==0&&selectedBomb[s])||(k==5&&selectedLightning[s])||(k==6&&selectedShotgun[s])
             val shield=k==4&&b.shieldTime>0f
-            val enabled=!gestures[s].active&&(canUseItem(state,s,k)||armed)
+            val enabled=(!gestures[s].active||!Item.aimed(k))&&(canUseItem(state,s,k)||armed)
             val color=when{armed->0xdd976127.toInt();shield->0xcc396e87.toInt();enabled->0xb52b5059.toInt();b.items(k)>0->0x80344554.toInt();else->0x42344554}
             art.rect(c,x+3f,436f,cw-6f,34f,color,8f)
             if(armed||shield)art.rect(c,x+9f,437f,cw-18f,2f,if(shield)0xffa5f2ff.toInt()else 0xffffd260.toInt(),1f)
@@ -768,11 +775,11 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 val role=when(action){"left","right"->"move";else->action}
                 val dir=if(action=="left")-1 else if(action=="right")1 else 0
                 if(role=="shoot"&&(!readyToShoot(s)||gestures[s].active))return true
-                if(gestures[s].active&&role!="move"&&role!="shoot")return true
+                if(gestures[s].active&&role.startsWith("item")&&Item.aimed(picked))return true
                 if(!pointers.claim(id,s,role,dir))return true
                 when(role){
                     "move"->{controls[s]=controls[s].copy(move=dir);Unit}
-                    "shoot"->{gestures[s].begin(x,y)}
+                    "shoot"->{controls[s]=controls[s].copy(aimEpoch=state.boats[s].tricks.aimEpoch);gestures[s].begin(x,y)}
                 }
             }
             MotionEvent.ACTION_MOVE->for(k in 0 until e.pointerCount)updatePointer(e,k)
@@ -795,13 +802,13 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                         else->if(p.role.startsWith("item")){
                             val kind=p.role.removePrefix("item").toInt()
                             val f=fraction(s,x)
-                            if(!canceled&&!gestures[s].active&&commandAcknowledged(s)&&itemAt(s,x,y)==kind){
+                            if(!canceled&&(!gestures[s].active||!Item.aimed(kind))&&commandAcknowledged(s)&&itemAt(s,x,y)==kind){
                                 if(Item.aimed(kind)){
                                     val wasArmed=when(kind){0->selectedBomb[s];5->selectedLightning[s];else->selectedShotgun[s]}
                                     if(wasArmed||canUseItem(state,s,kind)){selectedBomb[s]=kind==0&&!wasArmed;selectedLightning[s]=kind==5&&!wasArmed;selectedShotgun[s]=kind==6&&!wasArmed
                                         controls[s]=i.copy(armedBomb=selectedBomb[s],armedLightning=selectedLightning[s],armedShotgun=selectedShotgun[s]);sound?.event("item_select",DuelAudio.TAP,.35f)}else rejectNotice(s,itemRejection(state,s,kind))
                                 }
-                                else {controls[s]=i.copy(special=i.special+1,weapon=kind);if(canUseItem(state,s,kind))sound?.event("item_select",DuelAudio.TAP,.35f)}
+                                else {controls[s]=i.copy(special=i.special+1,weapon=kind)}
                                 
                             }
                         }
