@@ -41,7 +41,7 @@ internal class LanMotion {
         oldDebris.clear();if(old!=null&&old.round==next.round)for(d in old.debris)if(d.id!=0)oldDebris[d.id]=d
         nextDebris.clear()
         for(d in next.debris){val prior=oldDebris[d.id]?:continue
-            if(kotlin.math.abs(prior.x-d.x)<60f&&kotlin.math.abs(prior.y-d.y)<60f)nextDebris[d.id]=DebrisPose(debrisX(prior,now),debrisY(prior,now),debrisAngle(prior,now))}
+            if(prior.contactResolved==d.contactResolved&&kotlin.math.abs(prior.x-d.x)<60f&&kotlin.math.abs(prior.y-d.y)<60f)nextDebris[d.id]=DebrisPose(debrisX(prior,now),debrisY(prior,now),debrisAngle(prior,now))}
         val tmp=fromDebris;fromDebris=nextDebris;nextDebris=tmp
         oldHazards.clear();if(old!=null&&old.round==next.round)for(h in old.hazards)oldHazards[h.id]=h
         nextHazards.clear()
@@ -49,7 +49,7 @@ internal class LanMotion {
         val tmpHazards=fromHazards;fromHazards=nextHazards;nextHazards=tmpHazards
         target=next;startAt=now
     }
-    fun boatX(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].x else mix(fromX[side],state.boats[side].x,fraction(now))
+    fun boatX(side:Int,state:State,now:Long):Float{val b=state.boats[side];if(target!==state)return b.x;return MineObstacle.resolve(b.tricks,b.x,mix(fromX[side],b.x,fraction(now)),side*500f+30f,side*500f+470f)}
     fun water(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].water else mix(fromWater[side],state.boats[side].water,fraction(now))
     fun lifeTime(side:Int,state:State,now:Long)=if(target!==state)state.boats[side].lifeTime else mix(fromLifeTime[side],state.boats[side].lifeTime,fraction(now))
     fun debrisX(d:Debris,now:Long)=fromDebris[d.id]?.let{mix(it.x,d.x,fraction(now))}?:d.x

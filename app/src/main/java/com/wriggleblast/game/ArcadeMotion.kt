@@ -63,6 +63,22 @@ internal object FallingMotion {
         if(d.x<lo||d.x>hi){d.x=d.x.coerceIn(lo,hi);d.vx*=-.35f}
         d.vx*=exp(-dt*.65f);d.angle+=d.spin*dt
     }
+    // Relative swept contact against captain/hull envelope. Resolve to the entry face,
+    // using the boat's velocity to choose a lateral rebound. Only first contact damages.
+    fun rebound(d:Debris,oldX:Float,oldY:Float,boatOldX:Float,oldWater:Float,boatX:Float,water:Float,boatV:Float):Boolean{
+        val left=-43f;val right=43f;val top=-55f;val bottom=8f
+        val ax=oldX-boatOldX;val ay=oldY-oldWater;val bx=d.x-boatX;val by=d.y-water
+        var enter=0f;var exit=1f;var face=0
+        fun axis(a:Float,b:Float,lo:Float,hi:Float,lowFace:Int,highFace:Int):Boolean{val delta=b-a;if(abs(delta)<.00001f)return a in lo..hi;val u=(lo-a)/delta;val v=(hi-a)/delta;val start=min(u,v);if(start>enter){enter=start;face=if(delta>0f)lowFace else highFace};exit=min(exit,max(u,v));return enter<=exit&&exit>=0f&&enter<=1f}
+        if(!axis(ax,bx,left,right,1,2)||!axis(ay,by,top,bottom,3,4))return false
+        if(face==0){if(ax !in left..right||ay !in top..bottom)return false;face=if(ay<=-17f)3 else if(ax<0f)1 else 2}
+        val lo=d.side*500f+22f;val hi=d.side*500f+478f
+        var direction=if(ax<0f)-1f else if(ax>0f)1f else if(boatV>0f)-1f else if(d.vx<0f)-1f else 1f
+        if(boatX+direction*55f !in lo..hi)direction=-direction
+        val speed=max(95f,abs(d.vx-boatV)*.55f+65f).coerceAtMost(190f)
+        when(face){1,2->{val sign=if(face==1)-1f else 1f;val boundary=boatX+sign*43.2f;if(boundary in lo..hi){d.x=boundary;direction=sign}else{d.y=water+top-.2f};d.vy=-min(115f,max(55f,abs(d.vy)*.38f))};else->{d.y=water+(if(face==4)bottom+.2f else top-.2f);d.vy=if(face==4)max(40f,abs(d.vy)*.4f)else -min(if(d.contactResolved)85f else 155f,max(65f,abs(d.vy)*.52f))}}
+        d.vx=direction*speed;d.spin=(direction*(95f+speed*.65f)).coerceIn(-240f,240f);return true
+    }
     fun land(d:Debris,water:Float){d.waterAge=0f;d.y=water;d.vy=0f;d.spin*=.48f;d.vx*=.3f}
     fun float(d:Debris,water:Float,dt:Float){
         d.waterAge+=dt
@@ -166,13 +182,36 @@ internal object SinkingMotion {
     }
 }
 
-enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val damage:Int,val floatTime:Float,val spin:Float){
-    ANVIL(1000f,420f,25f,22,0f,75f),
-    SAFE(850f,380f,26f,18,0f,42f),
-    TIRE(650f,300f,21f,0,4f,115f),
-    DUCK(520f,240f,19f,0,5f,28f)
+internal object MineObstacle {
+    fun resolve(q:Tricks,old:Float,next:Float,lo:Float,hi:Float):Float{
+        if(q.minePhase!=MinePhase.FLOATING&&q.minePhase!=MinePhase.TRIGGERED)return next
+        val left=q.mineX-MINE_CONTACT;val right=q.mineX+MINE_CONTACT
+        return (if(old<=q.mineX)min(next,left)else max(next,right)).coerceIn(lo,hi)
+    }
 }
-data class Hazard(val id:Int,val side:Int,val kind:HazardKind,val x:Float,var y:Float=25f,var vy:Float=0f,var angle:Float=0f,var spin:Float=0f,var warning:Float=0f,var waterAge:Float=-1f,var contacted:Boolean=false,var bounced:Boolean=false,val shotId:Int=0,val escapedAt:Float=-1f,var elapsed:Float=0f)
+internal enum class FallAudioStage { DESCENT, BOAT, WATER, BOUNCE, SETTLE, REBOUND }
+data class FallAudioEvent(val id:Int,val source:Int,val side:Int,val kind:Int,val stage:Int,val at:Float)
+enum class HazardKind(val gravity:Float,val terminal:Float,val radius:Float,val damage:Int,val floatTime:Float,val spin:Float,val title:String,val cue:String){
+    ANVIL(1000f,420f,25f,22,0f,75f,"Anvil","anvil"),
+    SAFE(850f,380f,26f,18,0f,42f,"Safe","safe"),
+    TIRE(650f,300f,21f,0,4f,115f,"Tire","tire"),
+    DUCK(520f,240f,19f,0,5f,28f,"Rubber duck","duck"),
+    PIANO(940f,410f,28f,22,0f,42f,"Piano","piano"),
+    GUITAR(570f,260f,23f,0,3f,108f,"Guitar","guitar"),
+    DRUM_KIT(850f,380f,26f,18,0f,55f,"Drum kit","drums");
+    val waterRise get()=if(damage>0)2f else 0f
+    val descentCue get()=cue+"_fall"
+    val impactCue get()=cue+"_impact"
+    companion object {
+        // 18/24 heavy, same as the prior 9/12 cycle. Stable IDs; no new spawn clock.
+        private val cycle=listOf(DUCK,ANVIL,SAFE,PIANO,TIRE,ANVIL,DRUM_KIT,SAFE,DUCK,ANVIL,PIANO,SAFE,GUITAR,ANVIL,DRUM_KIT,PIANO,DUCK,SAFE,ANVIL,DRUM_KIT,TIRE,PIANO,SAFE,ANVIL)
+        fun punishment(index:Int)=cycle[Math.floorMod(index,cycle.size)]
+    }
+}
+internal object FallAudioRules {
+    fun key(event:FallAudioEvent):String?{val stage=FallAudioStage.values().getOrNull(event.stage)?:return null;if(event.kind==-1)return if(stage==FallAudioStage.REBOUND)"block_rebound"else null;val kind=HazardKind.values().getOrNull(event.kind)?:return null;return when(stage){FallAudioStage.DESCENT->kind.descentCue;FallAudioStage.BOAT->kind.impactCue;FallAudioStage.WATER,FallAudioStage.BOUNCE->kind.cue+"_water";FallAudioStage.SETTLE->"hazard_settle";else->null}}
+}
+data class Hazard(val id:Int,val side:Int,val kind:HazardKind,val x:Float,var y:Float=25f,var vy:Float=0f,var angle:Float=0f,var spin:Float=0f,var warning:Float=0f,var waterAge:Float=-1f,var contacted:Boolean=false,var bounced:Boolean=false,val shotId:Int=0,val escapedAt:Float=-1f,var elapsed:Float=0f,var descentSent:Boolean=false)
 internal object HazardMotion {
     fun step(h:Hazard,water:Float,dt:Float){
         h.elapsed+=dt
@@ -186,7 +225,7 @@ internal object HazardMotion {
             h.y=max(h.y,approach);h.angle+=h.spin*dt
             if(h.y>=water){
                 h.y=water
-                if(h.kind==HazardKind.TIRE&&!h.bounced){h.bounced=true;h.vy=-65f;h.spin*=.6f}
+                if(h.kind in listOf(HazardKind.TIRE,HazardKind.GUITAR)&&!h.bounced){h.bounced=true;h.vy=-65f;h.spin*=.6f}
                 else {h.waterAge=0f;h.vy=0f;h.spin*=.25f}
             }
         }else{

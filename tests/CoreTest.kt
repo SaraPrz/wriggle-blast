@@ -617,10 +617,10 @@ fun main() {
         e.step(FlightPhysics.DT,listOf(Input(),Input()));check(b.hp==82)
         repeat(120){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(b.hp==82&&s.hazards.isEmpty())
     }
-    test("practice cycles through all four hazards with bounded lifetimes"){
+    test("practice cycles through all seven hazards with bounded lifetimes"){
         val e=Engine(923,practice=true);val s=e.state;val kinds=mutableSetOf<HazardKind>();val hp=s.boats[0].hp
-        repeat(60*50){e.step(FlightPhysics.DT,listOf(Input(),Input()));check(s.hazards.size<=4);kinds.addAll(s.hazards.map{it.kind})}
-        check(kinds.size==4&&s.boats[0].hp>=hp&&s.winner==-1)
+        repeat(60*80){e.step(FlightPhysics.DT,listOf(Input(),Input()));check(s.hazards.size<=4);kinds.addAll(s.hazards.map{it.kind})}
+        check(kinds.size==HazardKind.values().size&&s.boats[0].hp>=hp&&s.winner==-1)
     }
     test("both outer boundaries punish original shooter at immutable launch X"){
         for(owner in 0..1)for(exitSide in 0..1)for(bomb in listOf(false,true)){
@@ -1388,5 +1388,51 @@ fun main() {
         val e=Engine(4);var steps=0;while(e.state.winner==-1&&steps<60*1200){e.step(1f/60,listOf(Input(),e.cpu(1f/60)));steps++};check(e.state.winner in 0..2);check(e.state.boats.all{it.hp in 0..100});println("  simulated ${steps/60}s, winner=${e.state.winner}")
     }
     test("paired seeded v027 policy and v028 policy difficulty telemetry"){ runDifficultyComparison() }
+    test("solid mine prevents crossing from either direction and Turbo while allowing retreat"){
+        for(dir in listOf(-1,1))for(turbo in listOf(false,true)){
+            val e=Engine(1190);val s=e.state;val b=s.boats[0];val q=b.tricks;q.mineX=250f;q.mineY=b.water-3f;q.minePhase=MinePhase.FLOATING;q.mineTime=15f
+            b.x=250f-dir*110f;if(turbo)q.turboTime=5.5f
+            fun step(move:Int)=e.step(FlightPhysics.DT,listOf(Input(move=move,controlEpoch=q.controlEpoch,aimEpoch=q.aimEpoch),Input()))
+            var n=0;while(q.minePhase==MinePhase.FLOATING&&n++<100)step(dir)
+            check(q.minePhase==MinePhase.TRIGGERED&&abs(b.x-(250f-dir*MINE_CONTACT))<.1f&&b.hp==100)
+            val contact=b.x;repeat(25){step(dir);check(abs(b.x-contact)<.1f&&b.hp==100)}
+            repeat(24){step(-dir)};val retreat=abs(b.x-250f);check(retreat>MINE_RADIUS)
+            while(q.minePhase==MinePhase.TRIGGERED)step(0)
+            check(b.hp==100)
+            println("MINE_SOLID dir=$dir turbo=$turbo contact=$contact retreat=$retreat hp=${b.hp}")
+            repeat(100){step(dir)};check((b.x-250f)*dir>0f)
+        }
+    }
+    test("debris sweeps and rebounds once with no extra water displacement"){
+        for(protection in 0..2)for(move in listOf(-1,0,1)){
+            val e=Engine(1191);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
+            if(protection==1){b.shieldTime=11f;b.shieldHits=2};if(protection==2)b.invuln=5f
+            val d=Debris(0,b.x,b.water-62f,265f,0,id=700,groupId=701,responsible=1);s.debris+=d
+            val initial=b.water;var n=0
+            while(!d.contactResolved&&n++<25)e.step(FlightPhysics.DT,listOf(Input(move=move),Input()))
+            check(d.contactResolved&&d in s.debris&&d.vy<0f&&d.y<=b.water-55f+.1f)
+            val hp=b.hp;check(hp==if(protection==0)84 else 100)
+            if(protection==1)check(b.shieldHits==1)
+            val output=ByteArrayOutputStream();DataOutputStream(output).use{Wire.state(it,s)};check(Wire.state(DataInputStream(ByteArrayInputStream(output.toByteArray())))==s)
+            println("REBOUND protection=$protection move=$move x=${d.x} y=${d.y} vx=${d.vx} vy=${d.vy} hp=$hp")
+            repeat(240){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+            check(b.hp==hp&&d !in s.debris&&abs(b.water+b.waterSurge-initial)<.01f)
+            check(s.fallEvents.count{it.source==700&&it.stage==FallAudioStage.REBOUND.ordinal}==1)
+        }
+    }
+    test("all seven production hazards keep heavy weighting ownership and distinct descent audio"){
+        val e=Engine(1192);val s=e.state;val counts=IntArray(HazardKind.values().size)
+        for(i in 0 until 24){e.punish(Shot(0,900f,20f,0f,0f,0,id=900+i,launchX=123f));val h=(s.hazards+s.pendingPunishments).last();counts[h.kind.ordinal]++;check(h.side==0&&h.x==123f&&h.shotId==900+i);s.hazards.clear();s.pendingPunishments.clear()}
+        check(counts.all{it>0}&&HazardKind.values().filter{it.damage>0}.sumOf{counts[it.ordinal]}==18)
+        println("HAZARD_WEIGHTS "+HazardKind.values().joinToString{it.title+"="+counts[it.ordinal]})
+        for(k in HazardKind.values()){val lab=Engine(1193,practice=true);check(lab.startHazardLab(k));val st=lab.state
+            repeat(300){lab.step(FlightPhysics.DT,listOf(Input(),Input()))}
+            val events=st.fallEvents.filter{it.kind==k.ordinal};check(events.count{it.stage==FallAudioStage.DESCENT.ordinal}==1)
+            check(events.any{it.stage==FallAudioStage.BOAT.ordinal}&&events.any{it.stage in listOf(FallAudioStage.WATER.ordinal,FallAudioStage.BOUNCE.ordinal,FallAudioStage.SETTLE.ordinal)})
+            check(FallAudioRules.key(events.first())==k.descentCue);check(st.boats[0].hp==100-k.damage)
+            println("HAZARD "+k.title+" hp="+st.boats[0].hp+" keys="+events.map{FallAudioRules.key(it)})
+            val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==st)
+        }
+    }
     println("$passed tests passed")
 }

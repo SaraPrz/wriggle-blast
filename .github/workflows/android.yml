@@ -24,7 +24,7 @@ permissions:
   contents: write
 concurrency:
   group: wriggle-signed-release
-  cancel-in-progress: false
+  cancel-in-progress: true # supersede unpublished candidates only
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -121,7 +121,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
       - name: Publish stable-signature release
-        if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
+        if: ${{ false }} # v0.29 integrated validation: publication locked
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
