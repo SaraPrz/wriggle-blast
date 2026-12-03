@@ -1114,6 +1114,16 @@ fun main() {
         check(st.cells.count{it.side==0&&it.supply==0}==1&&st.cells.count{it.side==1&&it.supply==0}==1)
         check(st.boats.all{it.charges==0}&&st.debris.none{it.crate})
     }
+    test("public water notices keep independent groups separate through LAN"){
+        val e=Engine(121);val s=e.state;s.boats[0].x=70f;e.arenaEventsEnabled=false
+        for(g in 701..702)for(i in 0..24)s.debris+=Debris(0,400f,439f,200f,0,id=g*100+i,groupId=g,responsible=1)
+        repeat(30){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        val groups=s.waterNotices.filter{it.cause==3}.groupBy{it.groupId}
+        check(groups.keys==setOf(701,702))
+        for(group in groups.values)check(abs(group.sumOf{it.rise.toDouble()}-8.0)<.02)
+        val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)}
+        check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
+    }
     test("destruction group cap survives staggered impacts and separate groups"){
         for(n in listOf(1,5,10,20,40))for(stagger in listOf(false,true)){
             val e=Engine(121);val s=e.state;val b=s.boats[0];b.x=70f;e.arenaEventsEnabled=false

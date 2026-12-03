@@ -124,7 +124,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val otherCaptain=if(mode=="cpu")Captains.names.indices.filter{it!=localCaptain}.random() else chosen.getInt("captain1",1).coerceIn(0,Captains.names.lastIndex)
     private val engine=Engine(characters=if(mode=="guest")listOf(0,localCaptain)else listOf(localCaptain,otherCaptain),seed=if(mode=="practice")42 else kotlin.random.Random.nextInt(),bestOf=3,practice=mode=="practice",pacing=if(mode=="cpu")MatchPacing.cpu(difficulty)else MatchPacing.DUEL,practiceBoard=board,avoidBoard=chosen.getInt("lastBoard024",-1)); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
     init{if(mode!="practice"&&mode!="guest")chosen.edit().putInt("lastBoard024",engine.layoutIndex).apply()}
-    private var state=engine.state; private var active=true;private var paused=false;private val clock=FixedClock();private var lastSend=0L
+    private var state=engine.state; private var active=true;private var paused=false;private val clock=FixedClock();private val previousFlight=arrayOfNulls<Shot>(2);private var lastSend=0L
     private var menuPaused=false
     private var confirmAction=""
     private var menuTouch=""
@@ -418,7 +418,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val stop=frozen()||state.winner!=-1
         if(stop&&!wasFrozen)clearControls()
         if(stop||wasFrozen){
-            clock.reset()
+            clock.reset();previousFlight.fill(null)
             if(mode!="guest"){
                 frameInputs[0]=controls[0]
                 frameInputs[1]=when(mode){"host"->lan!!.remote;"cpu"->lastBotInput;else->controls[1]}
@@ -443,7 +443,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         clock.advance(now){dt->
             frameInputs[0]=controls[0]
             frameInputs[1]=when(mode){"cpu"->engine.cpu(dt,difficulty).also{lastBotInput=it};"host"->peer!!.input;else->controls[1]}
-            if(mode=="host"&&(peer!!.paused||!peer.ready||lan?.connected!=true)){engine.discardInputs(frameInputs)}else engine.step(dt,frameInputs)
+            if(mode=="host"&&(peer!!.paused||!peer.ready||lan?.connected!=true)){engine.discardInputs(frameInputs)}else {for(s in 0..1)previousFlight[s]=state.shots.firstOrNull{it.owner==s}?.copy();engine.step(dt,frameInputs)}
         }
         for(s in 0..1)if(!state.boats[s].active||state.finalizing)cancelSide(s)else if(controlEpochSeen[s]!=state.boats[s].tricks.controlEpoch){controlEpochSeen[s]=state.boats[s].tricks.controlEpoch;aimEpochSeen[s]=state.boats[s].tricks.aimEpoch;cancelSide(s)}else if(aimEpochSeen[s]!=state.boats[s].tricks.aimEpoch){aimEpochSeen[s]=state.boats[s].tricks.aimEpoch;if(gestures[s].active||gestures[s].awaitingRelease){gestures[s].cancel();controls[s]=controls[s].copy(charging=false);rejectNotice(s,ItemRejection.AIM_CHANGED)}}
         if(mode=="host"&&(now-lastSend>=33_000_000L||state.winner!=-1)){lan?.publish(state);lastSend=now}
@@ -488,7 +488,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(s in 0..1)art.wood(c,s*500f+5,43f,480f,7f)
         art.barrier(c,state.gateOpen,state.time,state.boats[0].water,state.boats[1].water)
         for(s in 0..1){
-            val b=state.boats[s];val a=if(owns(s))b.tricks.effectiveAim(controls[s].aim) else b.aim
+            val b=state.boats[s];val a=if(owns(s)&&b.tricks.freezeTime<=0f)b.tricks.effectiveAim(controls[s].aim) else b.aim
             val bx=if(interpolate)lanMotion.boatX(s,state,now)else b.x;val wy=b.water
             if(b.active){
                 val motion=captains[s]
@@ -499,7 +499,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s]);art.trickFeedback(c,b,bx,wy,visualTime)
             }else art.sinking(c,s,b,visualTime,captains[s],if(interpolate)lanMotion.lifeTime(s,state,now)else b.lifeTime,wy)
         }
-        state.shots.forEach{shot->if(interpolate){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}
+        state.shots.forEach{shot->if(interpolate){c.save();c.translate(lanMotion.shotX(shot,now)-shot.x,lanMotion.shotY(shot,now)-shot.y);art.projectile(c,shot);c.restore()}else {val prior=previousFlight[shot.owner];if(prior!=null&&prior.id==shot.id&&prior.dividerHits==shot.dividerHits&&shot.age>=prior.age&&screen()=="play"){val f=clock.fraction;c.save();c.translate((prior.x-shot.x)*(1f-f),(prior.y-shot.y)*(1f-f));art.projectile(c,shot);c.restore()}else art.projectile(c,shot)}}
         for(d in state.debris){val water=state.boats[d.side].water
             if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
         
@@ -513,11 +513,11 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(s in 0..1){
             val b=state.boats[s];val xx=s*500f+10f
             val level=(455f-b.water).coerceAtLeast(0f);val target=(455f-b.water-b.waterSurge).coerceAtLeast(0f)
-            val events=state.waterNotices.filter{it.side==s&&state.time-it.at<=7f}.groupBy{it.cause to it.responsible}.map{(_,list)->list.last().copy(rise=list.sumOf{it.rise.toDouble()}.toFloat(),count=list.sumOf{it.count})}.sortedByDescending{it.at}
+            val events=state.waterNotices.filter{it.side==s&&state.time-it.at<=7f}.groupBy{Triple(it.cause,it.responsible,it.groupId)}.map{(_,list)->list.last().copy(rise=list.sumOf{it.rise.toDouble()}.toFloat(),count=list.sumOf{it.count})}.sortedByDescending{it.at}
             art.panel(c,xx,79f,154f,30f,8f)
             art.label(c,"WATER "+level.roundToInt()+(if(abs(b.waterSurge)>.5f)" → "+target.roundToInt() else ""),xx+77f,98f,13f,Color.WHITE,true,true)
             for((i,n) in events.take(4).withIndex()){
-                val cause=when(n.cause){1->"MISS";2->"TIDE";3->"BLOCK";4->"HEAVY";5->"PUMP";else->"RESET"}
+                val cause=when(n.cause){1->"MISS";2->"TIDE";3->if(n.groupId>0)"BLOCK #${n.groupId}"else "BLOCK";4->"HEAVY";5->"PUMP";else->"RESET"}
                 val who=if(n.responsible in 0..1)Captains.name(state.boats[n.responsible].characterId)else "Board"
                 val amount=String.format(java.util.Locale.US,"%.1f",abs(n.rise))
                 val msg=who+" "+cause+" "+(if(n.rise>=0)"↑"else "↓")+amount+(if(n.count>1)" ×"+n.count else "")
@@ -536,7 +536,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(mode=="cpu")art.label(c,if(difficulty==BotDifficulty.NORMAL)"MEDIUM"else difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
         for(side in 0..1){val boat=state.boats[side];if(!state.practice&&boat.active&&state.cells.any{it.side==side&&it.y>boat.water-95f})art.label(c,"LOW CEILING · CLEAR A PATH",side*500f+250f,196f,12f,0xffffbf86.toInt(),true,true)}
         if(Ceiling.warning(state.time,state.practice,state.pacing)){art.label(c,"CEILING DESCENDS IN "+ceil(state.pacing.start-state.time).toInt().coerceAtLeast(1),250f,108f,15f,0xffffdda1.toInt(),true,true)}
-        for(s in 0..1)if(useNotice[s]>0f){val who=Captains.name(state.boats[s].characterId);val target=Captains.name(state.boats[1-s].characterId);val item=Item.values().getOrNull(usedKind[s]);val amount=state.boats[s].tricks.lastAmount;val msg=when(usedKind[s]){1->"$who → $target: TIDE +%.1f".format(java.util.Locale.US,amount);2->"$who · HEAL +"+amount.toInt()+" HP";3->"$who · PUMP −%.1f".format(java.util.Locale.US,amount);else->art.itemName(usedKind[s])+(if(item!=null&&item.duration>0f)" · "+item.duration+"s"else " ACTIVE")};val cx=250f+500f*s;art.panel(c,cx-110f,80f,220f,35f,9f);art.ability(c,cx-88f,97f,usedKind[s],true);art.label(c,msg,cx+10f,102f,14f,Color.WHITE,true,true)}
+        for(s in 0..1)if(useNotice[s]>0f){val who=Captains.name(state.boats[s].characterId);val target=Captains.name(state.boats[1-s].characterId);val item=Item.values().getOrNull(usedKind[s]);val amount=state.boats[s].tricks.lastAmount;val msg=when(usedKind[s]){1->"$who → $target: TIDE +%.1f".format(java.util.Locale.US,amount);2->"$who · HEAL +"+amount.toInt()+" HP";3->"$who · PUMP −%.1f".format(java.util.Locale.US,amount);8->"MINE DEPLOYED";10->"$target FROZEN · 3s";else->art.itemName(usedKind[s])+(if(item!=null&&item.duration>0f)" · "+item.duration+"s"else " ACTIVE")};val cx=250f+500f*s;art.panel(c,cx-110f,80f,220f,35f,9f);art.ability(c,cx-88f,97f,usedKind[s],true);art.label(c,msg,cx+10f,102f,14f,Color.WHITE,true,true)}
         for(s in 0..1)if(visualTime<itemResultUntil[s]){val cx=250f+500f*s;art.panel(c,cx-118f,130f,236f,28f,8f);art.label(c,itemResult[s],cx,148f,13f,0xffffe8ad.toInt(),true,true)}
         // Foreground guide is not hidden by gems, effects or arena HUD.
         if(screen()=="play")for(s in 0..1)if(owns(s)&&gestures[s].active)trajectory(c,s)

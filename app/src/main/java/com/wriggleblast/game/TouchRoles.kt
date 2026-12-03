@@ -22,6 +22,7 @@ internal class TouchRoles {
 internal class FixedClock(private val step:Float=1f/60f,private val maxSteps:Int=4){
     private var last=0L
     private var remainder=0.0
+    val fraction:Float get()=(remainder/step).toFloat().coerceIn(0f,1f)
     fun reset(){last=0L;remainder=0.0}
     fun advance(now:Long,run:(Float)->Unit):Int{
         if(last==0L){last=now;return 0}

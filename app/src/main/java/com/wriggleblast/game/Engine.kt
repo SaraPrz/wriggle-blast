@@ -168,7 +168,7 @@ data class Cell(val side: Int, val row: Int, val col: Int, var color: Int, var d
 data class Shot(val owner: Int, var x: Float, var y: Float, var vx: Float, var vy: Float, val color: Int, val bomb: Boolean = false, var age: Float = 0f,var dividerHits:Int=0,val launchX:Float=x,val id:Int=0,val launchTime:Float=0f,val lightning:Boolean=false)
 data class Debris(val side: Int, var x: Float, var y: Float, var vy: Float, val color: Int, val crate: Boolean = false, var waterAge:Float = -1f, val item:Int = 0, var vx:Float=0f, var angle:Float=0f, var spin:Float=0f,var id:Int=0,val groupId:Int=0,val responsible:Int=-1)
 data class Burst(val x: Float, val y: Float, val color: Int, var ttl: Float = .38f, val kind:Int=0,val id:Int=0)
-data class WaterNotice(val side:Int,val cause:Int,val responsible:Int,val rise:Float,val at:Float,val count:Int=1)
+data class WaterNotice(val side:Int,val cause:Int,val responsible:Int,val rise:Float,val at:Float,val count:Int=1,val groupId:Int=0)
 /** Host-authored item lifecycle messages retained briefly for LAN delivery. */
 internal enum class ItemStage { ACTIVATED, ARMED, HIT, SHIELDED, PROTECTED, EXPIRED, WATER_ENTRY, TRIGGERED, EXPLODED, MISSED }
 data class ItemEvent(val id:Int,val actor:Int,val target:Int,val kind:Int,val stage:Int,val amount:Float,val at:Float)
@@ -497,12 +497,12 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         b.waterSurge=(b.water+old+delta).coerceIn(112f,455f)-b.water
         val rise=old-b.waterSurge;waterTotals[side][cause]+=rise
         waterHistory.addLast(WaterTrace(nextEventId++,WaterCause.values()[cause],side,responsible,sourceId,state.time,requestedRise,rise,b.water+old,b.water+b.waterSurge));if(waterHistory.size>128)waterHistory.removeFirst()
-        if(abs(rise)>.01f){val grouped=cause==3&&b.waterCause==cause&&state.time-b.waterNoticeAt<.8f;b.waterNoticeRise=if(grouped)b.waterNoticeRise+rise else rise;b.waterNoticeCount=if(grouped)b.waterNoticeCount+1 else 1;b.waterCause=cause;b.waterNoticeAt=state.time;notice(side,cause,responsible?:-1,rise)}
+        if(abs(rise)>.01f){val grouped=cause==3&&b.waterCause==cause&&state.time-b.waterNoticeAt<.8f;b.waterNoticeRise=if(grouped)b.waterNoticeRise+rise else rise;b.waterNoticeCount=if(grouped)b.waterNoticeCount+1 else 1;b.waterCause=cause;b.waterNoticeAt=state.time;notice(side,cause,responsible?:-1,rise,if(cause==3)sourceId?:0 else 0)}
         return rise
     }
-    private fun notice(side:Int,cause:Int,actor:Int,rise:Float){
-        val index=state.waterNotices.indexOfLast{it.side==side&&it.cause==cause&&it.responsible==actor&&state.time-it.at<1.2f}
-        if(index>=0){val old=state.waterNotices.removeAt(index);state.waterNotices+=old.copy(rise=old.rise+rise,at=state.time,count=old.count+1)}else state.waterNotices+=WaterNotice(side,cause,actor,rise,state.time)
+    private fun notice(side:Int,cause:Int,actor:Int,rise:Float,groupId:Int=0){
+        val index=state.waterNotices.indexOfLast{it.side==side&&it.cause==cause&&it.responsible==actor&&it.groupId==groupId&&state.time-it.at<1.2f}
+        if(index>=0){val old=state.waterNotices.removeAt(index);state.waterNotices+=old.copy(rise=old.rise+rise,at=state.time,count=old.count+1)}else state.waterNotices+=WaterNotice(side,cause,actor,rise,state.time,groupId=groupId)
         while(state.waterNotices.count{it.side==side}>12)state.waterNotices.removeAt(state.waterNotices.indexOfFirst{it.side==side})
     }
     private fun advanceWater(side:Int,b:Boat,t:Float){
@@ -697,7 +697,7 @@ object Wire {
         o.writeInt(s.debris.size);s.debris.forEach { o.writeInt(it.side);o.writeFloat(it.x);o.writeFloat(it.y);o.writeFloat(it.vy);o.writeInt(it.color);o.writeBoolean(it.crate);o.writeFloat(it.waterAge);o.writeInt(it.item);o.writeFloat(it.vx);o.writeFloat(it.angle);o.writeFloat(it.spin);o.writeInt(it.id);o.writeInt(it.groupId);o.writeInt(it.responsible) }
         o.writeInt(s.bursts.size);s.bursts.forEach { o.writeFloat(it.x);o.writeFloat(it.y);o.writeInt(it.color);o.writeFloat(it.ttl);o.writeInt(it.kind);o.writeInt(it.id) }
         for(list in listOf(s.hazards,s.pendingPunishments)){o.writeInt(list.size);list.forEach{h->o.writeInt(h.id);o.writeInt(h.side);o.writeInt(h.kind.ordinal);o.writeFloat(h.x);o.writeFloat(h.y);o.writeFloat(h.vy);o.writeFloat(h.angle);o.writeFloat(h.spin);o.writeFloat(h.warning);o.writeFloat(h.waterAge);o.writeBoolean(h.contacted);o.writeBoolean(h.bounced);o.writeInt(h.shotId);o.writeFloat(h.escapedAt);o.writeFloat(h.elapsed)}}
-        o.writeInt(s.waterNotices.size);s.waterNotices.forEach{n->o.writeInt(n.side);o.writeInt(n.cause);o.writeInt(n.responsible);o.writeFloat(n.rise);o.writeFloat(n.at);o.writeInt(n.count)}
+        o.writeInt(s.waterNotices.size);s.waterNotices.forEach{n->o.writeInt(n.side);o.writeInt(n.cause);o.writeInt(n.responsible);o.writeFloat(n.rise);o.writeFloat(n.at);o.writeInt(n.count);o.writeInt(n.groupId)}
         o.writeInt(s.rewards.size);s.rewards.forEach{r->o.writeInt(r.id);o.writeInt(r.owner);o.writeInt(r.kind);o.writeFloat(r.x);o.writeFloat(r.y);o.writeFloat(r.vx);o.writeFloat(r.vy);o.writeFloat(r.age);o.writeFloat(r.floating)}
         o.writeInt(s.lightningArcs.size);s.lightningArcs.forEach{a->o.writeInt(a.id);o.writeFloat(a.x);o.writeFloat(a.y);o.writeFloat(a.toX);o.writeFloat(a.toY);o.writeFloat(a.age);o.writeInt(a.beam)};o.writeBoolean(s.labCeiling);o.writeInt(s.itemEvents.size);s.itemEvents.forEach{ev->o.writeInt(ev.id);o.writeInt(ev.actor);o.writeInt(ev.target);o.writeInt(ev.kind);o.writeInt(ev.stage);o.writeFloat(ev.amount);o.writeFloat(ev.at)};o.writeFloat(s.flightScale)
     }
@@ -711,7 +711,7 @@ object Wire {
         val bursts=MutableList(count(i)){Burst(i.readFloat(),i.readFloat(),i.readInt(),i.readFloat(),i.readInt(),i.readInt())}
         fun hazards()=MutableList(count(i)){Hazard(i.readInt(),i.readInt(),HazardKind.values()[i.readInt()],i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readBoolean(),i.readBoolean(),i.readInt(),i.readFloat(),i.readFloat())}
         val active=hazards();val pending=hazards()
-        val notices=MutableList(count(i)){WaterNotice(i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readFloat(),i.readInt())};require(notices.size<=24&&notices.all{it.side in 0..1&&it.cause in 1..6&&it.responsible in -1..1&&it.rise.isFinite()&&it.at.isFinite()&&it.count>0})
+        val notices=MutableList(count(i)){WaterNotice(i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readFloat(),i.readInt(),i.readInt())};require(notices.size<=24&&notices.all{it.side in 0..1&&it.cause in 1..6&&it.responsible in -1..1&&it.rise.isFinite()&&it.at.isFinite()&&it.count>0})
         val rewards=MutableList(count(i)){Reward(i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat())};require(rewards.size<=24&&rewards.all{it.owner in 0..1&&it.kind in 0..1&&it.id>0}&&rewards.map{it.id}.distinct().size==rewards.size)
         val arcs=MutableList(count(i)){LightningArc(i.readInt(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readFloat(),i.readInt())};require(arcs.size<=64)
         val lab=i.readBoolean();val events=MutableList(count(i)){ItemEvent(i.readInt(),i.readInt(),i.readInt(),i.readInt(),i.readInt(),i.readFloat(),i.readFloat())};require(events.size<=64&&events.all{it.id>0&&it.actor in 0..1&&it.target in 0..1&&Item.valid(it.kind)&&it.stage in ItemStage.values().indices&&it.amount.isFinite()&&it.at.isFinite()})

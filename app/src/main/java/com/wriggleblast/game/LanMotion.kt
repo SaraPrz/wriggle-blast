@@ -31,7 +31,7 @@ internal class LanMotion {
             fromLifeTime[s]=if(continuous&&before!!.deathSerial==b.deathSerial)lifeTime(s,old!!,now)else b.lifeTime
             val shot=next.shots.firstOrNull{it.owner==s}
             val prior=old?.shots?.firstOrNull{it.owner==s}
-            smoothShot[s]=continuous&&shot!=null&&prior!=null&&shot.id==prior.id&&shot.age>=prior.age&&shot.color==prior.color&&shot.bomb==prior.bomb&&abs(shot.x-prior.x)<85f&&abs(shot.y-prior.y)<85f
+            smoothShot[s]=continuous&&shot!=null&&prior!=null&&shot.id==prior.id&&shot.dividerHits==prior.dividerHits&&shot.age>=prior.age&&shot.color==prior.color&&shot.bomb==prior.bomb&&abs(shot.x-prior.x)<85f&&abs(shot.y-prior.y)<85f
             if(shot!=null){
                 // Use previous presentation before replacing its target.
                 fromShotX[s]=if(smoothShot[s])mix(fromShotX[s],prior!!.x,fraction(now))else shot.x

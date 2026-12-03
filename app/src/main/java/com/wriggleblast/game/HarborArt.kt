@@ -19,7 +19,7 @@ internal class HarborArt(private val context:android.content.Context) {
     private val navy=0xff162e48.toInt()
     private val gold=0xfff4bd64.toInt()
     private val warmWhite=0xfffff4d9.toInt()
-    val gems=intArrayOf(0xffef7b93.toInt(),0xff57cdb0.toInt(),0xfff8c56d.toInt(),0xff65b8e4.toInt(),0xffa994df.toInt(),0xffa1aebb.toInt())
+    val gems=intArrayOf(0xffed626a.toInt(),0xff74c56c.toInt(),0xfff6cf4e.toInt(),0xff4eacd7.toInt(),0xffa283cf.toInt(),0xffa1aebb.toInt())
     private fun shade(col:Int,f:Float):Int=Color.rgb((Color.red(col)*f).toInt().coerceIn(0,255),(Color.green(col)*f).toInt().coerceIn(0,255),(Color.blue(col)*f).toInt().coerceIn(0,255))
     private fun glow(col:Int,f:Float):Int=Color.rgb((Color.red(col)+(255-Color.red(col))*f).toInt(),(Color.green(col)+(255-Color.green(col))*f).toInt(),(Color.blue(col)+(255-Color.blue(col))*f).toInt())
     private fun solid(col:Int){p.shader=null;p.style=Paint.Style.FILL;p.color=col}
@@ -192,15 +192,13 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     private val tiles by lazy{Array(gems.size){i->Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888).also{bm->
         val c=Canvas(bm);val color=gems[i]
-        // Rounded candy glass, thick translucent rim and one broad highlight.
-        path(c,gemPath(48f,49f,43f),shade(color,.72f),0xff344654.toInt(),3.4f)
-        path(c,gemPath(48f,44f,39f),color)
-        path(c,gemPath(48f,42f,33f),glow(color,.15f))
-        path(c,Path().apply{moveTo(18f,38f);quadTo(26f,17f,46f,13f);quadTo(67f,14f,76f,35f);quadTo(49f,25f,18f,38f);close()},glow(color,.45f))
-        path(c,Path().apply{moveTo(17f,53f);quadTo(48f,78f,79f,52f);quadTo(72f,78f,48f,81f);quadTo(24f,78f,17f,53f);close()},shade(color,.85f))
-        bez(c,0xcfffffff.toInt(),4.3f){moveTo(23f,32f);quadTo(31f,17f,47f,17f);quadTo(53f,17f,58f,19f)}
-        oval(c,21f,36f,5f,10f,0x88ffffff.toInt())
-        bez(c,glow(color,.54f),2.3f){moveTo(36f,73f);quadTo(49f,80f,62f,73f)}
+        // Tropical arcade: solid molded enamel, bevel and small matte highlight.
+        path(c,gemPath(48f,50f,43f),shade(color,.62f),0xff344654.toInt(),3.4f)
+        path(c,gemPath(48f,43f,39f),color)
+        path(c,Path().apply{moveTo(18f,39f);quadTo(25f,22f,42f,11f);lineTo(54f,11f);quadTo(70f,22f,78f,39f);quadTo(49f,27f,18f,39f);close()},glow(color,.24f))
+        path(c,Path().apply{moveTo(17f,56f);quadTo(48f,72f,79f,56f);quadTo(70f,76f,48f,80f);quadTo(26f,76f,17f,56f);close()},shade(color,.82f))
+        bez(c,0xbaffffff.toInt(),3.5f){moveTo(23f,32f);quadTo(30f,20f,42f,17f)}
+        dot(c,21f,39f,2.1f,0x88ffffff.toInt())
         // Each color has its own etched symbol, so matches don't rely only on hue.
         val mark=shade(color,.42f);val hi=0xd5ffffff.toInt()
         when(i){
@@ -664,7 +662,21 @@ internal class HarborArt(private val context:android.content.Context) {
         for(i in 0..1){val xx=x+269+i*18;val col=if(i<b.lives)0xffef8b79.toInt()else 0xff415365.toInt();val h=Path().apply{moveTo(xx,17f);cubicTo(xx-7,9f,xx-13,17f,xx,28f);cubicTo(xx+13,17f,xx+7,9f,xx,17f);close()};path(c,h,col,0xff21334b.toInt(),1f)}
         rect(c,x+304,7f,44f,32f,0xff385269.toInt(),6f);if(lightning)ability(c,x+326,20f,5,true)else if(bomb)ability(c,x+326,20f,0,true)else gem(c,x+326,20f,b.ammo,17f+ammoPulse);gem(c,x+365,20f,if(bomb)b.ammo else b.next,9f)
         label(c,if(lightning)"LASER"else if(bomb)"BOMB"else "NOW",x+326,39f,9f,cream);label(c,"NEXT",x+365,39f,8f,cream)
-        label(c,b.heldKinds().size.toString()+"/5",x+434f,24f,15f,warmWhite,true,true)
+        val held=b.heldKinds()
+        // Public read-only inventory; no hidden mystery crate contents.
+        for(k in 0 until DISTINCT_ITEM_CAP){val kind=held.getOrNull(k);val xx=x+390f+k*20.8f
+            rect(c,xx,8f,19f,29f,0xff213b4d.toInt(),4f)
+            if(kind!=null){val armed=(kind==0&&b.bombSelected)||(kind==5&&b.lightningSelected)||(kind==6&&b.tricks.armedShotgun)
+                if(armed)rect(c,xx,8f,19f,29f,0xffb98843.toInt(),4f)
+                c.save();c.translate(xx+9.5f,19f);c.scale(.54f,.54f);ability(c,0f,0f,kind,true);c.restore()
+                label(c,"×"+b.items(kind),xx+9.5f,35f,8.5f,warmWhite,true,true)
+            }else label(c,"–",xx+9.5f,25f,10f,0xff78909a.toInt())
+        }
+        val q=b.tricks
+        val effects=listOf("S" to b.shieldTime,"R" to q.reverseTime,"F" to q.freezeTime,"T" to q.turboTime,"P" to q.fishTime,"M" to (if(q.minePhase==MinePhase.TRIGGERED||q.minePhase==MinePhase.FLOATING)q.mineTime else 0f)).filter{it.second>0f}
+        if(effects.isNotEmpty()){val status=effects.joinToString("  "){(name,seconds)->name+ceil(seconds).toInt()+"s"}
+            label(c,status,x+210f,39f,if(effects.size>4)7.6f else 10f,0xffd5faff.toInt(),true,true)
+        }
     }
     fun meter(c:Canvas,x:Float,y:Float,w:Float,amount:Float){rect(c,x,y,w,8f,ink,4f);val a=amount.coerceIn(0f,1f);if(a>0f){solid(Color.WHITE);p.shader=LinearGradient(x,y,x+w,y,intArrayOf(0xff76db6a.toInt(),0xffffc94a.toInt(),0xffee5149.toInt()),null,Shader.TileMode.CLAMP);c.drawRoundRect(x+1,y+1,x+1+(w-2)*a,y+7,3f,3f,p);p.shader=null}}
 }

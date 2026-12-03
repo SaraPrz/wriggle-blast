@@ -24,7 +24,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
     private val white=Color.WHITE
     private val blue=0xff467d9e.toInt()
     private val green=0xff4c9f68.toInt()
-    private val titles=arrayOf("1. MOVE & SHOOT","2. MATCH THE COLORS","3. COLLECT SUPPLIES","4. WIN THE DUEL")
+    private val titles=arrayOf("1. MOVE & SHOOT","2. MATCH THE COLORS","3. COLLECT SUPPLIES","4. AIMED ITEMS","5. SELF-HELP ITEMS","6. RIVAL ATTACKS","7. RIVAL CONTROL","8. WIN THE DUEL")
     private fun text(c:Canvas,t:String,x:Float,y:Float,size:Float=21f,col:Int=white){
         art.label(c,t,x,y,size,col,false)
     }
@@ -69,19 +69,32 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
                 text(c,"the following shot.",385f,415f)
             }
             2->{
-                art.supply(c,117f,157f,-1);text(c,"Question-mark gems hide mystery crates.",153f,163f,21f,gold)
-                text(c,"Catch crates to reveal an item. 5 types, 2 charges each.",100f,199f,19f)
-                for(i in 0 until ITEM_TYPES){val col=i/6;val row=i%6;val x=100f+col*445f;val y=224f+row*36f;art.ability(c,x+14f,y-4f,i,true);text(c,Item.values()[i].title,x+35f,y,15f,gold);text(c,Item.values()[i].explanation,x+146f,y,12f)}
-                text(c,"Tap utility items even during reload. Aim Bomb, Laser and Shotgun.",100f,453f,15f);text(c,"Practice → ITEM LAB: equip, test and replay every item.",100f,473f,15f,gold)
+                art.supply(c,130f,181f,-1);text(c,"Question-mark blocks release mystery crates.",190f,186f,24f,gold)
+                art.mysteryCrate(c,130f,242f);text(c,"Catch the crate to reveal one of 12 items.",190f,249f)
+                text(c,"Your belt holds five types, two charges each.",100f,309f,23f)
+                text(c,"Tap a utility even during cannon reload.",100f,344f)
+                text(c,"Tap an aimed item, then drag and release to shoot.",100f,375f)
+                text(c,"Both HUDs show held items and quantities, not hidden crates.",100f,407f,18f)
+                text(c,"Practice → ITEM LAB: equip, test and replay all 12.",100f,439f,20f,gold)
+            }
+            in 3..6->{
+                val ids=when(page){3->listOf(0,5,6);4->listOf(2,3,4,11);5->listOf(1,7,8);else->listOf(9,10)}
+                val tips=mapOf(0 to "Aim then fire. Clears blocks regardless of color.",5 to "Aim then fire. Cuts a line; blocks can stop it.",6 to "Aim then fire. Short, broad impact.",2 to "Tap when damaged; no charge spent at full HP.",3 to "Tap to lower your own water; does not hurt rival.",4 to "Tap before danger; two hits or 11s, then expires.",11 to "Tap to escape danger or catch crates faster.",1 to "Tap to raise rival water by up to 35 units.",7 to "Move away from the approaching fish; Shield can absorb.",8 to "Floats 15s. Touch starts 1.75s fuse; escape 85-unit radius.",9 to "Reverse movement and aim; 8s immunity after effect.",10 to "No movement, aim or items for 3s; 8s thaw immunity.")
+                for((row,id) in ids.withIndex()){val it=Item.values()[id];val y=150f+row*75f
+                    art.panel(c,91f,y-9f,818f,68f,9f);art.ability(c,125f,y+21f,id,true)
+                    text(c,it.title+" · "+it.target,158f,y+12f,19f,gold)
+                    text(c,it.explanation,158f,y+33f,17f)
+                    text(c,tips.getValue(id),158f,y+53f,15f,0xffb9e8e4.toInt())
+                }
             }
             else->{
                 art.badgePortrait(c,0,180f,242f,61f);art.badgePortrait(c,1,334f,242f,61f)
                 center(c,"VS",257f,250f,26f,gold)
                 text(c,"Win 2 rounds",440f,164f,25f,gold)
                 text(c,"You have 2 lives each round.",440f,197f)
-                text(c,"Pressure is slower on Easy; both sides are equal.",440f,229f)
-                text(c,"Own water: penalty. Rival water: splash only.",440f,261f,19f)
-                text(c,"Escaped shot? Dodge your original firing spot.",440f,288f,18f)
+                text(c,"Easy: more room. Hard: faster ceiling; equal sides.",440f,229f)
+                text(c,"Own water: +4. Rival water: splash only.",440f,261f,19f)
+                text(c,"Blocks: +0.4 each, max +8 per group. Dodge misfires.",440f,288f,18f)
                 text(c,"Play with a friend",100f,333f,25f,gold)
                 text(c,"Connect both phones to the same Wi-Fi or hotspot.",100f,366f,20f)
                 text(c,"One taps HOST LAN; the other taps JOIN LAN.",100f,396f,20f)
@@ -89,7 +102,7 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
             }
         }
         art.button(c,90f,466f,190f,44f,if(page==0)"CLOSE"else "BACK",blue)
-        for(i in titles.indices)art.dot(c,470f+i*20f,488f,5f,if(i==page)gold else 0xff829eaa.toInt())
+        for(i in titles.indices)art.dot(c,430f+i*20f,488f,5f,if(i==page)gold else 0xff829eaa.toInt())
         art.button(c,720f,466f,190f,44f,if(page==titles.lastIndex)"DONE"else "NEXT",green)
         c.restore()
     }

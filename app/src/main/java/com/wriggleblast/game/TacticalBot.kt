@@ -99,7 +99,7 @@ internal class TacticalBot(private val rng:Random) {
     private fun score(state:State,side:Int,f:Forecast,groups:Map<Cell,Int>,bomb:Boolean):Float{
         val b=state.boats[side];val rival=state.boats[1-side]
         return when(f.kind){
-            HitKind.BOAT -> if(f.side==side)-48f else if(rival.invuln>f.seconds)2f else 38f*difficulty.greed+(100-rival.hp)*.12f
+            HitKind.BOAT -> if(f.side==side)-48f else if(rival.invuln>f.seconds)2f else 38f*difficulty.greed+(100-rival.hp)*(if(difficulty==BotDifficulty.HARD).24f else .12f)
             HitKind.WATER -> if(f.side==side)-16f else -8f
             HitKind.LOST, HitKind.ESCAPED -> -20f
             HitKind.CELL -> {
@@ -108,7 +108,7 @@ internal class TacticalBot(private val rng:Random) {
                 val pressure=((c.y+65f-b.water)*.15f).coerceIn(0f,16f)
                 when{
                     c.side==side && bomb -> 8f+nearby*2.6f+pressure
-                    c.side==side && c.color==b.ammo -> 11f+n*3.1f+pressure+if(c.row<=Ceiling.anchor(state.ceilingFor(side))+1)4f else 0f
+                    c.side==side && c.color==b.ammo -> 11f+n*3.1f+pressure+(if(c.row<=Ceiling.anchor(state.ceilingFor(side))+1)4f else 0f)+(if(difficulty==BotDifficulty.HARD&&Item.valid(c.supply)&&b.mysteryRoom())9f else 0f)
                     c.side==side -> 1.5f+nearby*.8f+if(c.color==GRAY)2f else 0f
                     bomb || c.color==b.ammo -> -4f // usually helps the rival clear their ceiling
                     else -> (7f+nearby*1.1f)*difficulty.greed
@@ -257,7 +257,7 @@ internal class TacticalBot(private val rng:Random) {
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
         if(b.lives!=lastLife){resetSearch();lastLife=b.lives;plan=null;charge=0f;pause=.55f}
         pause-=dt;moveClock-=dt;committedMove=(committedMove-dt).coerceAtLeast(0f)
-        val imminent=state.debris.any{!it.crate&&it.side==1&&it.waterAge<0f&&abs(it.x-b.x)<48f&&interceptTime(it.y,it.vy,b.water)<.45f}||state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.2f&&it.y>b.water-110f&&abs(it.x-b.x)<(it.kind.radius+30f)}
+        val imminent=b.tricks.minePhase==MinePhase.TRIGGERED&&abs(b.tricks.mineX-b.x)<MINE_RADIUS+20f||state.debris.any{!it.crate&&it.side==1&&it.waterAge<0f&&abs(it.x-b.x)<48f&&interceptTime(it.y,it.vy,b.water)<.45f}||state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.2f&&it.y>b.water-110f&&abs(it.x-b.x)<(it.kind.radius+30f)}
         val steady=level==BotDifficulty.NORMAL&&!imminent&&(plan!=null||state.shots.any{it.owner==1}||pause in 0f..0.55f)
         if(steady){move=0;committedMove=0f}
         else if(imminent&&level==BotDifficulty.NORMAL&&plan!=null){plan=null;charge=0f;resetSearch();pause=.45f;moveClock=0f;committedMove=0f}
