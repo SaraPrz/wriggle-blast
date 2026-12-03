@@ -586,16 +586,27 @@ internal class HarborArt(private val context:android.content.Context) {
             path(c,poly(13f,3f,23f,0f,21f,8f+bite,13f,7f),ink);path(c,poly(15f,3f,17f,6f,19f,2f),Color.WHITE);path(c,poly(19f,2f,21f,5f,23f,0f),Color.WHITE);c.restore()
             label(c,if(warning)"PIRANHA INCOMING"else "PIRANHA · "+ceil(q.fishTime).toInt()+"s",fx.coerceIn(if(x<500f)92f else 592f,if(x<500f)408f else 908f),fy-30f,12f,0xffffe2a2.toInt(),true,true)
         }
-        if(q.mineTime>0f){
-            val armed=q.mineTime<=5f;val mx=q.mineX;val my=y-3f+sin(t*5f+mx)*2.1f
-            solid(if(armed)0x55fa786e else 0x44f9d477);c.drawOval(mx-30f,y-7f,mx+30f,y+9f,p);p.style=Paint.Style.STROKE;p.strokeWidth=1.8f;p.color=if(armed)0xffe87869.toInt()else 0xfff1d28c.toInt();c.drawOval(mx-30f,y-7f,mx+30f,y+9f,p);p.style=Paint.Style.FILL
-            c.save();c.translate(mx,my);c.rotate(sin(t*3f)*5f)
+        if(q.minePhase in listOf(MinePhase.DEPLOYMENT,MinePhase.FALLING,MinePhase.FLOATING,MinePhase.TRIGGERED)){
+            val floating=q.minePhase==MinePhase.FLOATING||q.minePhase==MinePhase.TRIGGERED
+            val triggered=q.minePhase==MinePhase.TRIGGERED;val mx=q.mineX;val my=q.mineY+(if(floating)sin(t*5f+mx)*2.1f else 0f)
+            if(floating){
+                val radius=if(triggered)MINE_RADIUS else MINE_CONTACT
+                solid(if(triggered)0x44fa786e else 0x33f9d477);c.drawOval(mx-radius,y-8f,mx+radius,y+10f,p);p.style=Paint.Style.STROKE;p.strokeWidth=2f;p.color=if(triggered)0xffff7865.toInt()else 0xfff1d28c.toInt();c.drawOval(mx-radius,y-8f,mx+radius,y+10f,p);p.style=Paint.Style.FILL
+            }
+            c.save();c.translate(mx,my);c.rotate(if(floating)sin(t*3f)*5f else q.mineAge*180f)
             for(i in 0..7){val angle=i*PI/4;val dx=cos(angle).toFloat();val dy=sin(angle).toFloat();line(c,dx*11f,dy*11f,dx*20f,dy*20f,ink,7f);dot(c,dx*20f,dy*20f,3.8f,0xff9a9daf.toInt())}
-            ellipse(c,-17f,-17f,34f,34f,0xff5e677c.toInt());oval(c,-10f,-12f,12f,8f,0xffa8bac7.toInt());bez(c,0xffb3bec7.toInt(),2f){moveTo(-10f,9f);quadTo(0f,15f,10f,9f)};rect(c,-5f,-20f,10f,7f,ink,3f);val lamp=if(!armed&&sin(t*13f)>0f)0xffffda72.toInt()else if(armed)0xffff7865.toInt()else 0xff9b6b46.toInt();glowSpot(c,0f,-17f,11f,alpha(lamp,.6f));dot(c,0f,-17f,4f,lamp);c.restore()
-            label(c,if(armed)"MINE · "+ceil(q.mineTime).toInt()+"s"else "ARMING · "+((q.mineTime-5f)*10).roundToInt()/10f+"s",mx.coerceIn(if(x<500f)85f else 585f,if(x<500f)415f else 915f),my-31f,13f,0xffffe2a2.toInt(),true,true)
+            ellipse(c,-17f,-17f,34f,34f,0xff5e677c.toInt());oval(c,-10f,-12f,12f,8f,0xffa8bac7.toInt());bez(c,0xffb3bec7.toInt(),2f){moveTo(-10f,9f);quadTo(0f,15f,10f,9f)};rect(c,-5f,-20f,10f,7f,ink,3f)
+            val lamp=if(triggered&&sin(t*22f)>0f)0xffff524b.toInt()else if(triggered)0xffaa302f.toInt()else 0xfff0d275.toInt();glowSpot(c,0f,-17f,11f,alpha(lamp,.6f));dot(c,0f,-17f,4f,lamp);c.restore()
+            val message=when(q.minePhase){MinePhase.DEPLOYMENT,MinePhase.FALLING->"MINE INCOMING";MinePhase.TRIGGERED->"BLAST "+String.format(java.util.Locale.US,"%.1f",q.mineTime)+"s";else->"MINE · AVOID CONTACT"}
+            label(c,message,mx.coerceIn(if(x<500f)85f else 585f,if(x<500f)415f else 915f),max(64f,my-33f),14f,if(triggered)0xffffb1a0.toInt()else 0xffffe2a2.toInt(),true,true)
         }
         if(q.turboTime>0f&&abs(b.velocityX)>20f){val dir=sign(b.velocityX);for(i in 0..2){val xx=x-dir*(38f+i*16f);line(c,xx,y-17f-i*6f,xx-dir*(18f+sin(t*16f+i)*5f),y-17f-i*6f,0xaad6fff0.toInt(),2.5f)};wake(c,x-dir*15f,y,t,1.6f*dir)}
-        if(q.freezeTime>0f){val left=if(x<500f)0f else 500f;rect(c,left+5f,43f,480f,11f,0xffb6edf7.toInt(),3f);for(i in 0..11){val xx=left+22f+i*41f;path(c,poly(xx-7f,51f,xx+5f,51f,xx+1f,66f+i%3*4f),0xb3d6f7ff.toInt(),0x886caebf.toInt(),1f)};ability(c,left+245f,82f,10,true);label(c,"FROZEN · "+ceil(q.freezeTime).toInt()+"s",left+245f,105f,13f,0xffd5faff.toInt(),true,true)}
+        if(q.freezeTime>0f){
+            val a=(q.freezeTime/.25f).coerceIn(0f,1f)
+            path(c,poly(x-49f,y-9f,x-42f,y-58f,x-23f,y-89f,x+2f,y-98f,x+34f,y-80f,x+49f,y-18f,x+31f,y+4f,x-26f,y+6f),alpha(0xff92dbf4.toInt(),.39f*a),alpha(0xffe6fcff.toInt(),.9f*a),2.6f)
+            for(i in 0..5){val xx=x-38f+i*15f;val yy=y-35f-(i%3)*16f;path(c,poly(xx-5f,yy+11f,xx+2f,yy-10f,xx+8f,yy+7f),alpha(0xffd5faff.toInt(),.75f*a),alpha(0xff6faecc.toInt(),.8f*a),1.2f)}
+            ability(c,x,y-109f,10,true);label(c,"FROZEN · "+ceil(q.freezeTime).toInt()+"s",x,y-131f,15f,0xffd5faff.toInt(),true,true)
+        }
         if(q.reverseTime>0f){ability(c,x-18f,y-139f,9,true);label(c,"←  AIM + MOVE  →",x,y-153f,12f,0xffffd88c.toInt(),true,true)};if(q.turboTime>0f)ability(c,x+18f,y-139f,11,true)
         val statuses=mutableListOf<String>();if(q.reverseTime>0f)statuses+="REVERSE "+ceil(q.reverseTime).toInt()+"s";if(q.freezeTime>0f)statuses+="FREEZE "+ceil(q.freezeTime).toInt()+"s";if(q.turboTime>0f)statuses+="TURBO "+ceil(q.turboTime).toInt()+"s"
         if(statuses.isNotEmpty()){val text=statuses.joinToString(" · ");val cx=x.coerceIn(if(b.x<500f)95f else 595f,if(b.x<500f)405f else 905f);label(c,text,cx,y-118f,14f,0xffffe8ae.toInt(),true,true)}

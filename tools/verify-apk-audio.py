@@ -96,3 +96,11 @@ with zipfile.ZipFile(apk_path) as apk:
         assert duration>.04 and rms>.001 and peak<.999,(key,duration,rms,peak)
         gain=.665 if key.startswith("gate_") else .7*.84
         print(f"APK_POLISH027 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f} estimatedDigitalRms={rms*gain:.5f}")
+
+with zipfile.ZipFile(apk_path) as apk:
+    for key in ["mine_splash","mine_fuse","mine_explosion"]:
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1","-ar","44100","-f","s16le","-"],input=apk.read(resource("wb28_"+key)))
+        samples=array.array("h");samples.frombytes(raw)
+        duration=len(samples)/44100;rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768;peak=max(abs(x) for x in samples)/32768
+        assert duration>.04 and rms>.001 and peak<.999,(key,duration,rms,peak)
+        print(f"APK_POLISH028 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f} estimatedDigitalRms={rms*.7*.84:.5f}")

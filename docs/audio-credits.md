@@ -36,3 +36,7 @@ Original source ZIP preserved byte-for-byte; see pinned SHA-256. Three rejected 
 
 ## v0.27 targeted edits (Harbor Arcade)
 Exact layer sources, offsets, relative gains and rates: tools/package-audio.py POLISH_027 (41 clips). All use previously packaged CC0 Kenney material recordings or CC0 OpenGameArt sources listed above. Gate open = metalLatch + metalClick; close = light wooden contact + wood impact; relocation = two metal clicks and latch, no creak or pitch-shifted hinge. Both supplied ZIPs remain byte-identical; included generators not run. Dedicated five-stream item pool uses 0.84 mix gain and priority 8, 120ms once retry for NOT_READY, no retry when muted/throttled. Gate retains separate three-stream pool, priority10, .95 gain, three distinct samples at rate1; non-creaking legacy fallback. Critical lifecycle cues independent of selected comparison preset; other targeted sounds use recommended style. Source selection is a design candidate, not an auditioned or device-verified result. No new music.
+
+
+## v0.28 candidate — mine lifecycle
+Three new targeted CC0-derived cues, not a new source archive: mine_splash (fx_2, fx_24), mine_fuse (fx_14 at 0 and 650ms), mine_explosion (fx_4, fx_22, fx_2). Exact delay/gain/resampling in POLISH_028, packaged as wb28_* and decoded by verify-apk-audio.py. Dedicated item pool plays the explosion on authoritative EXPLODED, independent of damage/avoidance. No physical listening or runtime speaker capture yet. Preserve previous source archive hashes.

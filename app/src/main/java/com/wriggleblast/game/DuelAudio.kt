@@ -25,7 +25,8 @@ internal class DuelAudio(private val context:Context) {
     private val gatePool=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(attributes).build()
     private val oldPolishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","mine_activate","reverse_activate","freeze_activate","turbo_activate","shield_activate","shield_absorb","shield_break","shield_expire","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles")
     private val polishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles","button_tap","falling_warning","anvil_impact","safe_impact")
-    private val importantKeys=setOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion")
+    private val newMineKeys=setOf("mine_splash","mine_fuse","mine_explosion")
+    private val importantKeys=newMineKeys+setOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion")
     private val itemPool=SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attributes).build()
     private val itemReady=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val itemIds=mutableMapOf<String,Int>()
@@ -106,7 +107,7 @@ internal class DuelAudio(private val context:Context) {
         gatePool.setOnLoadCompleteListener{_,id,status->if(status==0)gateReady.add(id)}
         for(key in listOf("gate_open","gate_close","gate_relocate")){val res=context.resources.getIdentifier("wb27_"+key,"raw",context.packageName);if(res!=0)gateSamples[key]=gatePool.load(context,res,1)}
         itemPool.setOnLoadCompleteListener{_,id,status->if(status==0)itemReady.add(id)}
-        for(key in importantKeys){val res=context.resources.getIdentifier("wb27_"+key,"raw",context.packageName);if(res!=0)itemIds[key]=itemPool.load(context,res,1)}
+        for(key in importantKeys){val res=context.resources.getIdentifier(itemResource(key),"raw",context.packageName);if(res!=0)itemIds[key]=itemPool.load(context,res,1)}
         pool.setOnLoadCompleteListener{_,id,status->if(status==0)ready.add(id)}
         for(key in polishKeys.filter{it !in importantKeys}){val res=context.resources.getIdentifier("wb27_"+key,"raw",context.packageName);if(res!=0)polishIds[key]=pool.load(context,res,1)}
         for(kind in ids.indices){
@@ -198,6 +199,7 @@ internal class DuelAudio(private val context:Context) {
         attempt(false)
     }
     private fun itemReport(message:String){itemDiagnostic=message;diagnosticView?.text=styleName()+"\n"+gateDiagnostic+"\n"+message;android.util.Log.i("WriggleAudio",message)}
+    private fun itemResource(name:String)=(if(name in newMineKeys)"wb28_"else "wb27_")+name
     private fun important(name:String,fallback:Int,pan:Float):Boolean{
         if(name !in importantKeys)return false
         val sequence=(cueSequence[name]?:0)+1;cueSequence[name]=sequence;val epoch=cueEpoch;val preview=previewDialog?.isShowing==true
@@ -205,12 +207,12 @@ internal class DuelAudio(private val context:Context) {
             if(released||epoch!=cueEpoch||cueSequence[name]!=sequence)return
             if(paused||!focusGranted||sfx==0||gamePaused&&!preview){itemReport("$name MUTED focus=$focusGranted pause=$paused gamePause=$gamePaused");return}
             val id=itemIds[name]?:0;val loaded=id in itemReady
-            if(id>0&&!loaded&&!retry){itemReport("$name wb27_$name NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
+            if(id>0&&!loaded&&!retry){itemReport("$name ${itemResource(name)} NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
             val now=android.os.SystemClock.elapsedRealtime();if(now-(polishLast[name]?:-10000L)<80L){itemReport("$name THROTTLED");return}
             val gain=(.84f*sfx/100f*duck).coerceIn(0f,.84f);val side=pan.coerceIn(-1f,1f)
             val stream=if(loaded)itemPool.play(id,gain*(1f-max(0f,side)*.35f),gain*(1f-max(0f,-side)*.35f),8,0,1f)else 0
-            if(stream>0){itemStreams.add(stream);if(itemStreams.size>5)itemStreams.removeAt(0);polishLast[name]=now;itemReport("$name wb27_$name PLAYED stream=$stream gain=$gain priority=8");return}
-            val result=legacy(when{ name.startsWith("mine")->THUD;name.startsWith("fish")||name.startsWith("piranha")->SPLASH;name.startsWith("turbo")||name.startsWith("tide")->SURGE;name.startsWith("reverse")->BOING;name.startsWith("freeze")->GEM;name.startsWith("shield")->SHIELD;name.startsWith("heal")->REPAIR;name.startsWith("pump")->PUMP;name.startsWith("laser")->CHARGE;name.startsWith("shotgun")->SHOT;name.startsWith("bomb")->BOMB_LAUNCH;else->fallback},.80f,1f,pan);itemReport("$name "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
+            if(stream>0){itemStreams.add(stream);if(itemStreams.size>5)itemStreams.removeAt(0);polishLast[name]=now;itemReport("$name ${itemResource(name)} PLAYED stream=$stream gain=$gain priority=8 ready=$loaded duck=$duck pan=$side");return}
+            val result=legacy(when{ name=="mine_explosion"->BLAST;name=="mine_splash"->SPLASH;name=="mine_fuse"->CHARGE;name.startsWith("mine")->THUD;name.startsWith("fish")||name.startsWith("piranha")->SPLASH;name.startsWith("turbo")||name.startsWith("tide")->SURGE;name.startsWith("reverse")->BOING;name.startsWith("freeze")->GEM;name.startsWith("shield")->SHIELD;name.startsWith("heal")->REPAIR;name.startsWith("pump")->PUMP;name.startsWith("laser")->CHARGE;name.startsWith("shotgun")->SHOT;name.startsWith("bomb")->BOMB_LAUNCH;else->fallback},.80f,1f,pan);itemReport("$name "+(if(id==0)"MISSING"else if(!loaded)"NOT_READY"else "FAILED")+" fallback=$result gain=$gain")
         }
         attempt(false);return true
     }
@@ -219,9 +221,13 @@ internal class DuelAudio(private val context:Context) {
         val key=when(stage){
             ItemStage.ACTIVATED->Item.values()[kind].audioKey
             ItemStage.ARMED->if(kind==8)"mine_armed"else "fish_armed"
-            ItemStage.HIT->if(kind==8)"mine_contact"else "fish_contact"
+            ItemStage.HIT->if(kind==8)return else "fish_contact"
             ItemStage.SHIELDED->if(kind!=4)return else if(ev.amount<=0f)"shield_break"else "shield_absorb"
             ItemStage.PROTECTED->"item_protected"
+            ItemStage.WATER_ENTRY->"mine_splash"
+            ItemStage.TRIGGERED->"mine_fuse"
+            ItemStage.EXPLODED->"mine_explosion"
+            ItemStage.MISSED->return
             ItemStage.EXPIRED->when(kind){4->"shield_expire";7->"fish_expire";8->"mine_expire";9->"reverse_expire";10->"freeze_expire";11->"turbo_expire";else->return}
         }
         event(key,when(kind){0->BOMB_LAUNCH;1->SURGE;2->REPAIR;3->PUMP;4->SHIELD;5->CHARGE;6->SHOT;7->SPLASH;8->THUD;9->BOING;10->GEM;else->SURGE},.78f,pan)

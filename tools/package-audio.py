@@ -141,3 +141,23 @@ for key,layers in POLISH_027.items():
     if sys.byteorder!="little":data.byteswap()
     subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar","44100","-ac","1","-i","pipe:0","-c:a","libvorbis","-q:a","5",str(OUT/("wb27_"+key+".ogg"))],input=data.tobytes(),check=True)
     print("POLISH027",key,"layers",layers,"duration",len(mixed)/44100,"rms",rms*scale,"peak",peak*scale,flush=True)
+
+# v0.28 distinct mine lifecycle material cues. Existing licensed source recordings only.
+POLISH_028={"mine_splash":[["fx_2",0,1.0,1.0],["fx_24",100,0.4,1.0]],"mine_fuse":[["fx_14",0,0.85,1.0],["fx_14",650,0.45,1.0]],"mine_explosion":[["fx_4",0,1.0,0.92],["fx_22",35,0.5,0.95],["fx_2",120,0.65,0.95]]}
+for key,layers in POLISH_028.items():
+    mixed=[]
+    for source,delay,gain,rate in layers:
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i",str(OUT/(source+".ogg")),"-af",f"asetrate={int(44100*rate)},aresample=44100","-ac","1","-ar","44100","-f","f32le","-"])
+        pcm=array.array("f");pcm.frombytes(raw)
+        if sys.byteorder!="little":pcm.byteswap()
+        offset=round(delay*44.1)
+        if len(mixed)<offset+len(pcm):mixed.extend([0.0]*(offset+len(pcm)-len(mixed)))
+        for i,sample in enumerate(pcm):mixed[offset+i]+=sample*gain
+    mixed=mixed[:int(44100*1.25)]
+    rms=math.sqrt(sum(x*x for x in mixed)/len(mixed));peak=max(abs(x) for x in mixed)
+    scale=min((.135 if key.startswith("gate_") else .13)/max(rms,1e-8),.84/max(peak,1e-8))
+    data=array.array("f",(x*scale*min(1.0,(len(mixed)-i)/441.0) for i,x in enumerate(mixed)))
+    if sys.byteorder!="little":data.byteswap()
+    subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar","44100","-ac","1","-i","pipe:0","-c:a","libvorbis","-q:a","5",str(OUT/("wb28_"+key+".ogg"))],input=data.tobytes(),check=True)
+    print("POLISH028",key,"layers",layers,"duration",len(mixed)/44100,"rms",rms*scale,"peak",peak*scale,flush=True)
+

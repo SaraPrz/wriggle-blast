@@ -971,25 +971,50 @@ fun main() {
         e.step(FlightPhysics.DT,listOf(Input(fire=1,special=3,weapon=2),Input()))
         check(b.hp==90&&b.heals==0&&b.useSerial==serial+1)
     }
-    test("mine production input contact reports actual damage, shield, immunity and expiration"){
-        for(protect in 0..3){
+    test("mine production command, delayed radial explosion, shield, immunity, avoidance and expiry"){
+        for(protect in 0..4){
             val e=Engine(183);val s=e.state;e.arenaEventsEnabled=false;val a=s.boats[0];val b=s.boats[1];a.collect(8);a.reload=.4f
+            fun step(move:Int=0)=e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=move)))
             e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=8),Input()))
-            check(a.items(8)==0&&b.tricks.mineTime>5f&&s.itemEvents.any{it.kind==8&&it.stage==ItemStage.ACTIVATED.ordinal})
-            val x=b.tricks.mineX
-            repeat(63){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
-            if(protect==1){b.shieldTime=11f;b.shieldHits=2}
-            if(protect==2)b.invuln=3f
-            if(protect!=3){val dir=if(x>b.x)1 else -1;repeat(40){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=dir)))}}
-            else repeat(360){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
-            val stage=when(protect){0->ItemStage.HIT;1->ItemStage.SHIELDED;2->ItemStage.PROTECTED;else->ItemStage.EXPIRED}
-            check(b.hp==if(protect==0)78 else 100)
-            val ev=s.itemEvents.lastOrNull{it.kind==8&&it.stage==stage.ordinal};check(ev!=null&&ev.target==1&&ev.actor==0&&ev.amount==if(protect==0)22f else 0f)
-            if(protect==1)check(b.shieldHits==1)
+            val q=b.tricks;check(a.items(8)==0&&q.minePhase==MinePhase.DEPLOYMENT&&s.itemEvents.any{it.kind==8&&it.stage==ItemStage.ACTIVATED.ordinal})
+            val x=q.mineX;check(x in 585f..915f&&abs(x-b.x)>=85f)
+            var ticks=0;while(q.minePhase!=MinePhase.FLOATING&&ticks++<240){step();check(b.hp==100)}
+            check(q.minePhase==MinePhase.FLOATING&&q.mineTime>14f)
+            if(protect==3){
+                repeat(920){step()}
+                check(q.minePhase==MinePhase.RESOLVED&&b.hp==100&&s.itemEvents.any{it.kind==8&&it.stage==ItemStage.EXPIRED.ordinal})
+            }else{
+                ticks=0;while(q.minePhase==MinePhase.FLOATING&&ticks++<240){step(if(x>b.x)1 else -1);check(b.hp==100)}
+                check(q.minePhase==MinePhase.TRIGGERED&&q.mineTime==MINE_FUSE_SECONDS&&b.hp==100)
+                val before=q.mineTime;e.discardInputs(listOf(Input(special=1),Input()));check(q.mineTime==before)
+                val mid=ByteArrayOutputStream();DataOutputStream(mid).use{Wire.state(it,s)};check(Wire.state(DataInputStream(ByteArrayInputStream(mid.toByteArray())))==s)
+                if(protect==1){b.shieldTime=11f;b.shieldHits=2}
+                if(protect==2)b.invuln=4f
+                if(protect==4){val away=if(x<750f)1 else -1;repeat(40){step(away)};check(b.hp==100)}
+                repeat(30){step();check(b.hp==100)}
+                ticks=0;while(q.minePhase==MinePhase.TRIGGERED&&ticks++<180)step()
+                val stage=when(protect){0->ItemStage.HIT;1->ItemStage.SHIELDED;2->ItemStage.PROTECTED;else->ItemStage.MISSED}
+                val explosion=s.itemEvents.last{it.kind==8&&it.stage==ItemStage.EXPLODED.ordinal}
+                val ev=s.itemEvents.lastOrNull{it.kind==8&&it.stage==stage.ordinal};check(ev!=null&&ev.target==1&&ev.actor==0)
+                check(b.hp==if(protect==0)74 else 100)
+                if(protect==0)check(ev.amount==26f)
+                if(protect==1)check(b.shieldHits==1)
+                if(protect==4)check(explosion.amount>MINE_RADIUS)else check(explosion.amount<=MINE_RADIUS)
+                println("MINE protection=$protect startHP=100 finalHP="+b.hp+" distance="+explosion.amount+" outcome="+stage)
+                repeat(35){step()};check(q.minePhase==MinePhase.RESOLVED)
+            }
             val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
-            println("MINE protection=$protect hp="+b.hp+" stage="+stage+" amount="+ev.amount)
         }
         check(sweptContact(-40f,40f,30f)&&!sweptContact(-50f,-35f,30f))
+        val xs=(1..12).map{seed->val e=Engine(seed);e.state.boats[0].collect(8);e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=8),Input()));e.state.boats[1].tricks.mineX}
+        check(xs.distinct().size>3)
+        val lab=Engine(922,practice=true);check(lab.equipPractice(8));val q=lab.state.boats[1].tricks
+        lab.step(FlightPhysics.DT,listOf(Input(special=1,weapon=8),Input()))
+        repeat(30){lab.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+        lab.state.boats[1].waterSurge=-35f
+        var n=0;while(q.minePhase!=MinePhase.FLOATING&&n++<240)lab.step(FlightPhysics.DT,listOf(Input(special=1),Input()))
+        check(q.minePhase==MinePhase.FLOATING&&abs(q.mineY-(lab.state.boats[1].water-3f))<.01f)
+        check(lab.equipPractice(10)&&q.minePhase==MinePhase.IDLE)
     }
     test("Reverse raw aim epoch rejects stale release and all aimed previews share effective direction"){
         for(kind in listOf(-1,0,5,6)){
@@ -1005,22 +1030,28 @@ fun main() {
             check(a.tricks.reverseTime==0f&&a.tricks.aimEpoch!=epoch&&a.tricks.effectiveAim(60f)==60f)
         }
     }
-    test("fish and mine are warned, bounded and avoidable"){
-        for(kind in listOf(7,8)){
-            val e=Engine(929);val st=e.state;val b=st.boats[0];val rival=st.boats[1];b.collect(kind)
-            e.step(.016f,listOf(Input(special=1,weapon=kind),Input()))
-            val q=rival.tricks;val x=if(kind==7)q.fishX else q.mineX
-            rival.x=x;repeat(20){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==100)
-            repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
-            check(rival.hp==if(kind==7)84 else 78)
-            repeat(400){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==if(kind==7)84 else 78)
-        }
+    test("fish warns before contact, remains bounded and has a finite attack"){
+        val e=Engine(929);val st=e.state;val b=st.boats[0];val rival=st.boats[1];b.collect(7)
+        e.step(.016f,listOf(Input(special=1,weapon=7),Input()))
+        rival.x=rival.tricks.fishX;repeat(20){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==100)
+        repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==84)
+        repeat(400){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(rival.hp==84)
     }
-    test("freeze pauses only owner's ceiling"){
-        val e=Engine(930);val st=e.state;st.time=45f;val b=st.boats[0];b.collect(10)
-        e.step(.016f,listOf(Input(special=1,weapon=10),Input()));val own=st.ceilingFor(0);val rival=st.ceilingFor(1)
-        repeat(90){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
-        check(abs(st.ceilingFor(0)-own)<.2f&&st.ceilingFor(1)>rival&&b.tricks.freezeTime>0f)
+    test("offensive freeze blocks controls, cancels stale input, preserves simulation and grants immunity"){
+        val e=Engine(930);val st=e.state;st.time=45f;val a=st.boats[0];val b=st.boats[1];a.collect(10);a.collect(10);b.collect(11)
+        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=10),Input(move=1)))
+        val x=b.x;val aim=b.aim;val own=st.ceilingFor(0);val rival=st.ceilingFor(1)
+        check(b.tricks.freezeTime==3f&&a.tricks.freezeTime==0f&&!canFire(st,1)&&b.velocityX==0f)
+        val frozenEpoch=b.tricks.controlEpoch
+        repeat(90){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=1,aim=40f,fire=1,special=1,weapon=11)))}
+        check(b.x==x&&b.aim==aim&&b.launchSerial==0&&b.items(11)==1&&st.ceilingFor(0)>own&&st.ceilingFor(1)>rival)
+        e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=10),Input()))
+        check(a.items(10)==1&&a.tricks.rejectionCode==ItemRejection.ACTIVE.ordinal)
+        repeat(100){e.step(FlightPhysics.DT,listOf(Input(special=2),Input(move=1,fire=1,special=1,weapon=11,controlEpoch=frozenEpoch)))}
+        check(b.tricks.freezeTime==0f&&b.tricks.freezeImmune>7f&&b.x==x&&b.tricks.controlEpoch!=frozenEpoch)
+        e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=10),Input(move=1,aim=45f,controlEpoch=b.tricks.controlEpoch,aimEpoch=b.tricks.aimEpoch)))
+        check(b.x>x&&a.items(10)==1&&a.tricks.rejectionCode==ItemRejection.IMMUNE.ordinal)
+        val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==st)
     }
     test("shotgun hits with bounded spread, consumes a charge, leaves normal ammo"){
         val e=Engine(931,practice=true);val st=e.state;val b=st.boats[0];b.clearItems();b.collect(6);b.x=235f;st.cells.clear()
@@ -1181,12 +1212,12 @@ fun main() {
         check(cases.count{it.kind==0}>=8&&cases.count{it.kind==1}>=8&&cases.count{it.kind==2}>=12&&cases.count{it.kind==3}>=12)
         check(stats[1].take(2).sumOf{it.hits}>=stats[0].take(2).sumOf{it.hits})
     }
-    test("lab equips all items and accepted Freeze changes only its ceiling"){
+    test("lab equips all items and offensive Freeze stops moving rival without stopping ceiling"){
         val e=Engine(127,practice=true);val st=e.state
         check(e.equipPractice(10));repeat(60){e.step(FlightPhysics.DT,listOf(Input(),Input()))};check(st.ceilingFor(0)>0f)
-        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=10),Input()));val own=st.ceilingFor(0);val rival=st.ceilingFor(1)
+        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=10),Input()));val own=st.ceilingFor(0);val rival=st.ceilingFor(1);val frozenX=st.boats[1].x
         repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
-        check(abs(st.ceilingFor(0)-own)<.02f&&st.ceilingFor(1)>rival)
+        check(st.ceilingFor(0)>own&&st.ceilingFor(1)>rival&&st.boats[1].x==frozenX&&st.boats[1].tricks.freezeTime>0f)
         check(e.equipPractice(2));val b=st.boats[0];e.step(.016f,listOf(Input(special=2,weapon=2),Input()));check(b.hp==90&&b.tricks.lastAmount==30f)
         check(e.equipPractice(3));e.step(.016f,listOf(Input(special=3,weapon=3),Input()));check(b.hp==100&&abs(b.tricks.lastAmount-22f)<.01f)
     }
