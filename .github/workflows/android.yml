@@ -120,9 +120,8 @@ jobs:
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
-      # v0.28 integrated development: re-enable the original condition only after all scope and validation are complete.
       - name: Publish stable-signature release
-        if: ${{ false }}
+        if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -131,4 +130,8 @@ jobs:
           version=$(printf '%s\n' "$badging" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
           tag="v${version}-build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes "Integrated signed playtest. See docs/PROJECT-HANDOVER.md for changes and remaining physical QA." --prerelease
+          if [[ "$version" == "0.28.0-playtest" ]]; then
+            gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-028.md --prerelease
+          else
+            gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes "Integrated signed playtest. See docs/PROJECT-HANDOVER.md for changes and remaining physical QA." --prerelease
+          fi
