@@ -115,3 +115,11 @@ with zipfile.ZipFile(apk_path) as apk:
         duration=len(samples)/44100;rms=math.sqrt(sum(x*x for x in samples)/max(1,len(samples)))/32768;peak=max(abs(x) for x in samples)/32768
         assert duration>.04 and rms>.001 and peak<.999,(key,duration,rms,peak)
         print(f"APK_SFX029 {key} duration={duration:.3f}s rms={rms:.5f} peak={peak:.5f}")
+
+# Provenance and candidate separation: exact supplied duck sample survives APK packaging.
+with zipfile.ZipFile(apk_path) as apk:
+    duck=apk.read(resource("wb29_duck_fall"))
+    assert duck==apk.read(resource("original_pack_rubber_duck_squeak_01"))
+    for event in ["gate_open","gate_close","gate_relocate","mine_explosion","piranha_activate","fish_contact","freeze_activate","freeze_expire","laser_fire","laser_cut","mystery_reveal"]:
+        assert apk.read(resource("wb29_"+event))!=apk.read(resource("wb29_"+event+"_b")),event
+print("APK_SFX029 exact original duck and 11 separate A/B resource pairs verified")

@@ -83,7 +83,12 @@ for kind in ["piano","guitar","drums"]:
 layers("gate_open",[("fx_10",0,.85),("fx_19",.07,.5),("fx_14",.31,.45)],.40)
 layers("gate_close",[("fx_19",0,.45),("fx_1",.26,.75),("fx_10",.32,.45)],.40)
 layers("gate_relocate",[("fx_19",0,.6),("fx_19",.26,.45),("fx_19",.52,.38),("fx_7",.83,.8),("fx_14",.91,.5)],1.0)
-for k,d in [("gate_open",.4),("gate_close",.4),("gate_relocate",1.0)]:layers(k+"_b",[(k,0,1)],d)
+# Alternate rail-and-ratchet family uses a different set of licensed recordings,
+# rather than re-normalizing candidate A. Belt-handle metal movement and muted
+# wood stops align with the same authoritative gate motion intervals.
+layers("gate_open_b",[("fx_14",0,.45),("fx_16",.055,.78),("fx_7",.32,.42)],.40)
+layers("gate_close_b",[("fx_16",0,.66),("fx_7",.24,.5),("fx_0",.32,.62)],.40)
+layers("gate_relocate_b",[("fx_16",0,.75),("fx_14",.20,.38),("fx_16",.33,.68),("fx_14",.56,.33),("fx_16",.64,.52),("fx_0",.91,.56)],1.0)
 # Mine B uses real ship-explosion recording; A uses a mid-band physical hit and water transient.
 layers("mine_explosion",[("fx_27",0,.9),("fx_22",.015,.65),("fx_2",.12,.55)],.82,.18)
 layers("mine_explosion_b",[("bomb_explosion",0,1),("heavy_object_splash",.12,.65)],.9,.18)
