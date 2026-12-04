@@ -1,5 +1,18 @@
 # v0.30 audio validation — development candidate
 
+## Current published release — authoritative checkpoint (2026-12-04)
+
+- Branch: `feat/v2-redesign` only. Do not merge main. Automatic branch-push publication enabled; concurrency cancel-in-progress:false.
+- Release: [v0.30.0-playtest-build-96](https://github.com/SaraPrz/wriggle-blast/releases/tag/v0.30.0-playtest-build-96), published 2026-12-04T00:28:55Z; signed prerelease, not a draft. Build 96 [CI](https://github.com/SaraPrz/wriggle-blast/actions/runs/47236118867), completed success; executable commit `93381f929b03f8da732364dec3d61299a33005d4`.
+- [Direct signed APK](https://github.com/SaraPrz/wriggle-blast/releases/download/v0.30.0-playtest-build-96/wriggle-blast-v2.apk); asset ID 829740533, uploaded, 21,689,361 bytes, GitHub asset digest `sha256:b696cbff7e2e261c89f36d8c0d04d081bc6b5df901cfb819dde5571d6c72928d`.
+- versionName `0.30.0-playtest`, versionCode 42, LAN protocol 27 (`WRIGGLE/27`), app ID `com.wriggleblast.game.v2preview`. Verified permanent signer SHA-256 `6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555`.
+- Build 96 independently repeated all gates: 129 JVM tests, 840 trajectory scenarios maximum error 0, 340 Cannon/Bomb and 72 Laser/Shotgun mirrored Gate pairs, 52 lifecycle keys; water groups 7.999878 + 7.999878, Tide 35, rebound 0, applied 50.999756. Snatch capacity/rejection/armed exclusion/protection/simultaneous transfer passed. Physical Gate discrepancy not reproduced; do not claim resolved by tests.
+- Build 96 shared catalog: 291 rows, 105 declared active events, 96 available character reaction entries, 605 unique previewable assets, 244 alternative variants across active rows, eight active music tracks, four explicitly unavailable reference entries; missing events=[], absent assets=[], unmapped raw=[]. APK 605 metadata resources, 0 mismatches, 29 candidate-event groups, exact supplied duck Quack and 11 separate A/B resource pairs verified, Carefree absent. Build identity in export derived from APK version/code and CI run number. Sound Studio preferred-only feedback fix included. Both original archive Git blobs match v0.29; no change to signing credentials.
+- Build 94 apt timeout fixed by checking compatible local tools, pinned SHA-256 fallback archives, and cache. Build 95 fully validated while locked; Build 96 restored automatic publication only after this pass, reused dependency cache, FFmpeg/FFprobe reported 7.0.2-static. No manual dispatch, force push or competing build.
+- Physical-device/emulator testing unavailable. Device playback, actual audibility, UI navigation/persistence/export, music restoration, frame pacing, Freeze/Piranha/mystery art, actual Gate observation and subjective acceptance still require user playtest. Do not invent physical results. Use docs/PLAYTEST-030.md and Sound Studio Copy reviewed / Copy all export; don't duplicate individual sound ratings in ordinary questionnaire. Next iteration should start from actual branch head and user physical feedback, preserving this integrated release workflow and accepted mechanics.
+
+The development checkpoints below are historical and superseded by this verified release status where they describe publication as locked, a candidate as pending, or v0.29 as the latest release.
+
 ## Scope and evidence
 Publication is locked. The latest candidate is not a verified release. Prior v0.29 user feedback: exact duck Quack, piano, safe and tire were accepted; Laser audible, Freeze not heard, Gate unrecognizable, pickup disliked. Pump/Tide 4/5. Preserve source material rather than replacing every sound. No physical output recording or subjective audition has been obtained.
 

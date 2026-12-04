@@ -1,5 +1,7 @@
 # v0.30 physical playtest — use only after verified integrated release
 
+**Verified playtest target:** [v0.30.0-playtest-build-96](https://github.com/SaraPrz/wriggle-blast/releases/download/v0.30.0-playtest-build-96/wriggle-blast-v2.apk), versionCode 42, LAN 27. Build 96 completed successfully and published; use this APK, not Build 93/95. Physical feedback is not yet recorded.
+
 Device / Android / game mode / difficulty / match duration / SFX style / volume / selected track. N/T is not a failure or success. Export detailed per-sound feedback from Sound Studio instead of transcribing each asset here.
 
 Rate 1–5 (previous v0.29 values in parentheses):
