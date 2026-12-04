@@ -53,7 +53,8 @@ internal class SoundStudio(
     private fun row()=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL}
     private fun column()=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL}
     private fun key(e:StudioEntry,a:String)="studio030.review."+e.id+"."+a
-    private fun rated(e:StudioEntry)=e.assets.any{prefs.getInt(key(e,it)+".rating",0)>0||prefs.getString(key(e,it)+".status","Not tested")!="Not tested"}
+    private fun reviewed(e:StudioEntry,a:String):Boolean{val k=key(e,a);return prefs.getInt(k+".rating",0)>0||prefs.getString(k+".status","Not tested")!="Not tested"||!prefs.getString(k+".note","").isNullOrBlank()||prefs.getBoolean(k+".confirmed",false)||prefs.getString("studio030.preferred."+e.id,null)==a}
+    private fun rated(e:StudioEntry)=e.assets.any{reviewed(e,it)}
     private fun chosen(e:StudioEntry):String=if(e.category=="Characters")"Reference · voice opt-in separate" else if(e.id.startsWith("turbo_"))"Retired · reference only"else if(e.selectable)selected(e.id,e.assets.first())else if(e.id.startsWith("music:"))if(prefs.getString("musicTrackId","faster_does_it")==e.id.removePrefix("music:"))e.assets.first() else "Not selected" else "Preset-dependent / reference"
     fun show(){
         val root=column().apply{setPadding(12,6,12,6);setBackgroundColor(0xff183646.toInt())}
@@ -67,7 +68,7 @@ internal class SoundStudio(
         val body=row();root.addView(body,LinearLayout.LayoutParams(-1,0,1f))
         list=column();body.addView(ScrollView(ctx).apply{addView(list)},LinearLayout.LayoutParams(0,-1,1f))
         detail=column();body.addView(ScrollView(ctx).apply{addView(detail)},LinearLayout.LayoutParams(0,-1,1.5f))
-        val foot=row();foot.addView(button("Stop"){stop()});foot.addView(button("Isolated / mix"){isolated=!isolated;isolate(isolated);status.text=if(isolated)"Isolated · music paused"else "Mix · music enabled"});foot.addView(button("Reset review"){android.app.AlertDialog.Builder(ctx).setMessage("Reset review ratings and comments only?").setNegativeButton("Cancel",null).setPositiveButton("Reset"){_,_->val ed=prefs.edit();prefs.all.keys.filter{it.startsWith("studio030.review.")}.forEach{ed.remove(it)};ed.apply();refreshList();render()}.show()});status=label("Choose a sound",12f);foot.addView(status,LinearLayout.LayoutParams(0,-2,1f));root.addView(foot)
+        val foot=row();foot.addView(button("Stop"){stop()});foot.addView(button("Isolated / mix"){isolated=!isolated;isolate(isolated);status.text=if(isolated)"Isolated · music paused"else "Mix · music enabled"});foot.addView(button("Reset review"){android.app.AlertDialog.Builder(ctx).setMessage("Reset ratings, comments, approvals and feedback preferences? Gameplay choices stay saved.").setNegativeButton("Cancel",null).setPositiveButton("Reset"){_,_->val ed=prefs.edit();prefs.all.keys.filter{it.startsWith("studio030.review.")||it.startsWith("studio030.preferred.")}.forEach{ed.remove(it)};ed.apply();refreshList();render()}.show()});status=label("Choose a sound",12f);foot.addView(status,LinearLayout.LayoutParams(0,-2,1f));root.addView(foot)
         fun listen(sp:Spinner,action:(Int)->Unit){sp.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){action(position)};override fun onNothingSelected(parent:AdapterView<*>?){}}}
         listen(nav){category=cats[it];refreshList()};listen(filterView){filter=fs[it];refreshList()}
         search.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){query=s.toString();refreshList()};override fun afterTextChanged(e:Editable?){} })
@@ -92,7 +93,7 @@ internal class SoundStudio(
         }
         if(e.category=="Gate")detail.addView(button("Gate cycle preview"){gateCycle()})
         if(e.id.startsWith("music:"))detail.addView(button("Use this track"){selectMusic(e.id.removePrefix("music:"));status.text="Saved gameplay track";render()})
-        detail.addView(button("Prefer for feedback only"){prefs.edit().putString("studio030.preferred."+e.id,asset).apply();status.text="Preferred candidate recorded without changing gameplay"})
+        detail.addView(button("Prefer for feedback only"){prefs.edit().putString("studio030.preferred."+e.id,asset).apply();refreshList();status.text="Preferred candidate recorded without changing gameplay"})
         val review=column();detail.addView(review)
         fun reviewForm(){
             review.removeAllViews();val k=key(e,asset)
@@ -100,8 +101,8 @@ internal class SoundStudio(
             val states=listOf("Not tested","Approved","Rejected","Keep current");val spinner=Spinner(ctx);spinner.adapter=ArrayAdapter(ctx,android.R.layout.simple_spinner_dropdown_item,states);spinner.setSelection(states.indexOf(prefs.getString(k+".status","Not tested")).coerceAtLeast(0));review.addView(spinner)
             spinner.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){prefs.edit().putString(k+".status",states[position]).apply();refreshList()};override fun onNothingSelected(parent:AdapterView<*>?){}}
             val note=EditText(ctx).apply{hint="Short feedback";setTextColor(Color.WHITE);setText(prefs.getString(k+".note",""));setSingleLine(false)};review.addView(note)
-            review.addView(CheckBox(ctx).apply{text="I heard this in live gameplay";isChecked=prefs.getBoolean(k+".confirmed",false);setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean(k+".confirmed",checked).apply()}})
-            note.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){prefs.edit().putString(k+".note",s.toString()).apply()};override fun afterTextChanged(e:Editable?){} })
+            review.addView(CheckBox(ctx).apply{text="I heard this in live gameplay";isChecked=prefs.getBoolean(k+".confirmed",false);setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean(k+".confirmed",checked).apply();refreshList()}})
+            note.addTextChangedListener(object:TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){prefs.edit().putString(k+".note",s.toString()).apply();refreshList()};override fun afterTextChanged(e:Editable?){} })
         }
         variants.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long){val next=e.assets[position];if(next!=asset)stop();asset=next;meta.text=assetMeta(asset);reviewForm()};override fun onNothingSelected(parent:AdapterView<*>?){}}
         reviewForm()
@@ -123,7 +124,7 @@ internal class SoundStudio(
     fun close(){if(dialog.isShowing)dialog.dismiss()else stop()}
     private fun export(all:Boolean){
         val info=ctx.packageManager.getPackageInfo(ctx.packageName,0);val build=try{ctx.assets.open("studio030/build.txt").bufferedReader().use{it.readText().trim()}}catch(_:Exception){"unknown"};val out=StringBuilder("Wriggle Blast "+(info.versionName?:"")+" code="+info.versionCode+" build="+build+"\n"+diagnostics().substringBefore('\n')+"\n")
-        for(e in entries)for(a in e.assets){val k=key(e,a);val rating=prefs.getInt(k+".rating",0);val state=prefs.getString(k+".status","Not tested");val note=prefs.getString(k+".note","");if(!all&&rating==0&&state=="Not tested"&&note.isNullOrBlank()&&!prefs.getBoolean(k+".confirmed",false))continue
+        for(e in entries)for(a in e.assets){val k=key(e,a);val rating=prefs.getInt(k+".rating",0);val state=prefs.getString(k+".status","Not tested");val note=prefs.getString(k+".note","");if(!all&&!reviewed(e,a))continue
             out.appendLine(e.id+" | "+e.title+" | "+a+" | rating="+(if(rating==0)"N/T"else rating.toString())+" | "+state+" | selected="+chosen(e)+" | heard="+prefs.getString(k+".heard","Not tested")+" | preferred="+prefs.getString("studio030.preferred."+e.id,"Not chosen")+" | live="+prefs.getString(k+".live","Not confirmed")+" | confirmedLive="+prefs.getBoolean(k+".confirmed",false)+" | "+note)
         }
         val clipboard=ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager;clipboard.setPrimaryClip(ClipData.newPlainText("Sound Studio feedback",out.toString()));status.text="Feedback copied"
