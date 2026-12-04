@@ -26,7 +26,7 @@ permissions:
   contents: write
 concurrency:
   group: wriggle-signed-release
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -167,7 +167,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
       - name: Publish stable-signature release
-        if: ${{ false }} # v0.30 incomplete: validate integrated candidate before restoring
+        if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
