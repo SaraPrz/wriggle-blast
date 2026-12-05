@@ -320,7 +320,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){GateAudioRules.event(lastGatePhase,gatePhase)?.let{sound?.gateEvent(it)};lastGatePhase=gatePhase}else if(gatePhase==0&&lastGate!=state.gateOpen)sound?.gateEvent(if(state.gateOpen)"gate_open"else "gate_close");lastGate=state.gateOpen
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
-            for(ev in state.itemEvents.filter{it.target==s&&it.id>lastItemEvent[s]}.sortedBy{it.id}){lastItemEvent[s]=ev.id;val item=Item.values()[ev.kind];val stage=ItemStage.values()[ev.stage];if(stage==ItemStage.TRANSFERRED){snatchVisualKind=ev.amount.toInt().coerceIn(0,10);snatchVisualActor=ev.actor;snatchVisualTime=visualTime};sound?.itemLifecycle(ev,pan);if(stage!=ItemStage.ACTIVATED){itemResultKind[s]=if(stage==ItemStage.TRANSFERRED)ev.amount.toInt().coerceIn(0,10)else ev.kind;itemResult[s]=when(stage){ItemStage.ARMED->item.title+" ARMED";ItemStage.HIT->item.title+" HIT −"+ev.amount.toInt()+" HP";ItemStage.SHIELDED->if(ev.kind==4)"SHIELD · "+ev.amount.toInt()+" HITS LEFT"else item.title+" BLOCKED · SHIELD";ItemStage.PROTECTED->item.title+" BLOCKED · PROTECTED";ItemStage.EXPIRED->if(ev.kind==10)"THAWED · 8s IMMUNITY"else item.title+" ENDED";ItemStage.WATER_ENTRY->"MINE FLOATING";ItemStage.TRIGGERED->"MINE FUSE · MOVE AWAY";ItemStage.EXPLODED->"MINE EXPLODED";ItemStage.MISSED->"MINE DODGED";ItemStage.TRANSFERRED->"SNATCH · "+Item.values()[ev.amount.toInt().coerceIn(0,10)].title;else->item.title};itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=itemResultKind[s];itemResult[ev.actor]=itemResult[s];itemResultUntil[ev.actor]=itemResultUntil[s]}}else {itemResultKind[s]=ev.kind;itemResult[s]=item.title+if(ev.target!=ev.actor)" INCOMING"else " ACTIVE";itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=ev.kind;itemResult[ev.actor]=item.title+" SENT";itemResultUntil[ev.actor]=visualTime+1.8f}}}
+            for(ev in state.itemEvents.filter{it.target==s&&it.id>lastItemEvent[s]}.sortedBy{it.id}){lastItemEvent[s]=ev.id;val item=Item.values()[ev.kind];val stage=ItemStage.values()[ev.stage];if(stage==ItemStage.TRANSFERRED){snatchVisualKind=ev.amount.toInt().coerceIn(0,10);snatchVisualActor=ev.actor;snatchVisualTime=visualTime};sound?.itemLifecycle(ev,pan);if(stage!=ItemStage.ACTIVATED){itemResultKind[s]=if(stage==ItemStage.TRANSFERRED)ev.amount.toInt().coerceIn(0,10)else ev.kind;itemResult[s]=when(stage){ItemStage.ARMED->item.title+" ARMED";ItemStage.HIT->item.title+" HIT −"+ev.amount.toInt()+" HP";ItemStage.SHIELDED->if(ev.kind==4)"SHIELD · "+ev.amount.toInt()+" HITS LEFT"else item.title+" BLOCKED · SHIELD";ItemStage.PROTECTED->item.title+" BLOCKED · PROTECTED";ItemStage.EXPIRED->if(ev.kind==10)"THAWED · 8s IMMUNITY"else item.title+" ENDED";ItemStage.WATER_ENTRY->"MINE FLOATING";ItemStage.TRIGGERED->if(ev.kind==12)"DYNAMITE · FUSE BURNING"else "MINE FUSE · MOVE AWAY";ItemStage.EXPLODED->item.title+" IMPACT";ItemStage.MISSED->"MINE DODGED";ItemStage.TRANSFERRED->"SNATCH · "+Item.values()[ev.amount.toInt().coerceIn(0,10)].title;else->item.title};itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=itemResultKind[s];itemResult[ev.actor]=itemResult[s];itemResultUntil[ev.actor]=itemResultUntil[s]}}else {itemResultKind[s]=ev.kind;itemResult[s]=item.title+if(ev.target!=ev.actor)" INCOMING"else " ACTIVE";itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=ev.kind;itemResult[ev.actor]=item.title+" SENT";itemResultUntil[ev.actor]=visualTime+1.8f}}}
             if(b.tricks.rejectionSerial!=rejectionSeen[s]){rejectionSeen[s]=b.tricks.rejectionSerial;val reason=ItemRejection.values().getOrElse(b.tricks.rejectionCode){ItemRejection.INVALID};rejectNotice(s,reason);sound?.event(if(reason in listOf(ItemRejection.NO_THEFT,ItemRejection.THEFT_IMMUNE))"snatch_rejected"else "item_unavailable",DuelAudio.TAP,.5f,pan=pan)}
             val effects=floatArrayOf(b.shieldTime,b.tricks.reverseTime,b.tricks.freezeTime,b.tricks.mineTime,b.tricks.fishTime);val ids=intArrayOf(4,9,10,8,7);for(k in effects.indices){if(effectBefore[s][k]>0f&&effects[k]<=0f&&b.active){expiredText[s]=Item.values()[ids[k]].title+" ended";expiredUntil[s]=visualTime+1.15f};effectBefore[s][k]=effects[k]}
             val ready=canFire(state,s)
@@ -500,7 +500,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(b.active){
                 val motion=captains[s]
                 art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
-                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s),barrelScale=FlightPhysics.launchGeometry(s,bx,wy,a,state.time,state.boats[0].water,state.boats[1].water).length/FlightPhysics.MUZZLE)
+                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s),barrelScale=FlightPhysics.launchGeometry(s,bx,wy,a,state.time,state.boats[0].water,state.boats[1].water).length/FlightPhysics.MUZZLE,weaponKind=when{if(owns(s))selectedDynamite[s]else b.tricks.armedDynamite->12;if(owns(s))selectedShotgun[s]else b.tricks.armedShotgun->6;zap(s)->5;bomb(s)->0;else->14})
                 if(b.shieldTime>0f)art.shield(c,bx,wy,b.shieldTime,b.shieldHits)
                 if(state.time-b.fullAt<1.2f)art.label(c,if(b.fullKind<0)"BELT FULL · USE AN ITEM"else art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s]);art.trickFeedback(c,b,bx,wy,visualTime);if(!gestures[s].active&&useNotice[s]>0f)art.activationPulse(c,usedKind[s],s,bx,wy,useNotice[s])
@@ -604,6 +604,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val x=hit.x.coerceIn(18f,982f);val y=hit.y.coerceIn(58f,462f)
             art.aimImpact(c,x,y,color)
             if(isBomb&&hit.kind==HitKind.CELL)art.blastArea(c,hit.cell!!.x,hit.cell.y)
+            if(isDynamite&&hit.kind==HitKind.DETONATED){art.blastArea(c,x,y,DYNAMITE_RADIUS);art.label(c,"FUSE",x,y-25f,13f,0xffffd09a.toInt(),true,true)}
             if(isZap&&hit.kind==HitKind.CELL)art.lightningPreview(c,hit.lightningPath)
             if(hit.y!=y)art.label(c,if(hit.y<58f)"↑ IMPACT"else "↓ IMPACT",x,(y-19f).coerceAtLeast(56f),12f,Color.WHITE,true,true)
         }
@@ -619,10 +620,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val shield=k==4&&b.shieldTime>0f
             val enabled=(!gestures[s].active||!Item.aimed(k))&&(canUseItem(state,s,k)||armed)
             val color=when{armed->0xdd976127.toInt();shield->0xcc396e87.toInt();enabled->0xb52b5059.toInt();b.items(k)>0->0x80344554.toInt();else->0x42344554}
-            art.rect(c,x+6f,439f,cw-12f,30f,color,7f)
+            art.rect(c,x+5f,439f,cw-10f,30f,0xb5282f40.toInt(),8f);art.rect(c,x+7f,441f,cw-14f,26f,color,6f)
             if(armed||shield)art.rect(c,x+9f,440f,cw-18f,2f,if(shield)0xffa5f2ff.toInt()else 0xffffd260.toInt(),1f)
-            art.ability(c,x+18f,449f,k,enabled||shield)
-            art.label(c,b.items(k).toString()+"/"+Item.capacity(k),x+cw-13f,451f,12f,if(enabled||shield)Color.WHITE else 0xffc0cdd0.toInt(),true,true)
+            art.ability(c,x+20f,451f,k,enabled||shield)
+            art.label(c,"×"+b.items(k),x+cw-13f,451f,12f,if(enabled||shield)Color.WHITE else 0xffc0cdd0.toInt(),true,true)
             art.label(c,if(armed)"ARMED"else if(shield)b.shieldHits.toString()+"·"+ceil(b.shieldTime).toInt()+"s" else art.itemName(k),x+cw*.5f,467f,10f,Color.WHITE,true,true)
         }
     }
@@ -665,7 +666,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val barX=x+w*boundaries[2]+3f;val barW=w*(boundaries[5]-boundaries[2])-6f
             art.panel(c,barX,480f,barW,67f,9f)
             val sw=barW*.43f
-            art.ammoSwatch(c,barX+4f,484f,sw-6f,58f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,5,true)};if(selectedShotgun[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,6,true)}
+            art.ammoSwatch(c,barX+4f,484f,sw-6f,58f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,5,true)};if(selectedShotgun[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,6,true)};if(selectedDynamite[s]){art.panel(c,barX+4f,484f,sw-6f,58f,7f);art.ability(c,barX+sw*.5f,513f,12,true)}
             val mx=barX+sw+3f;val mw=barW-sw-9f
             art.label(c,"POWER",mx+mw*.5f,496f,if(w<600f)9f else 14f,0xffffdfa1.toInt(),true,true)
             art.label(c,"${((q?.power?:0f)*100).roundToInt()}%",mx+mw*.5f,520f,if(w<600f)17f else 26f,Color.WHITE,true,true)
