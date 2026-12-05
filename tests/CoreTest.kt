@@ -1531,7 +1531,7 @@ fun main() {
         var cases=0
         for(side in 0..1)for(kind in listOf(-1,0,5,6))for(x in listOf(456f,462f,470f))for(angle0 in listOf(12f,18f,25f,40f,65f,90f))for(power in listOf(0f,1f))for(time in listOf(0f,9.99f,10.15f,10.6f,11.55f,11.79f))for(water in listOf(190f,440f)){
             val e=Engine(3101,practice=true);val s=e.state;s.cells.clear();s.time=time
-            val b=s.boats[side];b.x=if(side==0)x else 1000f-x;b.water=water;s.boats[1-side].water=440f
+            val b=s.boats[side];s.boats.forEach{it.clearItems();it.hp=100};s.debris.clear();b.x=if(side==0)x else 1000f-x;b.water=water;s.boats[1-side].water=440f
             val angle=if(side==0)angle0 else 180f-angle0
             if(kind>=0)check(b.collect(kind))
             val g=FlightPhysics.launchGeometry(side,b.x,b.water,angle,time,s.boats[0].water,s.boats[1].water)
@@ -1562,6 +1562,15 @@ fun main() {
         }
         // Legal high arcs still traverse the solid divider's top.
         val h=Shot(0,480f,10f,650f,0f,1);repeat(5){FlightPhysics.advance(h,FlightPhysics.DT,10.6f+it*FlightPhysics.DT)};check(h.x>514f&&h.dividerHits==0)
+    }
+    test("simple Studio browser exposes every catalog row and prioritizes selected candidate"){
+        val rows=listOf(StudioEntry("duck_fall","Duck fall","Falling objects",listOf("a","b")),StudioEntry("cannon_fire","Cannon fire","Cannon",listOf("c")),StudioEntry("music:test","Track","Music",listOf("d")),StudioEntry("asset:old","Old","Legacy & reference",listOf("z")))
+        check(StudioBrowserRules.categories.size==10)
+        check(StudioBrowserRules.mainEntries(rows,"Weapons")==listOf(rows[1]))
+        check(StudioBrowserRules.mainEntries(rows,"Advanced")==rows)
+        check(StudioBrowserRules.name(rows[0])=="Rubber duck — Falling sound")
+        check(StudioBrowserRules.candidates(rows[0],"b",setOf("a","b"))==listOf("b","a"))
+        check(StudioBrowserRules.initial("Crates & inventory")=="Mystery crates")
     }
     println("$passed tests passed")
 }

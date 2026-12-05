@@ -116,7 +116,7 @@ internal class DuelAudio(private val context:Context) {
     private val focusListener=android.media.AudioManager.OnAudioFocusChangeListener{change->
         if(!released&&!paused){
             when(change){
-                android.media.AudioManager.AUDIOFOCUS_GAIN->{focusGranted=true;duck=1f;pack.paused(gamePaused);if(sfx>0){pool.autoResume()}}
+                android.media.AudioManager.AUDIOFOCUS_GAIN->{focusGranted=true;duck=1f;pack.paused(gamePaused||studio!=null);if(sfx>0&&!gamePaused&&studio==null){pool.autoResume()}}
                 android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK->{duck=.25f;focusGranted=true}
                 else->{focusGranted=false;studio?.stop();stopGate();stopItems();pack.paused(true);pool.autoPause();if(change==android.media.AudioManager.AUDIOFOCUS_LOSS)focusHeld=false}
             };syncMusic()
@@ -128,7 +128,7 @@ internal class DuelAudio(private val context:Context) {
         val result=if(android.os.Build.VERSION.SDK_INT>=26){
             val req=android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes).setOnAudioFocusChangeListener(focusListener,previewHandler).build();focusRequest=req;audioManager.requestAudioFocus(req)
         }else audioManager.requestAudioFocus(focusListener,android.media.AudioManager.STREAM_MUSIC,android.media.AudioManager.AUDIOFOCUS_GAIN)
-        focusHeld=result==android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;focusGranted=focusHeld;duck=1f;pack.paused(gamePaused||!focusGranted)
+        focusHeld=result==android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED;focusGranted=focusHeld;duck=1f;pack.paused(gamePaused||!focusGranted||studio!=null)
     }
     private fun abandonFocus(){
         if(android.os.Build.VERSION.SDK_INT>=26)focusRequest?.let{audioManager.abandonAudioFocusRequest(it)}else audioManager.abandonAudioFocus(focusListener)
@@ -164,7 +164,7 @@ internal class DuelAudio(private val context:Context) {
         fun failed(reason:String){
             if(released||generation!=musicGeneration)return
             android.util.Log.e("WriggleAudio",musicIds[index]+": "+reason)
-            if(musicDialog?.isShowing==true){musicReady=false;music?.release();music=null;playingTrack=-1;status("Preview unavailable: "+reason);return}
+            if(musicDialog!=null){musicReady=false;music?.release();music=null;playingTrack=-1;status("Preview unavailable: "+reason);return}
             if(!fallback&&index!=1){loadMusic(1,true);return}
             if(!fallback&&index==1){loadMusic(0,true);return}
             musicReady=false;music?.release();music=null;playingTrack=-1;status("Music unavailable: "+reason)
@@ -223,8 +223,9 @@ internal class DuelAudio(private val context:Context) {
     private fun stopGate(){gateSequence++;gateStreams.forEach{gatePool.stop(it)};gateStreams.clear();gateStream=0}
     private fun resourceCandidates(key:String,fallback:String)=CueChoices.candidates(key).ifEmpty{listOf(fallback)}
     private fun chosenResource(key:String,fallback:String)=CueChoices.selected(key,prefs.getString("cue28_"+key,null),fallback)
-    private fun studioChosen(key:String,fallback:String):String=prefs.getString("studio030.selection."+key,null)?:if(key in fallKeys)"wb29_"+key else if(key.startsWith("gate_"))chosenResource(key,"wb27_"+key) else if(key in importantKeys)chosenResource(key,itemResource(key)) else if(CueChoices.candidates(key).isNotEmpty()&&(preset==5||prefs.contains("cue28_"+key)))chosenResource(key,fallback) else lastDelivered[key]?.let{"Last delivered: "+it}?:("Style-dependent · "+styleName())
+    private fun studioChosen(key:String,fallback:String):String=prefs.getString("studio030.selection."+key,null)?:if(key in fallKeys)"wb29_"+key else if(key.startsWith("gate_"))chosenResource(key,"wb27_"+key) else if(key in importantKeys)chosenResource(key,itemResource(key)) else if(CueChoices.candidates(key).isNotEmpty()&&(preset==5||prefs.contains("cue28_"+key)))chosenResource(key,fallback) else lastDelivered[key]?:("Style-dependent · "+styleName())
     fun gateEvent(name:String){
+        if(studio!=null)return
         if(overridePlay(name,.95f,0f))return
         val sequence=++gateSequence
         val preview=previewDialog?.isShowing==true
@@ -245,6 +246,7 @@ internal class DuelAudio(private val context:Context) {
     private fun itemReport(message:String){reportHistory(message);itemDiagnostic=message;diagnosticView?.text=styleName()+"\n"+gateDiagnostic+"\n"+message;android.util.Log.i("WriggleAudio",message)}
     private fun itemResource(name:String)=(if(name in newMineKeys)"wb28_"else "wb27_")+name
     private fun important(name:String,fallback:Int,pan:Float,volume:Float,contextId:String=""):Boolean{
+        if(studio!=null)return true
         if(overridePlay(name,.95f,pan))return true
         if(name !in importantKeys)return false
         val slot=name+":"+pan.coerceIn(-1f,1f).times(2f).roundToInt();val uniqueSlot=if(contextId.isEmpty())slot else contextId;val sequence=(cueSequence[uniqueSlot]?:0)+1;cueSequence[uniqueSlot]=sequence;if(cueSequence.size>256)cueSequence.keys.firstOrNull{it!=uniqueSlot}?.let{cueSequence.remove(it)};val epoch=cueEpoch;val preview=previewDialog?.isShowing==true
@@ -274,6 +276,7 @@ internal class DuelAudio(private val context:Context) {
     }
     fun fallLifecycle(ev:FallAudioEvent){val key=FallAudioRules.key(ev)?:return;val id="fall#${ev.id} source=${ev.source} P${ev.side+1} ${FallAudioStage.values()[ev.stage]} outcome=${ev.outcome} at=${ev.at}";reportHistory("$id key=$key");playFalling(key,if(ev.side==0)-.5f else .5f,id)}
     private fun playFalling(key:String,pan:Float=0f,contextId:String="preview"){
+        if(studio!=null)return
         if(overridePlay(key,.9f,pan))return
         val epoch=cueEpoch;val preview=previewDialog?.isShowing==true
         fun attempt(retry:Boolean){
@@ -292,7 +295,7 @@ internal class DuelAudio(private val context:Context) {
     }
     fun mysteryReveal(pan:Float,serial:String=""){if(!important("mystery_reveal",PICKUP,pan,.72f,serial))event("mystery_reveal",PICKUP,.72f,pan)}
     fun trick(kind:Int,pan:Float){val cue=when(kind){7->SURPRISE;8->THUD;9->BOING;10->GEM;11->POWER;else->TAP};legacy(cue,.48f,1f,pan)}
-    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(overridePlay(name,volume,pan))return;if(name.startsWith("gate_")){gateEvent(name);return};if(name in fallKeys){playFalling(name,pan);return};if(important(name,fallback,pan,volume))return;if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(targeted(name,pan))return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
+    fun event(name:String,fallback:Int,volume:Float=.6f,pan:Float=0f){if(studio!=null)return;if(overridePlay(name,volume,pan))return;if(name.startsWith("gate_")){gateEvent(name);return};if(name in fallKeys){playFalling(name,pan);return};if(important(name,fallback,pan,volume))return;if(released||paused||(gamePaused&&previewDialog?.isShowing!=true)||!focusGranted||sfx==0)return;if(targeted(name,pan))return;if(preset==5&&pack.play("revised_"+name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return;if((preset==3||preset>=4&&name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan))return;val delivery=legacy(fallback,volume,when(name){"gate_open"->1.12f;"gate_close"->.9f;"gate_relocate"->1f;else->1f},pan);if(name.startsWith("gate_"))android.util.Log.i("WriggleAudio","Gate legacy $name $delivery")}
     // Existing licensed material cues, selected separately from the rejected generic reuse.
     private fun targeted(name:String,pan:Float):Boolean{
         if((preset==5||prefs.contains("cue28_"+name)||previewDialog?.isShowing==true&&CueChoices.candidates(name).isNotEmpty())&&name in polishKeys){val resource=chosenResource(name,"wb27_"+name);val id=polishIds[resource]?:0;if(id>0&&ready.contains(id)){val now=android.os.SystemClock.elapsedRealtime();val group=if(name.startsWith("block_match"))"block_match"else name;val gap=if(group=="block_match")180L else 90L;if(now-(polishLast[group]?:-10000L)<gap)return true;val relative=when(name){"shotgun_fire"->.85f;"sink_creak"->.50f;"sink_splash"->.72f;"sink_bubbles"->.36f;"block_match_small"->.62f;"block_match_medium"->.72f;"block_match_large"->.82f;else->.72f};val gain=(relative*sfx/100f*duck).coerceIn(0f,.9f);val p=pan.coerceIn(-1f,1f);val stream=pool.play(id,gain*(1f-max(0f,p)*.45f),gain*(1f-max(0f,-p)*.45f),3,0,1f);if(stream>0){polishLast[group]=now;itemReport("$name $resource PLAYED stream=$stream gain=$gain priority=3 ready=true duck=$duck");return true}else itemReport("$name $resource FAILED gain=$gain")}}
@@ -330,16 +333,16 @@ internal class DuelAudio(private val context:Context) {
         val mp=music?:return
         if(released||!musicReady)return
         try{
-            val volume=musicVolume/100f*(if(inMatch).48f else .65f)*(if(pack.ducking).58f else 1f)*duck
+            val volume=musicVolume/100f*(if(musicDialog!=null).85f else if(inMatch).48f else .65f)*(if(pack.ducking&&musicDialog==null).58f else 1f)*duck
             mp.setVolume(volume,volume)
             if(!paused&&!musicPreviewPaused&&!studioIsolated&&focusGranted&&musicVolume>0&&!mp.isPlaying){mp.start();status((if(playingFallback)"Fallback: "else "Playing: ")+musicNames[playingTrack])}else if((paused||musicPreviewPaused||studioIsolated||!focusGranted||musicVolume==0)&&mp.isPlaying){mp.pause();status(if(!focusGranted)"Music paused: audio focus"else "Music paused")}
-        }catch(ex:Exception){android.util.Log.e("WriggleAudio","Playback failed",ex);musicReady=false;status("Playback error: "+ex.javaClass.simpleName);if(musicDialog?.isShowing!=true&&playingTrack!=1)loadMusic(1,true)}
+        }catch(ex:Exception){android.util.Log.e("WriggleAudio","Playback failed",ex);musicReady=false;status("Playback error: "+ex.javaClass.simpleName);if(musicDialog==null&&playingTrack!=1)loadMusic(1,true)}
     }
     private val packEvents=StudioRules.packEvents
     fun play(kind:Int,volume:Float=.6f,rate:Float=1f,pan:Float=0f){
-        if(released||paused||!focusGranted||sfx==0||kind !in packEvents.indices)return
-        if(packEvents[kind].isNotEmpty()&&overridePlay(packEvents[kind],volume,pan))return
-        if(preset==5){if(packEvents[kind].isNotEmpty())event(packEvents[kind],kind,volume,pan);return};if(preset>=3){val name=packEvents[kind];if(name.isEmpty())return;if((preset==3||name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return}
+        if(released||paused||studio!=null||!focusGranted||sfx==0||kind !in packEvents.indices)return
+        if(preset==5){if(packEvents[kind].isNotEmpty())event(packEvents[kind],kind,volume,pan);return}
+        if(packEvents[kind].isNotEmpty()&&overridePlay(packEvents[kind],volume,pan))return;if(preset>=3){val name=packEvents[kind];if(name.isEmpty())return;if((preset==3||name in PackAudioRules.curatedPackEvents)&&pack.play(name,volume*sfx/100f,pan,previewDialog?.isShowing==true))return}
         legacy(kind,volume,rate,pan)
     }
     private fun legacy(kind:Int,volume:Float,rate:Float,pan:Float):AudioDelivery{
@@ -362,28 +365,46 @@ internal class DuelAudio(private val context:Context) {
     }
     fun musicScreen(ctx:Context){
         if(released)return
-        previewDialog?.dismiss();musicDialog?.dismiss()
+        previewDialog?.dismiss();studio?.close();musicDialog?.dismiss()
         val dialog=android.app.Dialog(ctx,android.R.style.Theme_Material_NoActionBar_Fullscreen);musicDialog=dialog
         var previewIndex=track
-        val root=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;setPadding(24,16,24,16);setBackgroundColor(0xff183646.toInt())}
-        val header=TextView(ctx).apply{text="HARBOR RADIO";textSize=26f;setTextColor(0xffffd893.toInt())};root.addView(header)
-        val chosen=TextView(ctx).apply{textSize=16f;setTextColor(android.graphics.Color.WHITE)};root.addView(chosen);radioHeader=chosen
+        val root=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;setPadding(16,6,16,6);setBackgroundColor(0xff183646.toInt())}
+        val head=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+        head.addView(TextView(ctx).apply{text="Music";textSize=24f;setTextColor(0xffffd893.toInt())},LinearLayout.LayoutParams(0,-2,1f))
+        head.addView(Button(ctx).apply{text="Back";isAllCaps=false;setOnClickListener{dialog.dismiss()}});root.addView(head)
+        val chosen=TextView(ctx).apply{textSize=14f;setTextColor(android.graphics.Color.WHITE)};root.addView(chosen);radioHeader=chosen
         val content=LinearLayout(ctx).apply{orientation=LinearLayout.HORIZONTAL};root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
-        val list=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL};val scroll=ScrollView(ctx).apply{addView(list)};content.addView(scroll,LinearLayout.LayoutParams(0,-1,1f))
-        val panel=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;setPadding(16,8,8,8)};content.addView(panel,LinearLayout.LayoutParams(0,-1,1f))
-        val previewTitle=TextView(ctx).apply{textSize=22f;setTextColor(0xffffd893.toInt())};panel.addView(previewTitle)
-        val play=Button(ctx).apply{text="Pause preview"};val select=Button(ctx).apply{text="Use this track in game"}
-        val buttons=mutableListOf<Button>()
-        fun redraw(){chosen.text="Saved track: "+musicNames[track]+" · Now: "+(musicNames.getOrNull(playingTrack)?:"Loading");previewTitle.text="Preview: "+musicNames[previewIndex];for(i in buttons.indices)buttons[i].text=(if(i==track)"✓ "else "")+(if(i==previewIndex)"▶ "else "")+musicNames[i];select.isEnabled=previewIndex!=track;select.text=if(previewIndex==track)"✓ Saved for gameplay"else "Use this track in game";play.text=if(musicPreviewPaused)"Play preview"else "Pause preview"}
-        for(i in musicNames.indices){val button=Button(ctx).apply{isAllCaps=false;setOnClickListener{previewIndex=i;musicPreviewPaused=false;requestFocus();loadMusic(i);redraw()}};buttons+=button;list.addView(button)}
+        val list=ListView(ctx).apply{choiceMode=ListView.CHOICE_MODE_SINGLE}
+        val rows=ArrayAdapter(ctx,android.R.layout.simple_list_item_activated_1,mutableListOf<String>());list.adapter=rows
+        content.addView(list,LinearLayout.LayoutParams(0,-1,1f))
+        val panel=LinearLayout(ctx).apply{orientation=LinearLayout.VERTICAL;setPadding(12,4,0,0)};content.addView(panel,LinearLayout.LayoutParams(0,-1,1f))
+        val previewTitle=TextView(ctx).apply{textSize=20f;setTextColor(0xffffd893.toInt())};panel.addView(previewTitle)
         statusView=TextView(ctx).apply{text=musicStatus;textSize=14f;setTextColor(0xffd5e7db.toInt())};panel.addView(statusView)
-        play.setOnClickListener{musicPreviewPaused=!musicPreviewPaused;if(!musicPreviewPaused){requestFocus();if(!musicReady)loadMusic(previewIndex)};syncMusic();redraw()};panel.addView(play)
-        panel.addView(Button(ctx).apply{text="Replay from start";setOnClickListener{musicPreviewPaused=false;requestFocus();loadMusic(previewIndex);redraw()}})
-        select.setOnClickListener{track=previewIndex;prefs.edit().putString("musicTrackId",musicIds[track]).putInt("musicTrackV19",PackAudioRules.legacyMusicIndex(musicIds[track])).apply();redraw()};panel.addView(select)
-        val vol=TextView(ctx).apply{text="Music volume "+musicVolume+"%";setTextColor(android.graphics.Color.WHITE)};panel.addView(vol)
-        val slider=SeekBar(ctx).apply{max=100;progress=musicVolume};slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(view:SeekBar?,value:Int,fromUser:Boolean){vol.text="Music volume "+value+"%";prefs.edit().putInt("musicVolume",value).apply();refresh()};override fun onStartTrackingTouch(view:SeekBar?){};override fun onStopTrackingTouch(view:SeekBar?){}});panel.addView(slider)
-        root.addView(Button(ctx).apply{text="Done · return to game / menu";setOnClickListener{dialog.dismiss()}})
-        dialog.setContentView(root);dialog.setOnDismissListener{musicDialog=null;statusView=null;radioHeader=null;musicPreviewPaused=false;if(!released)loadMusic(track)};dialog.show();dialog.window?.setLayout(-1,-1);redraw()
+        val controls=LinearLayout(ctx)
+        val play=Button(ctx).apply{text="▶ Play";isAllCaps=false};val pause=Button(ctx).apply{text="■ Pause";isAllCaps=false}
+        controls.addView(play,LinearLayout.LayoutParams(0,-2,1f));controls.addView(pause,LinearLayout.LayoutParams(0,-2,1f));panel.addView(controls)
+        val select=Button(ctx).apply{isAllCaps=false};panel.addView(select)
+        fun redraw(){
+            chosen.text="Gameplay: "+musicNames[track]
+            previewTitle.text=musicNames[previewIndex]
+            rows.clear();rows.addAll(musicNames.mapIndexed{i,name->(if(i==track)"✓  "else "")+name});rows.notifyDataSetChanged();list.setItemChecked(previewIndex,true)
+            select.text=if(previewIndex==track)"✓ Saved for gameplay"else "Use this track in game"
+            select.isEnabled=previewIndex!=track
+        }
+        fun playPreview(){
+            musicPreviewPaused=false;requestFocus()
+            if(!focusGranted){status("Audio focus unavailable");return}
+            if(musicVolume==0){status("Music volume is muted — increase volume");return}
+            if(!musicReady||playingTrack!=previewIndex)loadMusic(previewIndex)else syncMusic()
+        }
+        list.setOnItemClickListener{_,_,index,_->previewIndex=index;redraw();playPreview()}
+        play.setOnClickListener{playPreview()}
+        pause.setOnClickListener{musicPreviewPaused=true;syncMusic();status("Preview paused")}
+        select.setOnClickListener{track=previewIndex;prefs.edit().putString("musicTrackId",musicIds[track]).putInt("musicTrackV19",PackAudioRules.legacyMusicIndex(musicIds[track])).apply();redraw()}
+        val vol=TextView(ctx).apply{text="Volume "+musicVolume+"%";setTextColor(android.graphics.Color.WHITE)};panel.addView(vol)
+        val slider=SeekBar(ctx).apply{max=100;progress=musicVolume};slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(view:SeekBar?,value:Int,fromUser:Boolean){vol.text="Volume "+value+"%";if(fromUser){prefs.edit().putInt("musicVolume",value).apply();refresh()}};override fun onStartTrackingTouch(view:SeekBar?){};override fun onStopTrackingTouch(view:SeekBar?){}});panel.addView(slider)
+        dialog.setContentView(root);dialog.setOnDismissListener{musicDialog=null;statusView=null;radioHeader=null;musicPreviewPaused=false;if(!released)loadMusic(track)}
+        dialog.show();dialog.window?.setLayout(-1,-1);redraw()
     }
     fun openStudio(ctx:Context,initialCategory:String="All sounds",onClose:()->Unit={}){
         if(released)return

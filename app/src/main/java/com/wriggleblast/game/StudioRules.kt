@@ -63,3 +63,56 @@ internal class StudioCatalog(private val allRaw:Set<String>,private val pack:Map
         for(raw in (allRaw-used).sorted())if(raw!="harbor_theme_2"&&!raw.startsWith("original_pack_music_"))add("asset:"+raw,title(raw),"Legacy & reference",listOf(raw))
     }
 }
+
+/** Main browser vocabulary. The full catalog remains authoritative and available in Advanced. */
+internal object StudioBrowserRules {
+    val categories=listOf("Characters","Weapons","Falling objects","Blocks","Water & boats","Gate","Mystery crates","Interface","Music","Advanced")
+    fun category(e:StudioEntry)=when(e.category){
+        "Cannon","Weapons & items"->"Weapons"
+        "Water & environment"->"Water & boats"
+        "Crates & inventory"->"Mystery crates"
+        "Interface & match"->"Interface"
+        "Legacy & reference"->"Advanced"
+        else->e.category
+    }
+    fun initial(value:String)=when(value){
+        "All sounds"->"Weapons"
+        "Cannon","Weapons & items"->"Weapons"
+        "Water & environment"->"Water & boats"
+        "Crates & inventory"->"Mystery crates"
+        "Interface & match"->"Interface"
+        "Legacy & reference"->"Advanced"
+        else->value.takeIf{it in categories}?:"Weapons"
+    }
+    fun name(e:StudioEntry):String{
+        val k=e.id
+        val hazard=HazardKind.values().firstOrNull{k.startsWith(it.cue+"_")}
+        if(hazard!=null){
+            val suffix=k.removePrefix(hazard.cue+"_")
+            return hazard.title+" — "+when(suffix){"fall"->"Falling sound";"impact"->"Impact";"water"->"Water contact";else->suffix.replace('_',' ')}
+        }
+        return when(k){
+            "cannon_fire"->"Bazooka — Fire"
+            "cannon_reload"->"Bazooka — Reload"
+            "direct_hit"->"Projectile — Direct hit"
+            "small_splash"->"Water — Small splash"
+            "gate_close"->"Gate — Close"
+            "gate_relocate"->"Gate — Slide"
+            "gate_open"->"Gate — Open"
+            "freeze_activate"->"Freeze — Ice forms"
+            "freeze_expire"->"Freeze — Thaw"
+            "mystery_collection"->"Mystery crate — Collect"
+            "mystery_open"->"Mystery crate — Open"
+            "mystery_reveal"->"Mystery crate — Reveal"
+            "fish_contact"->"Piranha — Bite"
+            "fish_armed"->"Piranha — Swim"
+            "block_recolor"->"Blocks — Recolor"
+            else->e.title
+        }
+    }
+    fun candidates(e:StudioEntry,selected:String,available:Set<String>):List<String>{
+        val valid=e.assets.filter{it in available}.distinct()
+        return if(valid.isEmpty())e.assets else (listOf(selected).filter{it in valid}+valid).distinct()
+    }
+    fun mainEntries(entries:List<StudioEntry>,category:String)=entries.filter{category=="Advanced"||category(it)==category}
+}
