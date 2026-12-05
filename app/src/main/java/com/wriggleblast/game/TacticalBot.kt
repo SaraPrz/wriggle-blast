@@ -6,17 +6,17 @@ import kotlin.random.Random
 enum class BotDifficulty(val pause:Float,val aimRate:Float,val error:Float,val greed:Float) {
     EASY(2.4f,65f,10f,.25f), NORMAL(.65f,110f,5f,.8f), HARD(.24f,160f,1.8f,1.25f)
 }
-internal enum class HitKind { CELL, BOAT, WATER, LOST, ESCAPED }
+internal enum class HitKind { CELL, BOAT, WATER, LOST, ESCAPED, DETONATED }
 internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null,val lightningPath:List<Cell> = emptyList())
 internal data class FlightPoint(val x:Float,val y:Float)
 internal data class ShotPlan(val aim:Float,val power:Float,val score:Float,val hit:Forecast)
 
 /** Forecast uses the same discrete gravity, wall and gate rules as the authoritative engine. */
 internal object Ballistics {
-    fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null,pointStride:Int=1,bomb:Boolean=false,lightning:Boolean=false,shotgun:Boolean=false):Forecast {
+    fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null,pointStride:Int=1,bomb:Boolean=false,lightning:Boolean=false,shotgun:Boolean=false,dynamite:Boolean=false):Forecast {
         if(lightning||shotgun)return StraightAttack.trace(state,owner,aim,power,lightning,points,time=state.time+delay,origin=origin)
         val b=state.boats[owner]
-        val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb,launchTime=state.time+delay,scale=state.flightScale,w0=state.boats[0].water,w1=state.boats[1].water)
+        val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb,launchTime=state.time+delay,scale=state.flightScale,w0=state.boats[0].water,w1=state.boats[1].water).copy(dynamite=dynamite)
         val dt=FlightPhysics.DT
         var time=state.time+delay
         val anchors=IntArray(2){Ceiling.anchor(state.ceilingFor(it))};var forecastCells:List<Cell> = state.cells
@@ -103,6 +103,7 @@ internal class TacticalBot(private val rng:Random) {
             HitKind.BOAT -> if(f.side==side)-48f else if(rival.invuln>f.seconds)2f else 38f*difficulty.greed+(100-rival.hp)*(if(difficulty==BotDifficulty.HARD).24f else .12f)
             HitKind.WATER -> if(f.side==side)-16f else -8f
             HitKind.LOST, HitKind.ESCAPED -> -20f
+            HitKind.DETONATED -> if(f.side==side)12f else -5f
             HitKind.CELL -> {
                 val c=f.cell!!;val n=groups.entries.firstOrNull{it.key.side==c.side&&it.key.row==c.row&&it.key.col==c.col}?.value?:1
                 val nearby=state.cells.count{it.side==c.side&&abs(it.x-c.x)<55f&&abs(it.y-c.y)<55f}
@@ -153,6 +154,7 @@ internal class TacticalBot(private val rng:Random) {
                 else if(!d.crate&&distance<46f){value-=55f/(.25f+t)}
             }
             for(h in state.hazards)if(h.side==side&&h.kind.damage>0&&h.waterAge<0f&&h.warning<.8f&&h.y>b.water-180f&&abs(x-h.x)<h.kind.radius+30f)value-=45f
+            for(m in state.meteors)if(m.side==side&&m.wait<.9f&&abs(x-m.x)<METEOR_RADIUS+14f)value-=56f
             if(perceiveShots)for(s in state.shots){if(s.owner==side||s.age<(if(difficulty==BotDifficulty.HARD).22f else .45f))continue
                 for(k in 1..(if(difficulty==BotDifficulty.HARD)6 else 4)){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*FlightPhysics.gravity(state.flightScale)*t*t;val at=(b.x+actualDir*speed*t).coerceIn(lo,hi)
                     if(abs(xx-at)<38f&&abs(yy-(b.water-17f))<35f){value-=40f;break}
@@ -235,7 +237,7 @@ internal class TacticalBot(private val rng:Random) {
             if(b.water<320f&&canUseItem(state,1,3)){special++;weapon=3;easyNext=state.time+2.4f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<65f&&it.y>b.water-200f}){special++;weapon=4;easyNext=state.time+1.6f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(enemy.water<405f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.32f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,11)&&rng.nextFloat()<.10f->11;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
+            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,13)&&rng.nextFloat()<.10f->13;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
             if(utility>=0){special++;weapon=utility;easyNext=state.time+2.5f;easyOffenseAt=state.time+12f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(rng.nextFloat()<.08f){easyNext=state.time+.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             plan=easyChoice(state);aimWait=.22f+rng.nextFloat()*.32f;charge=0f
@@ -250,8 +252,9 @@ internal class TacticalBot(private val rng:Random) {
             val bomb=easyBomb&&b.bombs>0
             val zap=!bomb&&canUseItem(state,1,5)&&StraightAttack.trace(state,1,angle,power,true).lightningPath.size>=2
             val shotgun=!bomb&&!zap&&canUseItem(state,1,6)&&StraightAttack.trace(state,1,angle,power,false).let{it.kind==HitKind.CELL&&it.side==1}
+            val dynamite=!bomb&&!zap&&!shotgun&&canUseItem(state,1,12)&&Ballistics.trace(state,1,angle,power,dynamite=true).let{h->h.kind==HitKind.DETONATED&&h.side==1&&state.cells.count{it.side==1&&hypot(it.x-h.x,it.y-h.y)<=DYNAMITE_RADIUS}>=3&&abs(h.y-b.water)>45f}
             plan=null;charge=0f;easyNext=state.time+1.25f+rng.nextFloat()*1.1f
-            fire++;return Input(0,angle,false,fire,power,special,weapon,angle,bomb,lightningSelected=zap,shotgunSelected=shotgun)
+            fire++;return Input(0,angle,false,fire,power,special,weapon,angle,bomb,lightningSelected=zap,shotgunSelected=shotgun,dynamiteSelected=dynamite)
         }
         return Input(0,aim,abs(delta)<4f&&aimWait<=0f,fire,q.power,special,weapon,armedBomb=easyBomb)
     }
@@ -282,7 +285,7 @@ internal class TacticalBot(private val rng:Random) {
             if(canUseItem(state,1,3)&&b.water<280f){special++;weapon=3;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<70f}){special++;weapon=4;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,1)&&enemy.water<(if(level==BotDifficulty.NORMAL)265f else 310f)&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
-            val utility=when{canUseItem(state,1,10)&&(enemy.tricks.minePhase==MinePhase.TRIGGERED||enemy.velocityX!=0f&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .20f))->10;canUseItem(state,1,11)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .22f)->11;canUseItem(state,1,7)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .25f)->7;canUseItem(state,1,8)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).40f else .25f)->8;canUseItem(state,1,9)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).38f else .20f)->9;else->-1}
+            val utility=when{canUseItem(state,1,10)&&(enemy.tricks.minePhase==MinePhase.TRIGGERED||enemy.velocityX!=0f&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .20f))->10;canUseItem(state,1,13)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .22f)->13;canUseItem(state,1,7)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .25f)->7;canUseItem(state,1,8)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).40f else .25f)->8;canUseItem(state,1,9)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).38f else .20f)->9;else->-1}
             if(utility>=0){special++;weapon=utility;pause=.65f;return Input(move,aim,false,fire,.5f,special,weapon)}
             val candidate=incrementalChoice(state,level)?:return Input(move,aim,false,fire,.5f,special,weapon)
             if(candidate.score<8f&&move==0){
@@ -307,9 +310,10 @@ internal class TacticalBot(private val rng:Random) {
             }else false
             val laser=!bomb&&canUseItem(state,1,5)&&StraightAttack.trace(state,1,shotAim,power,true).lightningPath.size>=2
             val shotgun=!bomb&&!laser&&canUseItem(state,1,6)&&StraightAttack.trace(state,1,shotAim,power,false).kind in listOf(HitKind.CELL,HitKind.BOAT)
+            val dynamite=!bomb&&!laser&&!shotgun&&canUseItem(state,1,12)&&Ballistics.trace(state,1,shotAim,power,dynamite=true).let{h->h.kind==HitKind.DETONATED&&h.side==1&&state.cells.count{it.side==1&&hypot(it.x-h.x,it.y-h.y)<=DYNAMITE_RADIUS}>=3&&abs(h.y-b.water)>45f}
             fire++
             plan=null;charge=0f;pause=level.pause+rng.nextFloat()*.28f
-            return Input(move,shotAim,false,fire,power,special,weapon,shotAim,bomb,lightningSelected=laser,shotgunSelected=shotgun)
+            return Input(move,shotAim,false,fire,power,special,weapon,shotAim,bomb,lightningSelected=laser,shotgunSelected=shotgun,dynamiteSelected=dynamite)
         }
         return Input(move,aim,abs(delta)<4f&&aimWait<=0f,fire,ManualAim.charge(charge),special,weapon)
     }
