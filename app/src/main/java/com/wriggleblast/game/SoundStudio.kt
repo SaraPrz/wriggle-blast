@@ -25,6 +25,8 @@ internal class SoundStudio(
     private val allRaw=R.raw::class.java.fields.map{it.name}.toSet()
     private val metadata=linkedMapOf<String,Pair<Float,Float>>()
     init{try{ctx.assets.open("studio030/catalog.tsv").bufferedReader().useLines{lines->lines.forEach{line->val v=line.split('\t');if(v.size==3)metadata[v[0]]=v[1].toFloat() to v[2].toFloat()}}}catch(_:Exception){}}
+    private val foleyInfo=linkedMapOf<String,List<String>>()
+    private val foleyTitles=linkedMapOf<String,String>()
     private val entries=mutableListOf<StudioEntry>()
     private var player:MediaPlayer?=null
     private var auditionFile:java.io.File?=null
@@ -51,7 +53,8 @@ internal class SoundStudio(
             ctx.assets.open(file).bufferedReader().useLines{lines->lines.forEach{line->val parts=line.split('\t');if(parts.size==7)pack[prefix+parts[0]]=parts[6].split(',')}}
         }
         val foley=linkedMapOf<String,MutableList<String>>()
-        try{ctx.assets.open("foley031/candidates.tsv").bufferedReader().useLines{lines->lines.forEach{val p=it.split('\t');if(p.size==6&&p[1] in allRaw)foley.getOrPut(p[0]){mutableListOf()}.add(p[1])}}}catch(_:Exception){}
+        try{ctx.assets.open("foley031/candidates.tsv").bufferedReader().useLines{lines->lines.forEach{val p=it.split('\t');if(p.size==6&&p[1] in allRaw){foley.getOrPut(p[0]){mutableListOf()}.add(p[1]);foleyInfo[p[1]]=p}}}}catch(_:Exception){}
+        try{val data=org.json.JSONObject(ctx.assets.open("foley031/provenance.json").bufferedReader().use{it.readText()}).getJSONArray("sources");for(i in 0 until data.length()){val src=data.getJSONObject(i);foleyTitles[src.getString("id")]=src.getString("title")}}catch(_:Exception){}
         entries+=StudioCatalog(allRaw,pack,music,musicTitles,foley).entries
     }
     private fun dp(value:Int)=(value*ctx.resources.displayMetrics.density+.5f).toInt()
@@ -92,11 +95,12 @@ internal class SoundStudio(
         dialog.setContentView(root);dialog.setOnDismissListener{stop();isolate(false);closed()}
         dialog.show();dialog.window?.setLayout(-1,-1);isolate(true);changeCategory(category)
     }
+    private fun foleyName(a:String):String=foleyInfo[a]?.let{foleyTitles[it[2]]?:it[2].replace('_',' ')}?:a
     private fun foleyPreview(){
         val choices=visible.flatMap{e->e.assets.filter{it.startsWith("foley031_")&&it in allRaw}.map{e to it}}
         if(choices.isEmpty()){status.text="No verified Foley alternatives in this category";return}
         stop()
-        android.app.AlertDialog.Builder(ctx).setTitle("Recorded Foley · unreviewed").setItems(choices.map{StudioBrowserRules.name(it.first)+" — "+it.second.removePrefix("foley031_")}.toTypedArray()){_,i->val(e,a)=choices[i];openEntry(e);asset=a;render();audition(a)}.setNegativeButton("Back",null).show()
+        android.app.AlertDialog.Builder(ctx).setTitle("Recorded Foley · unreviewed").setItems(choices.map{StudioBrowserRules.name(it.first)+" — "+foleyName(it.second)}.toTypedArray()){_,i->val(e,a)=choices[i];openEntry(e);asset=a;render();audition(a)}.setNegativeButton("Back",null).show()
     }
     private fun changeCategory(next:String){
         stop();category=next;query=""
@@ -133,7 +137,8 @@ internal class SoundStudio(
             .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->prefs.edit().putString(k+".note",note.text.toString()).apply();refreshList();render()}.show()
     }
     private fun details(e:StudioEntry){
-        val message="Event: "+e.id+"\n"+assetMeta(asset)+"\nGameplay: "+chosen(e)+"\nPreferred: "+prefs.getString("studio030.preferred."+e.id,"Not chosen")
+        val source=foleyInfo[asset]?.let{"\nSource: "+foleyName(asset)+"\n"+it[3]+"\nLicense: "+it[4]+"\nOutput SHA-256: "+it[5]+"\nTechnical candidate; subjective quality unreviewed."}?:""
+        val message="Event: "+e.id+"\n"+assetMeta(asset)+source+"\nGameplay: "+chosen(e)+"\nPreferred: "+prefs.getString("studio030.preferred."+e.id,"Not chosen")
         android.app.AlertDialog.Builder(ctx).setTitle("Sound details").setMessage(message).setPositiveButton("Done",null).show()
     }
     private fun advanced(){
@@ -159,6 +164,7 @@ internal class SoundStudio(
         val committed=chosen(e)
         val summary=when{!available->"Unavailable — no supplied recording";committed==asset->"Current gameplay sound";index==1->"Recommended preview";else->"Alternative "+index}
         detail.addView(label(summary+"  ·  "+index+"/"+candidateOrder.size+if(category=="Advanced")"  ·  "+asset else "",12f))
+        if(asset in foleyInfo)detail.addView(label("Recorded Foley · "+foleyName(asset)+" · not player-approved",12f))
         val playback=row();fill(playback,"▶ Play"){audition(asset)};fill(playback,"■ Stop"){stop()};fill(playback,if(candidateOrder.size>1)"A/B · Next sound" else "One recording"){variant()};detail.addView(playback)
         val stars=row();val rating=prefs.getInt(k+".rating",0)
         for(n in 1..5)fill(stars,if(rating==n)"★ $n"else n.toString()){if(available){prefs.edit().putInt(k+".rating",n).apply();refreshList();render()}}

@@ -43,7 +43,7 @@ internal class DuelAudio(private val context:Context) {
         val gain=(volume*sfx/100f*duck).coerceIn(0f,.95f);val v=pan.coerceIn(-1f,1f)
         val stream=customPool.play(id,gain*(1f-max(0f,v)*.35f),gain*(1f-max(0f,-v)*.35f),if(key in importantKeys||key.startsWith("gate_"))12 else 6,0,1f)
         if(stream<=0){reportHistory("$key $asset override failed; normal route fallback");return false}
-        noteDelivery(key,asset);customStreams.add(stream);if(customStreams.size>6)customStreams.removeAt(0);reportHistory("$key $asset PLAYED override stream=$stream gain=$gain");prefs.edit().putString("studio030.review."+key+"."+asset+".live","Dispatched in gameplay").apply();return true
+        noteDelivery(key,asset);customStreams.add(stream);if(customStreams.size>6)customStreams.removeAt(0);reportHistory("$key $asset PLAYED override stream=$stream gain=$gain");android.util.Log.i("WriggleAudio","$key $asset PLAYED override stream=$stream gain=$gain");prefs.edit().putString("studio030.review."+key+"."+asset+".live","Dispatched in gameplay").apply();return true
     }
     private fun setStudioSelection(key:String,asset:String){if(asset in CueChoices.candidates(key)){prefs.edit().remove("studio030.selection."+key).putString("cue28_"+key,asset).apply()}else{prefs.edit().putString("studio030.selection."+key,asset).apply();if(asset!="disabled")loadCustom(asset)}}
     private fun clearStudioSelection(key:String){prefs.edit().remove("studio030.selection."+key).remove("cue28_"+key).apply()}
@@ -267,7 +267,7 @@ internal class DuelAudio(private val context:Context) {
     fun itemLifecycle(ev:ItemEvent,pan:Float){
         val kind=ev.kind;val stage=ItemStage.values().getOrNull(ev.stage)?:return
         val key=ItemAudioRules.key(ev)
-        if(kind==11&&key!=null){event(key,if(stage==ItemStage.TRANSFERRED)PICKUP else POWER,.78f,pan);return}
+        if(!Item.valid(kind))return
         val id="item#${ev.id} P${ev.actor+1}->P${ev.target+1} ${stage.name} at=${ev.at}"
         reportHistory("$id key=$key")
         if(key==null)return

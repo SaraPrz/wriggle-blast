@@ -10,6 +10,9 @@ fun main(){
     File(base,"foley031/candidates.tsv").forEachLine{val p=it.split('\t');if(p.size==6)foley.getOrPut(p[0]){mutableListOf()}.add(p[1])}
     val rows=StudioCatalog(raw,pack,music,music.keys.toList(),foley).entries
     check(foley.values.flatten().all{a->rows.any{a in it.assets}})
+    for((key,assets) in foley){val row=rows.single{it.id==key||it.id=="foley:"+key};check(assets.all{it in row.assets});if(row.selectable){check(row.assets.first() !in assets);check(StudioBrowserRules.candidates(row,row.assets.first(),raw).first()==row.assets.first())};if(key.startsWith("character_"))check(!row.selectable)}
+    check(foley["fish_contact"].orEmpty().any{it.endsWith("_crunch")||it.endsWith("_toast_bite")})
+    check(foley.keys.none{it.startsWith("duck_")||it.startsWith("piano_")||it.startsWith("safe_")||it.startsWith("tire_")})
     val eventKeys=StudioRules.events(StudioRules.importantKeys,StudioRules.fallKeys,StudioRules.polishKeys,StudioRules.packEvents.toList())
     val active=rows.filter{it.id in eventKeys&&!it.id.startsWith("turbo_")&&!it.id.startsWith("snatch_")}
     val missing=active.filter{e->e.assets.none{it in raw}}.map{it.id}

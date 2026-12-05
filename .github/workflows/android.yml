@@ -186,28 +186,47 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
       - name: Android runtime smoke and actual screen evidence
-        timeout-minutes: 18
+        timeout-minutes: 22
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p evidence
           if [ ! -e /dev/kvm ]; then
-            echo "RUNTIME031 unavailable: runner exposes no /dev/kvm" | tee evidence/status.txt
-            exit 0
+            echo "RUNTIME031 blocked: runner exposes no /dev/kvm" | tee evidence/status.txt
+            exit 1
           fi
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-          timeout 300s sdkmanager "emulator" "system-images;android-30;google_apis;x86_64"
-          echo no | avdmanager create avd --force -n wriggle031 -k "system-images;android-30;google_apis;x86_64"
-          "$ANDROID_HOME/emulator/emulator" -avd wriggle031 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 > evidence/emulator.log 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 180s adb wait-for-device
-          for i in $(seq 1 90); do
-            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/wriggle-android-user"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wriggle-android-avds"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          image="system-images;android-30;google_apis;x86_64"
+          timeout 360s sdkmanager "emulator" "$image"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -accel-check | tee evidence/accel.txt
+          avd="$ANDROID_AVD_HOME/wriggle031.avd"
+          printf 'no\n' | avdmanager create avd --force -n wriggle031 -k "$image" -p "$avd" 2>&1 | tee evidence/avd-create.log
+          # Never start an emulator using an assumed, missing AVD.
+          test -s "$avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/wriggle031.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$avd" > "$ANDROID_AVD_HOME/wriggle031.ini"
+          fi
+          "$emulator" -list-avds | tee evidence/avds.txt
+          grep -Fxq wriggle031 evidence/avds.txt
+          adb start-server
+          "$emulator" -avd wriggle031 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 > evidence/emulator.log 2>&1 &
+          pid=$!
+          export ANDROID_SERIAL=emulator-5554
+          trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$pid" >/dev/null 2>&1 || true' EXIT
+          booted=0
+          for i in $(seq 1 150); do
+            if ! kill -0 "$pid" 2>/dev/null; then cat evidence/emulator.log; exit 1; fi
+            if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then booted=1; break; fi
             sleep 2
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb devices -l | tee evidence/adb-devices.txt
+          if [ "$booted" != 1 ]; then tail -n 100 evidence/emulator.log; exit 1; fi
           adb shell input keyevent 82
           adb shell wm size 720x1280
           adb shell wm density 160
@@ -218,6 +237,7 @@ jobs:
             echo "Baseline APK not available for comparison" > evidence/baseline-status.txt
           fi
           python3 tools/runtime-031.py
+          grep -q "^PASS:" evidence/status.txt
       - name: Upload actual runtime evidence
         if: always()
         uses: actions/upload-artifact@v4

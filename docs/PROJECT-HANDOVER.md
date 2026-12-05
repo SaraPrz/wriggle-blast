@@ -1,15 +1,12 @@
 # Wriggle Blast project handover
 
-## Current development checkpoint — 2026-12-05 (v0.31 INCOMPLETE; publication LOCKED)
+## Current v0.31 checkpoint — publication LOCKED
 
-- Latest public APK is still v0.30.0-playtest-build-96. Its release metadata below is historical; **automatic publication is currently disabled**, not enabled. Do not publish this partial redesign or ask the player to install it.
-- Branch feat/v2-redesign, last validated executable commit `5ad979a863d78aec74d219533f1a7ebd2c286221`; [Build 101](https://github.com/SaraPrz/wriggle-blast/actions/runs/47557291726) completed successfully, signed internally, publication skipped. Version still 0.30.0-playtest / code 42 / LAN 27.
-- Player feedback: enjoyment 3/5, similarity 3/5, Gate 1/5, Snatch 1/5, artwork 2/5, audio/Studio/music 1/5, controls/performance/rhythm 4/5. Preserve controls, independent water rules, accepted falling objects and exact duck.
-- Reference specification: [DESIGN-031.md](DESIGN-031.md); verified results and remaining blockers: [VALIDATION-031.md](VALIDATION-031.md).
-- Implemented: actual point-blank Gate reproduction and shared swept Gate/muzzle correction; simplified Android Sound Studio/music screens and playback handling; illustrated Practice Harbor with repeatable Gate close-up and existing drills.
-- Not implemented: retirement of active Snatch; new Dynamite/Meteor weapon mechanics, roster rebalancing, coherent new character/boat/weapon/block/environment artwork, broader sound design and HUD overhaul. Weapon integration attempt stopped before repository writes due to tooling call limit. No partial new weapon code was pushed.
-- Pacing regressions remain: three full matches complete but median 493.17→511.05 sec and max 508.58→609.18 sec; current Hard policy completes 3/3→1/3 within cap. Must tune and retest, not claim preserved pacing. Original near-closure physical Gate observation still needs real-device confirmation. No emulator/device rendering, interaction or audible playback evidence available.
-- Next: complete entire redesign on same branch, preserve accepted controls and audio archives, increment versionCode to 43 and LAN protocol when state/weapon schema changes, retain signing identity and original application ID. Keep publish locked until integrated requirements are met, full tests/asset/audio/signing checks pass, and remaining limitations are accurately described. Use automatic branch-push publication only after approval gates. No manual dispatch, force push, or merge to main.
+- Latest release: v0.30.0-playtest-build-96. Keep publication locked; no audio-only release.
+- Build 107 passed 137 tests, 4,320 actual Gate commands, 46 authored cue checks, unchanged signer. New weapon roster, art, Practice Harbor and Studio integrated. Build 108 runtime failed because emulator could not find the AVD ini (actual emulator.log). Build 110 was inspected during its runtime step; no competing Android run was dispatched.
+- Foley evidence run #2 (47562226339) passed 26/27 sources, 39 candidates. No listening or subjective acceptance. Apple bite rejected, existing crunch retained and additional toast candidate requested. Original accepted duck/piano/safe/tire unchanged.
+- Follow-up fixes: explicit AVD home and path verification, early emulator-process failure reporting, actual Foley preview/save/persistence/live dispatch assertions; source metadata in Studio; Easy plans using forecast gate at arrival, and benchmark player now uses Dynamite. New candidate and changes require integrated CI validation. No evidence yet of successful emulator frames or physical playback; no claim of completion.
+- Art sheets: docs/art031/crew-and-blocks.svg, arsenal.svg, arena.svg. Need actual rendered evidence, HUD and pacing validation before release. Stable app ID, version 0.31.0-playtest/code43/LAN28, existing signer. Do not merge main.
 
 ## Current published release — authoritative checkpoint (2026-12-04)
 

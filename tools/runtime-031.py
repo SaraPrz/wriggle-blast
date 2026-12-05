@@ -16,10 +16,25 @@ def tap(x,y):
     adb("shell","input","tap",str(round((w-1000*scale)/2+x*scale)),str(round((h-560*scale)/2+y*scale)))
     time.sleep(.8)
 def ui():
-    adb("shell","uiautomator","dump","/sdcard/wriggle.xml")
-    data=adb("shell","cat","/sdcard/wriggle.xml")
-    return ET.fromstring(data)
-def click(label, contains=False, optional=False):
+    for _ in range(3):
+        try:
+            adb("shell","uiautomator","dump","/sdcard/wriggle.xml")
+            data=adb("shell","cat","/sdcard/wriggle.xml")
+            return ET.fromstring(data)
+        except (subprocess.CalledProcessError,ET.ParseError):
+            time.sleep(.5)
+    raise AssertionError("Native UI hierarchy unavailable")
+def swipe(x,y,X,Y,ms=550):
+    w,h=snap("_current")
+    scale=min(w/1000,h/560)
+    coords=[round((w-1000*scale)/2+x*scale),round((h-560*scale)/2+y*scale),round((w-1000*scale)/2+X*scale),round((h-560*scale)/2+Y*scale)]
+    adb("shell","input","swipe",*[str(v) for v in coords],str(ms))
+    time.sleep(.5)
+def require_log(pattern):
+    log=adb("logcat","-d","-s","WriggleAudio:I","*:S")
+    (out/"audio-dispatch.txt").write_text(log)
+    assert re.search(pattern,log), "Expected actual audio dispatch not observed: "+pattern
+def click(label, contains=False, optional=False, scroll=False):
     for attempt in range(3):
         root=ui()
         for n in root.iter("node"):
@@ -30,6 +45,9 @@ def click(label, contains=False, optional=False):
                 adb("shell","input","tap",str((x+X)//2),str((y+Y)//2))
                 time.sleep(.8)
                 return True
+        if scroll:
+            w,h=snap("_current")
+            adb("shell","input","swipe",str(w//3),str(int(h*.8)),str(w//3),str(int(h*.3)),"420")
         time.sleep(.5)
     if optional:return False
     (out/"ui-missing.xml").write_text(ET.tostring(root,encoding="unicode"))
@@ -38,6 +56,7 @@ def launch():
     adb("shell","am","force-stop",package)
     adb("shell","am","start","-W","-n",package+"/.MainActivity")
     time.sleep(2)
+    assert package in adb("shell","dumpsys","activity","activities"),"Application activity not present"
 def crash_check():
     log=adb("logcat","-d","-t","3000")
     (out/"logcat.txt").write_text(log)
@@ -54,18 +73,29 @@ try:
     tap(295,458);snap("031-captains")
     tap(129,195);tap(866,480)
     tap(390,523);snap("031-studio")
-    click("Play",True);time.sleep(1);snap("031-audition")
-    click("Stop",True);click("Like",True,True)
-    click("Prefer",True,True)
+    click("Foley previews");snap("031-foley-category")
+    click("Bazooka — Fire",True,scroll=True);time.sleep(1);snap("031-foley-audition")
+    require_log(r"STUDIO031 preview started resource=foley031_cannon_fire_")
+    click("Stop",True);click("Like",True);click("Prefer",True)
+    click("Use this sound");snap("031-foley-selected")
     click("Copy Feedback");snap("031-feedback")
-    click("Back");tap(858,392);snap("031-music")
-    click("Play",True,True);time.sleep(1);snap("031-music-playing")
-    adb("shell","input","keyevent","4");time.sleep(.8)
-    launch();tap(858,319);snap("031-arena")
+    click("Back")
+    launch();tap(390,523);click("Bazooka — Fire",True,scroll=True)
+    assert any("Current gameplay sound" in n.get("text","") for n in ui().iter("node")),"Foley gameplay selection did not persist"
+    snap("031-foley-persistence");click("Back")
+    tap(858,392);snap("031-music")
+    click("Play",True);time.sleep(1);snap("031-music-playing")
+    click("Pause",True);click("Back")
+    launch();tap(858,319);time.sleep(2);snap("031-arena")
+    swipe(880,522,880,420,620);time.sleep(2)
+    require_log(r"cannon_fire foley031_cannon_fire_.*PLAYED override")
+    snap("031-bazooka-fired")
     tap(68,60);snap("031-practice")
-    click("Dynamite",True);snap("031-dynamite-drill")
+    click("Dynamite",True,scroll=True);snap("031-dynamite-drill")
+    swipe(880,522,880,420,620);time.sleep(.35);snap("031-dynamite-fuse")
+    time.sleep(2.4);snap("031-dynamite-impact")
     crash_check()
-    (out/"status.txt").write_text("PASS: signed APK installed; menu, captain roster, Studio playback/feedback, music screen, practice and Dynamite drill visited. No physical audio output or subjective acceptance tested.\n")
+    (out/"status.txt").write_text("PASS: signed APK installed; menu, captain roster, Studio Foley preview, explicit save, persistence and actual Bazooka dispatch, music play/pause, practice and Dynamite drill visited. No physical audio output or subjective acceptance tested.\n")
     print("RUNTIME031 PASS")
 except Exception:
     crash_check()

@@ -151,5 +151,17 @@
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "approval_status": "unreviewed candidate",
     "provider": "opengameart"
+  },
+  {
+    "id": "toast_bite",
+    "title": "Crunch sounds (burnt toast) — take 8",
+    "creator": "cogitollc",
+    "source_item_page": "https://opengameart.org/content/crunch-sounds-burnt-toast",
+    "exact_filename": "crunch_8.ogg",
+    "download_url": null,
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "approval_status": "unreviewed candidate",
+    "provider": "opengameart"
   }
 ]
