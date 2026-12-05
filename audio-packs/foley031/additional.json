@@ -115,5 +115,41 @@
       "character_reaction"
     ],
     "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "guitar_strum",
+    "title": "Guitar — single chord",
+    "creator": "AntumDeluge",
+    "source_item_page": "https://opengameart.org/content/guitar-0",
+    "exact_filename": "guitar-1.wav",
+    "download_url": null,
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "approval_status": "unreviewed candidate",
+    "provider": "opengameart"
+  },
+  {
+    "id": "apple_bite",
+    "title": "Apple Bite — derived from Freesound 333825",
+    "creator": "AntumDeluge; original recording at https://freesound.org/s/333825/",
+    "source_item_page": "https://opengameart.org/node/132358",
+    "exact_filename": "apple_bite.ogg",
+    "download_url": null,
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "approval_status": "unreviewed candidate",
+    "provider": "opengameart"
+  },
+  {
+    "id": "bell_ding",
+    "title": "Bell dings/chimes",
+    "creator": "PWL",
+    "source_item_page": "https://opengameart.org/content/bell-dingschimes",
+    "exact_filename": "bell_ding1.wav",
+    "download_url": null,
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "approval_status": "unreviewed candidate",
+    "provider": "opengameart"
   }
 ]

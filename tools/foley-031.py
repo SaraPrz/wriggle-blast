@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Verify exact public sources; waveform-guided candidate editing. Never marks audio approved."""
 import array, concurrent.futures, hashlib, json, math, os, pathlib, re, subprocess, sys
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 from urllib.parse import urlparse, unquote, quote
 from urllib.request import urlopen, Request
 ROOT=pathlib.Path("audio-packs/foley031")
@@ -29,7 +31,7 @@ def cached(url,expected):
     p=CACHE/name
     if p.exists():
         b=p.read_bytes()
-        if len(b)==int(expected["size"]) and hashlib.md5(b).hexdigest()==expected["md5"]:return b,url
+        if len(b)==int(expected["size"]) and hashlib.md5(b).hexdigest()==expected["md5"] and (not expected.get("sha1") or hashlib.sha1(b).hexdigest()==expected["sha1"]):return b,url
         p.unlink()
     b,final=get(url)
     assert len(b)==int(expected["size"]),"size mismatch"
@@ -48,22 +50,47 @@ def decode(p,af=None,rate=RATE):
 def metrics(a):
     assert len(a)>0
     return dict(peak=max(abs(v) for v in a),rms=math.sqrt(sum(v*v for v in a)/len(a)),clipped=sum(abs(v)>=.999 for v in a))
+class Links(HTMLParser):
+    def __init__(self):super().__init__();self.links=[]
+    def handle_starttag(self,tag,attrs):
+        if tag=="a":
+            href=dict(attrs).get("href")
+            if href:self.links.append(href)
+def oga_source(src):
+    # Source-page CC0 declaration and exact linked filename must both be present.
+    page,_=get(src["source_item_page"],4_000_000)
+    parser=Links();parser.feed(page.decode("utf-8","replace"))
+    licences=[urljoin(src["source_item_page"],v) for v in parser.links if "creativecommons.org/publicdomain/zero/1.0" in v]
+    assert licences,"No explicit CC0 1.0 link on source page"
+    urls=sorted(set(urljoin(src["source_item_page"],v) for v in parser.links if unquote(urlparse(v).path).rsplit("/",1)[-1]==src["exact_filename"]))
+    assert len(urls)==1,"Exact download link missing or ambiguous"
+    url=urls[0];assert urlparse(url).scheme=="https" and urlparse(url).netloc=="opengameart.org"
+    # Provider has no published per-file checksum. Repeat independent retrieval;
+    # explicitly distinguish agreement from a source-published digest.
+    b,final=get(url);b2,_=get(url)
+    assert b and hashbytes(b)==hashbytes(b2),"Repeated downloads differ"
+    return b,final,url
 def inspect(src):
     rec={k:src[k] for k in ("id","title","creator","source_item_page","download_url","license")}
     rec["approval"]="UNREVIEWED";rec["listening_status"]="NOT AUDITIONED"
     try:
-        url=src["download_url"];u=urlparse(url);pieces=u.path.split("/",3)
-        assert u.netloc=="archive.org" and pieces[1]=="download","unsupported host"
-        item=pieces[2];name=unquote(pieces[3])
-        assert src["source_item_page"]=="https://archive.org/details/"+item
-        meta=json.loads(get("https://archive.org/metadata/"+item,12_000_000)[0])
-        lic=meta["metadata"].get("licenseurl","")
-        assert isinstance(lic,str) and lic.rstrip("/").replace("http://","https://")=="https://creativecommons.org/publicdomain/zero/1.0","license mismatch"
-        exact=[f for f in meta["files"] if f["name"]==name]
-        assert len(exact)==1,"exact filename missing"
-        f=exact[0];assert f.get("md5") and f.get("size"),"missing archive integrity fields"
-        b,final=cached(url,f)
-        rec.update(license_url=lic,archive_filename=name,archive_md5=f["md5"],archive_sha1=f.get("sha1"),bytes=len(b),sha256=hashbytes(b),resolved_url=final)
+        if src.get("provider")=="opengameart":
+            b,final,url=oga_source(src);name=src["exact_filename"]
+            rec.update(download_url=url,license_url=src["license_url"],archive_filename=name,bytes=len(b),sha256=hashbytes(b),resolved_url=final,integrity_method="two byte-identical independent HTTPS downloads; no source-published checksum")
+        else:
+            url=src["download_url"];u=urlparse(url);pieces=u.path.split("/",3)
+            assert u.netloc=="archive.org" and pieces[1]=="download","unsupported host"
+            item=pieces[2];name=unquote(pieces[3])
+            assert src["source_item_page"]=="https://archive.org/details/"+item
+            meta=json.loads(get("https://archive.org/metadata/"+item,12_000_000)[0])
+            lic=meta["metadata"].get("licenseurl","")
+            assert isinstance(lic,str) and lic.rstrip("/").replace("http://","https://")=="https://creativecommons.org/publicdomain/zero/1.0","license mismatch"
+            exact=[f for f in meta["files"] if f["name"]==name]
+            assert len(exact)==1,"exact filename missing"
+            f=exact[0];assert f.get("md5") and f.get("size"),"missing archive integrity fields"
+            b,final=cached(url,f)
+            rec.update(license_url=lic,archive_filename=name,archive_md5=f["md5"],archive_sha1=f.get("sha1"),bytes=len(b),sha256=hashbytes(b),resolved_url=final)
+            rec["integrity_method"]="Archive metadata size and MD5, SHA1 when provided; SHA256 computed"
         path=CACHE/(src["id"]+pathlib.Path(name).suffix);path.write_bytes(b)
         props=probe(path);assert 0<props["duration"]<=600
         # Decode complete source, not a short metadata-only sample. Low-rate envelope is for analysis.
@@ -105,11 +132,12 @@ def inspect(src):
             target=OUT/(resource+".ogg")
             subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar",str(RATE),"-ac","1","-i","pipe:0","-c:a","libvorbis","-q:a","5",str(target)],input=clip.tobytes(),check=True,timeout=30)
             finalprops=probe(target);finalmetrics=metrics(decode(target))
-            if finalprops["codec"]!="vorbis" or finalprops["channels"]!=1 or finalprops["sample_rate"]!=RATE or finalmetrics["peak"]>=.999 or finalmetrics["rms"]<.002:
+            if finalprops["duration"]>1.5 or finalprops["codec"]!="vorbis" or finalprops["channels"]!=1 or finalprops["sample_rate"]!=RATE or finalmetrics["peak"]>=.999 or finalmetrics["rms"]<.002:
                 target.unlink();continue
             rec["outputs"].append(dict(resource=resource,event=event,source_start=start,source_duration=length,filter=filters,gain=scale,fade="2.5ms attack, up to 17ms tail",sha256=hashbytes(target.read_bytes()),audio=finalprops,waveform=finalmetrics,status="technical candidate; not auditioned"))
         print("FOLEY031",src["id"],props,"outputs",len(rec["outputs"]),flush=True)
     except Exception as e:
+        for output in OUT.glob("foley031_*_"+src["id"]+".ogg"):output.unlink(missing_ok=True)
         rec["status"]="rejected_or_unavailable";rec["error"]=str(e);print("FOLEY031 BLOCKED",src["id"],str(e),flush=True)
     return rec
 # Bound concurrency so the archive isn't hammered; report each source even if some fail.

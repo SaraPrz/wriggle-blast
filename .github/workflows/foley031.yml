@@ -1,0 +1,39 @@
+name: Verify v0.31 Foley sources (evidence only)
+on:
+  push:
+    branches: [feat/v2-redesign]
+    paths:
+      - 'audio-packs/foley031/**'
+      - 'tools/foley-031.py'
+      - '.github/workflows/foley031.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wriggle-foley-evidence
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require existing media tools
+        run: |
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+      - name: Cache public source bytes
+        uses: actions/cache@v4
+        with:
+          path: .foley-cache
+          key: foley031-sources-${{ hashFiles('audio-packs/foley031/*.json') }}
+      - name: Verify source metadata, download, decode and create candidates
+        run: python3 tools/foley-031.py
+      - name: Upload source report and waveforms
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: foley031-source-evidence-${{ github.run_number }}
+          path: |
+            foley-evidence/
+            app/src/main/res/raw/foley031_*.ogg
+          if-no-files-found: warn
