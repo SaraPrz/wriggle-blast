@@ -3,8 +3,8 @@
 import os, pathlib, re, struct, subprocess, time, xml.etree.ElementTree as ET
 out=pathlib.Path("evidence");out.mkdir(exist_ok=True)
 package="com.wriggleblast.game.v2preview"
-def adb(*args, binary=False):
-    return subprocess.check_output(["adb",*args],timeout=45,stderr=subprocess.STDOUT, text=not binary)
+def adb(*args, binary=False, timeout=60):
+    return subprocess.check_output(["adb",*args],timeout=timeout,stderr=subprocess.STDOUT, text=not binary)
 def snap(name):
     b=adb("exec-out","screencap","-p",binary=True)
     assert b.startswith(b"\x89PNG"),"invalid screenshot"
@@ -54,9 +54,26 @@ def click(label, contains=False, optional=False, scroll=False):
     raise AssertionError("UI control missing: "+label)
 def launch():
     adb("shell","am","force-stop",package)
-    adb("shell","am","start","-W","-n",package+"/.MainActivity")
-    time.sleep(2)
-    assert package in adb("shell","dumpsys","activity","activities"),"Application activity not present"
+    # Application ID differs from Kotlin namespace. Resolve the real launcher
+    # rather than treating the package suffix as a class name.
+    resolved=adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",package)
+    (out/"launcher-component.txt").write_text(resolved)
+    components=[line.strip() for line in resolved.splitlines() if line.strip().startswith(package+"/")]
+    assert len(components)==1,"No unique launcher activity: "+resolved
+    component=components[0]
+    for attempt in range(3):
+        launched=adb("shell","am","start","-W","-n",component,timeout=90)
+        with (out/"activity-launch.txt").open("a") as log:log.write(launched+"\n")
+        assert "Error type" not in launched and "does not exist" not in launched,launched
+        for _ in range(20):
+            focus=adb("shell","dumpsys","window","windows")
+            if any(package in l for l in focus.splitlines() if "mCurrentFocus" in l or "mFocusedApp" in l):
+                time.sleep(1.0);return
+            time.sleep(.5)
+        adb("shell","input","keyevent","82")
+    (out/"activity-state.txt").write_text(adb("shell","dumpsys","activity","activities"))
+    snap("launch-failed")
+    raise AssertionError("Application did not become focused")
 def crash_check():
     log=adb("logcat","-d","-t","3000")
     (out/"logcat.txt").write_text(log)

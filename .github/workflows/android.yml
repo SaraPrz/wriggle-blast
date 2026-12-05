@@ -227,7 +227,21 @@ jobs:
           done
           adb devices -l | tee evidence/adb-devices.txt
           if [ "$booted" != 1 ]; then tail -n 100 evidence/emulator.log; exit 1; fi
+          # Boot completion can precede credential-encrypted storage/user unlock.
+          adb shell input keyevent KEYCODE_WAKEUP
           adb shell input keyevent 82
+          adb shell wm dismiss-keyguard || true
+          adb shell settings put global device_provisioned 1
+          adb shell settings put secure user_setup_complete 1
+          unlocked=0
+          for i in $(seq 1 60); do
+            state="$(adb shell am get-started-user-state 0 2>/dev/null | tr -d '\r' || true)"
+            if echo "$state" | grep -q RUNNING_UNLOCKED || [ "$(adb shell getprop sys.user.0.ce_available | tr -d '\r')" = true ]; then unlocked=1; break; fi
+            adb shell input keyevent 82
+            sleep 2
+          done
+          adb shell dumpsys user > evidence/android-users.txt
+          test "$unlocked" = 1
           adb shell wm size 720x1280
           adb shell wm density 160
           mkdir -p "$RUNNER_TEMP/baseline"

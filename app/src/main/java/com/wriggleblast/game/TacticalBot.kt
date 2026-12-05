@@ -176,8 +176,7 @@ internal class TacticalBot(private val rng:Random) {
     private var easyOffenseAt=14f
     private fun easyChoice(state:State):ShotPlan? {
         val b=state.boats[1];var best:ShotPlan?=null
-        // Forecast the gate at arrival, not just its instantaneous open flag.
-        val attack=state.time>=easyOffenseAt&&rng.nextFloat()<.42f
+        val attack=state.time>=easyOffenseAt&&state.gateOpen&&rng.nextFloat()<.38f
         for(angle in floatArrayOf(24f,46f,68f,90f,112f,134f,156f))for(power in floatArrayOf(.42f,.62f,.80f,.98f)){
             val f=Ballistics.trace(state,1,angle,power,delay=.65f+abs(angle-aim)/82f)
             val c=f.cell
@@ -238,12 +237,12 @@ internal class TacticalBot(private val rng:Random) {
             if(b.water<320f&&canUseItem(state,1,3)){special++;weapon=3;easyNext=state.time+2.4f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<65f&&it.y>b.water-200f}){special++;weapon=4;easyNext=state.time+1.6f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(enemy.water<405f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.32f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,13)&&state.time>=easyOffenseAt&&rng.nextFloat()<.20f->13;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
+            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,13)&&rng.nextFloat()<.10f->13;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
             if(utility>=0){special++;weapon=utility;easyNext=state.time+2.5f;easyOffenseAt=state.time+12f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(rng.nextFloat()<.08f){easyNext=state.time+.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             plan=easyChoice(state);aimWait=.22f+rng.nextFloat()*.32f;charge=0f
             easyBomb=plan?.let{it.hit.side==1&&state.cells.count{c->abs(c.x-it.hit.x)<60f&&abs(c.y-it.hit.y)<60f}>=3&&canUseItem(state,1,0)&&rng.nextFloat()<.64f}?:false
-            if(plan==null){easyNext=state.time+.85f;val toward=if(b.x>690f)-1 else if(b.x<650f)1 else 0;if(toward!=0&&state.time>=easyOffenseAt){move=toward;easyMoveUntil=state.time+.38f}}
+            if(plan==null)easyNext=state.time+.85f
         }
         val q=plan?:return Input(0,aim,false,fire,.5f,special,weapon)
         val delta=q.aim-aim;aim+=delta.coerceIn(-82f*dt,82f*dt);aimWait-=dt
