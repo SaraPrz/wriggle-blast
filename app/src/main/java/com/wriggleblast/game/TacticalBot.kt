@@ -14,9 +14,9 @@ internal data class ShotPlan(val aim:Float,val power:Float,val score:Float,val h
 /** Forecast uses the same discrete gravity, wall and gate rules as the authoritative engine. */
 internal object Ballistics {
     fun trace(state:State,owner:Int,aim:Float,power:Float,delay:Float=0f,origin:Float=state.boats[owner].x,points:MutableList<FlightPoint>?=null,pointStride:Int=1,bomb:Boolean=false,lightning:Boolean=false,shotgun:Boolean=false):Forecast {
-        if(lightning||shotgun)return StraightAttack.trace(state,owner,aim,power,lightning,points)
+        if(lightning||shotgun)return StraightAttack.trace(state,owner,aim,power,lightning,points,time=state.time+delay,origin=origin)
         val b=state.boats[owner]
-        val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb,scale=state.flightScale)
+        val p=FlightPhysics.create(owner,origin,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb,launchTime=state.time+delay,scale=state.flightScale,w0=state.boats[0].water,w1=state.boats[1].water)
         val dt=FlightPhysics.DT
         var time=state.time+delay
         val anchors=IntArray(2){Ceiling.anchor(state.ceilingFor(it))};var forecastCells:List<Cell> = state.cells
@@ -29,12 +29,13 @@ internal object Ballistics {
         points?.add(FlightPoint(p.x,p.y))
         for(i in 1..361){
             time+=dt
+            val oldW0=w0;val oldW1=w1
             w0=FlightPhysics.waterAfter(w0,time,dt,state.practice,state.pacing);w1=FlightPhysics.waterAfter(w1,time,dt,state.practice,state.pacing)
             surge0=(w0+surge0).coerceIn(112f,455f)-w0;surge1=(w1+surge1).coerceIn(112f,455f)-w1
             val d0=FlightPhysics.surgeStep(surge0,dt);val d1=FlightPhysics.surgeStep(surge1,dt);w0=(w0+d0).coerceIn(112f,455f);w1=(w1+d1).coerceIn(112f,455f);surge0-=d0;surge1-=d1
             for(side in 0..1){offsets[side]=state.ceilingFor(side,time);val nextAnchor=Ceiling.anchor(offsets[side])
                 if(nextAnchor<anchors[side]){val list=expanded?:state.cells.toMutableList().also{expanded=it;forecastCells=it};while(anchors[side]>nextAnchor){anchors[side]-=2;Ceiling.pair(list,anchors[side],offsets[side],state.round,side)}}}
-            val kind=FlightPhysics.advanceCollision(p,dt,time,forecastCells,x0,x1,w0,w1,state.boats[0].active,state.boats[1].active,offsets,scale=state.flightScale)
+            val kind=FlightPhysics.advanceCollision(p,dt,time,forecastCells,x0,x1,w0,w1,state.boats[0].active,state.boats[1].active,offsets,scale=state.flightScale,startW0=oldW0,startW1=oldW1)
             if(i%pointStride.coerceAtLeast(1)==0||kind!=null)points?.add(FlightPoint(p.x,p.y))
             if(kind!=null){
                 val cell=if(kind==HitKind.CELL)FlightPhysics.hitCell(p,forecastCells,descentBySide=offsets)else null

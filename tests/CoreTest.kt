@@ -1527,21 +1527,41 @@ fun main() {
         println("GATE_STRAIGHT mirroredPairs=$cases")
     }
 
-    test("v0.30 baseline point-blank Gate production-command diagnostic"){
-        for(side in 0..1)for(kind in listOf(-1,0,5,6)){
-            val e=Engine(3101,practice=true);val s=e.state;s.cells.clear();s.time=10.6f
-            val b=s.boats[side];b.x=if(side==0)470f else 530f
-            val angle=if(side==0)12f else 168f
+    test("point-blank Gate launch origin and actual Cannon Bomb Laser Shotgun commands"){
+        var cases=0
+        for(side in 0..1)for(kind in listOf(-1,0,5,6))for(x in listOf(456f,462f,470f))for(angle0 in listOf(12f,18f,25f,40f,65f,90f))for(power in listOf(0f,1f))for(time in listOf(0f,9.99f,10.15f,10.6f,11.55f,11.79f))for(water in listOf(190f,440f)){
+            val e=Engine(3101,practice=true);val s=e.state;s.cells.clear();s.time=time
+            val b=s.boats[side];b.x=if(side==0)x else 1000f-x;b.water=water;s.boats[1-side].water=440f
+            val angle=if(side==0)angle0 else 180f-angle0
             if(kind>=0)check(b.collect(kind))
-            val a=angle*PI.toFloat()/180f
-            val mx=b.x+cos(a)*FlightPhysics.MUZZLE;val my=b.water-FlightPhysics.PIVOT-sin(a)*FlightPhysics.MUZZLE
-            val input=MutableList(2){Input()};input[side]=Input(fire=1,aim=angle,releaseAim=angle,power=1f,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6)
-            e.step(FlightPhysics.DT,input)
-            val shot=s.shots.firstOrNull{it.owner==side}
-            val beam=s.lightningArcs.lastOrNull()
-            println("GATE031_BEFORE side=$side kind=$kind boatX=${b.x} pivot=(${b.x},${b.water-FlightPhysics.PIVOT}) nominalMuzzle=($mx,$my) time=10.6 top=${MovingGate.top(10.6f)} bottom=${MovingGate.bottom(10.6f)} shot=$shot beam=$beam")
-            check(b.launchSerial==1)
+            val g=FlightPhysics.launchGeometry(side,b.x,b.water,angle,time,s.boats[0].water,s.boats[1].water)
+            val predicted=Ballistics.trace(s,side,angle,power,bomb=kind==0,lightning=kind==5,shotgun=kind==6)
+            val input=MutableList(2){Input()};input[side]=Input(fire=1,aim=angle,releaseAim=angle,power=power,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6)
+            e.step(FlightPhysics.DT,input);check(b.launchSerial==1)
+            if(g.contact!=null){
+                check(if(side==0)g.x<500f-MovingGate.CONTACT else g.x>500f+MovingGate.CONTACT)
+                check(g.contact.incomingSide==side)
+                if(kind==5||kind==6){val hit=checkNotNull(e.lastImpact[side]);check(hit.kind==HitKind.LOST&&hit.side==side&&predicted==hit)}
+                else {val shot=s.shots.single();check(shot.dividerHits==1&&shot.owner==side&&shot.launchX==b.x&&if(side==0)shot.vx<0f&&shot.x<500f else shot.vx>0f&&shot.x>500f)}
+                check(s.boats[1-side].hp==100)
+            }
+            if(x==470f&&angle0==12f&&power==1f&&time==10.6f&&water==440f)println("GATE031_AFTER side=$side kind=$kind geometry=$g shot=${s.shots.firstOrNull()} beam=${s.lightningArcs.lastOrNull()}")
+            cases++
         }
+        println("GATE031_PRODUCTION launchCases=$cases")
+    }
+    test("moving shutter catches a shot inside its passage and returns it to entry side"){
+        for(side in 0..1){
+            val p=Shot(side,if(side==0)502f else 498f,258f,if(side==0)200f else -200f,0f,1)
+            val contacts=mutableListOf<GateContact>()
+            FlightPhysics.advance(p,FlightPhysics.DT,10.4f,gateObserver={contacts+=it})
+            check(p.dividerHits==1&&contacts.single().incomingSide==side)
+            check(if(side==0)p.x<486f&&p.vx<0f else p.x>514f&&p.vx>0f)
+            FlightPhysics.advance(p,FlightPhysics.DT,10.4f+FlightPhysics.DT)
+            check(p.dividerHits==1)
+        }
+        // Legal high arcs still traverse the solid divider's top.
+        val h=Shot(0,480f,10f,650f,0f,1);repeat(5){FlightPhysics.advance(h,FlightPhysics.DT,10.6f+it*FlightPhysics.DT)};check(h.x>514f&&h.dividerHits==0)
     }
     println("$passed tests passed")
 }

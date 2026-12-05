@@ -497,7 +497,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(b.active){
                 val motion=captains[s]
                 art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
-                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s))
+                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s),barrelScale=FlightPhysics.launchGeometry(s,bx,wy,a,state.time,state.boats[0].water,state.boats[1].water).length/FlightPhysics.MUZZLE)
                 if(b.shieldTime>0f)art.shield(c,bx,wy,b.shieldTime,b.shieldHits)
                 if(state.time-b.fullAt<1.2f)art.label(c,if(b.fullKind<0)"BELT FULL · USE AN ITEM"else art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s]);art.trickFeedback(c,b,bx,wy,visualTime);if(!gestures[s].active&&useNotice[s]>0f)art.activationPulse(c,usedKind[s],s,bx,wy,useNotice[s])

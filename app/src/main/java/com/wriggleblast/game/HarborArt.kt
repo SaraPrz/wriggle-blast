@@ -374,7 +374,7 @@ internal class HarborArt(private val context:android.content.Context) {
         }
     }
 
-    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f,lean:Float=0f,hitPulse:Float=0f,bomb:Boolean=false,motion:CaptainMotion?=null,characterId:Int=side,lightning:Boolean=false){
+    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f,lean:Float=0f,hitPulse:Float=0f,bomb:Boolean=false,motion:CaptainMotion?=null,characterId:Int=side,lightning:Boolean=false,barrelScale:Float=1f){
         c.save();c.translate(x,y);c.scale(zoom,zoom)
         oval(c,-38f,8f,76f,11f,0x4423425c)
         val tilt=motion?.tilt?:0f;val heave=motion?.heave?:sin(time*2.1f+side)*.8f
@@ -386,7 +386,7 @@ internal class HarborArt(private val context:android.content.Context) {
         captainLayer(c,characterId,0f,-25f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction)
         c.restore()
         // The launcher pivot is never translated by cosmetic hull/body springs.
-        c.save();c.translate(0f,-FlightPhysics.PIVOT);c.rotate(-aim)
+        c.save();c.translate(0f,-FlightPhysics.PIVOT);c.rotate(-aim);c.scale(barrelScale.coerceIn(.35f,1f),1f)
         val kick=if(charge>0f||pose==2)0f else recoil*7f
         image(c,cannon,-8f-kick,-11f,FlightPhysics.MUZZLE-kick,11f)
         val ammoColor=if(lightning)0xffa5f2ff.toInt()else if(bomb)0xffffbb65.toInt()else gems[ammo.coerceIn(0,5)]

@@ -391,7 +391,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         while(shotIter.hasNext()) {
             val p=shotIter.next()
             val priorHits=p.dividerHits
-            val collision=FlightPhysics.advanceCollision(p,t,state.time,state.cells,state.boats[0].x,state.boats[1].x,state.boats[0].water,state.boats[1].water,alive0=state.boats[0].active,alive1=state.boats[1].active,scale=state.flightScale)
+            val collision=FlightPhysics.advanceCollision(p,t,state.time,state.cells,state.boats[0].x,state.boats[1].x,state.boats[0].water,state.boats[1].water,alive0=state.boats[0].active,alive1=state.boats[1].active,scale=state.flightScale,startW0=previousWater[0],startW1=previousWater[1])
             if(p.dividerHits!=priorHits)burst(500f,p.y,p.color,8)
             val side=if(p.x<500)0 else 1
             flightObserver?.invoke(p)
@@ -648,13 +648,17 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(practice){lastPrediction[side]=Ballistics.trace(state,side,aim,power,bomb=bomb,lightning=lightning,shotgun=shotgun);lastImpact[side]=null}
         b.launchSerial++;totalLaunches[side]++
         if(lightning||shotgun){fireStraight(side,aim,power,lightning);return}
-        state.shots+=FlightPhysics.create(side,b.x,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb,id=nextEventId++,launchTime=state.time,scale=state.flightScale).copy(lightning=lightning)
+        val shot=FlightPhysics.create(side,b.x,b.water,aim,power,if(bomb)GRAY else b.ammo,bomb,id=nextEventId++,launchTime=state.time,scale=state.flightScale,w0=state.boats[0].water,w1=state.boats[1].water).copy(lightning=lightning)
+        state.shots+=shot
+        if(shot.dividerHits>0)burst(shot.x,shot.y,shot.color,8)
         if(!bomb&&!lightning) { b.ammo=b.next; val available=state.cells.filter{it.side==side&&it.color!=GRAY}.map{it.color}.distinct(); b.next=if(available.isEmpty())rng.nextInt(COLORS)else available[rng.nextInt(available.size)] }
     }
     private fun fireStraight(side:Int,aim:Float,power:Float,laser:Boolean){
         val b=state.boats[side];val hit=StraightAttack.trace(state,side,aim,power,laser);val source=Shot(side,b.x,b.water,0f,0f,b.ammo,launchX=b.x,id=nextEventId++,launchTime=state.time,lightning=laser)
-        val a=aim*PI.toFloat()/180f;val x=b.x+cos(a)*FlightPhysics.MUZZLE;val y=b.water-FlightPhysics.PIVOT-sin(a)*FlightPhysics.MUZZLE
+        val g=FlightPhysics.launchGeometry(side,b.x,b.water,aim,state.time,state.boats[0].water,state.boats[1].water)
+        val x=if(g.contact==null)g.x else g.pivotX;val y=if(g.contact==null)g.y else g.pivotY
         state.lightningArcs+=LightningArc(nextEventId++,x,y,hit.x,hit.y,0f,if(laser)1 else 2)
+        if(g.contact!=null)burst(g.x,g.y,b.ammo,8)
         lastImpact[side]=hit
         if(hit.lightningPath.isNotEmpty()){
             val targets=hit.lightningPath.toSet();val arena=targets.first().side

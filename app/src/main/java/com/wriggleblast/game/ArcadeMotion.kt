@@ -190,7 +190,12 @@ internal object MovingGate {
     fun top(time:Float,w0:Float=455f,w1:Float=455f)=center(time,w0,w1)-half(time,w0,w1)
     fun bottom(time:Float,w0:Float=455f,w1:Float=455f)=center(time,w0,w1)+half(time,w0,w1)
     fun open(time:Float,w0:Float=455f,w1:Float=455f)=phase(time)==0&&half(time,w0,w1)>=RADIUS
-    fun passes(y:Float,time:Float,w0:Float=455f,w1:Float=455f)=y+RADIUS<TOP||(half(time,w0,w1)>=RADIUS&&y-RADIUS>=top(time,w0,w1)&&y+RADIUS<=bottom(time,w0,w1))
+    // Signed geometric clearance; positive means the whole projectile is in dry aperture or above the wall.
+    fun clearance(y:Float,time:Float,w0:Float=455f,w1:Float=455f):Float{
+        val center=center(time,w0,w1);val half=half(time,w0,w1)
+        return max(TOP-RADIUS-y,half-RADIUS-abs(y-center))
+    }
+    fun passes(y:Float,time:Float,w0:Float=455f,w1:Float=455f)=y+RADIUS<TOP||(half(time,w0,w1)>=RADIUS&&clearance(y,time,w0,w1)>=0f)
 }
 
 enum class LifePhase { ALIVE, SINKING, SUBMERGED, ELIMINATED }
