@@ -1479,7 +1479,7 @@ fun main() {
         check(key(8,ItemStage.EXPLODED)=="mine_explosion"&&key(8,ItemStage.HIT)==null&&key(8,ItemStage.PROTECTED)==null&&key(8,ItemStage.SHIELDED)==null&&key(8,ItemStage.MISSED)==null)
         check(key(5,ItemStage.ACTIVATED)=="laser_fire"&&key(10,ItemStage.ACTIVATED)=="freeze_activate"&&key(10,ItemStage.EXPIRED)=="freeze_expire")
         check(key(7,ItemStage.HIT)=="fish_contact"&&key(2,ItemStage.HIT)==null&&key(4,ItemStage.SHIELDED,1f)=="shield_absorb"&&key(4,ItemStage.SHIELDED)=="shield_break")
-        check(CueChoices.rejected("reject_both")&&!CueChoices.rejected(null)&&CueChoices.selected("mine_explosion","reject_both","fallback")=="wb29_mine_explosion")
+        check(CueChoices.rejected("reject_both")&&!CueChoices.rejected(null)&&CueChoices.selected("mine_explosion","reject_both","fallback")=="wb31_mine_explosion"&&CueChoices.selected("mine_explosion","wb29_mine_explosion","fallback")=="wb29_mine_explosion")
         check(FallAudioRules.key(FallAudioEvent(1,1,0,HazardKind.DUCK.ordinal,FallAudioStage.DESCENT.ordinal,0f))=="duck_fall")
         check(FallAudioRules.key(FallAudioEvent(2,1,0,-1,FallAudioStage.WATER.ordinal,0f))=="block_rebound_water")
     }
@@ -1546,7 +1546,7 @@ fun main() {
             if(kind>=0)check(b.collect(kind))
             val g=FlightPhysics.launchGeometry(side,b.x,b.water,angle,time,s.boats[0].water,s.boats[1].water)
             val predicted=Ballistics.trace(s,side,angle,power,bomb=kind==0,lightning=kind==5,shotgun=kind==6,dynamite=kind==12)
-            val input=MutableList(2){Input()};input[side]=Input(fire=1,aim=angle,releaseAim=angle,power=power,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6)
+            val input=MutableList(2){Input()};input[side]=Input(fire=1,aim=angle,releaseAim=angle,power=power,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6,dynamiteSelected=kind==12)
             e.step(FlightPhysics.DT,input);check(b.launchSerial==1)
             if(g.contact!=null){
                 check(if(side==0)g.x<500f-MovingGate.CONTACT else g.x>500f+MovingGate.CONTACT)

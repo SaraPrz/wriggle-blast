@@ -59,7 +59,7 @@ internal class HarborArt(private val context:android.content.Context) {
             dot(c,ex,ey,4.2f,if(id==4)0xffefb55d.toInt()else fur);line(c,ex-sign*1.6f,ey-1.6f,ex+sign*.8f,ey-1f,0x88ffffff.toInt(),1.1f)
         };c.restore()
     }
-    private val panorama by lazy { sprite(R.drawable.lagoon_backdrop,1600,896) }
+    private val panorama by lazy { sprite(R.drawable.harbor031_arena,1600,896) }
     private val cannon by lazy { sprite(R.drawable.lagoon_cannon,300,144) }
     private fun image(c:Canvas,b:Bitmap,l:Float,t:Float,r:Float,bot:Float,alpha:Int=255){
         solid(Color.WHITE);p.alpha=alpha;bitmapRect.set(l,t,r,bot);c.drawBitmap(b,null,bitmapRect,p);p.alpha=255
@@ -165,10 +165,10 @@ internal class HarborArt(private val context:android.content.Context) {
     fun barrier(c:Canvas,open:Boolean,time:Float,w0:Float,w1:Float){
         fun column(top:Float,bottom:Float){
             if(bottom<=top)return
-            rect(c,MovingGate.X-MovingGate.WALL_HALF,top,MovingGate.WALL_HALF*2f,bottom-top,0xff624936.toInt(),3f)
-            rect(c,494f,top,12f,bottom-top,0xffc7a477.toInt(),3f)
-            line(c,496f,top,496f,bottom,0xffead3a1.toInt(),2f)
-            var y=top+12f;while(y<bottom-5f){dot(c,500f,y,2.4f,0xff72533b.toInt());y+=27f}
+            rect(c,MovingGate.X-MovingGate.WALL_HALF,top,MovingGate.WALL_HALF*2f,bottom-top,0xff344957.toInt(),3f)
+            rect(c,494f,top,12f,bottom-top,0xff8aadb5.toInt(),3f)
+            line(c,496f,top,496f,bottom,0xffd5eff0.toInt(),2f)
+            var y=top+12f;while(y<bottom-5f){dot(c,500f,y,2.4f,0xff415d6b.toInt());y+=27f}
         }
         val hi=MovingGate.top(time,w0,w1);val lo=MovingGate.bottom(time,w0,w1)
         if(MovingGate.half(time,w0,w1)>=MovingGate.RADIUS){
@@ -257,7 +257,7 @@ internal class HarborArt(private val context:android.content.Context) {
         };c.restore()
     }}}
     fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.0f;val bm=art031("tile_"+col.coerceIn(0,5));bitmapRect.set(x-s,y-s,x+s,y+s);solid(Color.WHITE);c.drawBitmap(bm,null,bitmapRect,p)}
-    private val matchRing=gemPath(0f,0f,19.5f)
+    private val matchRing=Path().apply{addRoundRect(-19f,-19f,19f,19f,5f,5f,Path.Direction.CW)}
     val colorNames=arrayOf("RED","GREEN","GOLD","BLUE","VIOLET","GRAY")
     fun liveGem(c:Canvas,cell:Cell,t:Float,ammo:Int){
         gem(c,cell.x,cell.y,cell.color)
@@ -337,12 +337,13 @@ internal class HarborArt(private val context:android.content.Context) {
             poly(96f,48f,96f,96f,48f,96f,57f,74f,52f,46f,73f,42f),
             poly(48f,96f,0f,96f,0f,48f,26f,51f,52f,46f,57f,74f)
         )
-        Array(tiles.size){color->Array(4){i->Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888).also{bitmap->
-            val canvas=Canvas(bitmap);canvas.clipPath(masks[i]);canvas.drawBitmap(tiles[color],0f,0f,Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        Array(gems.size){color->Array(4){i->Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888).also{bitmap->
+            val canvas=Canvas(bitmap);canvas.clipPath(masks[i]);canvas.drawBitmap(art031("tile_"+color),null,RectF(0f,0f,96f,96f),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         }}}
     }
     fun effect(c:Canvas,b:Burst){
         when(b.kind){
+            27,28->{val duration=if(b.kind==27).74f else .55f;val u=(1f-b.ttl/duration).coerceIn(0f,1f);val f=1f-u;val radius=if(b.kind==27)96f else 48f;val rr=radius*(.12f+.88f*u);glowSpot(c,b.x,b.y,rr,alpha(0xffffb35e.toInt(),f*.72f));solid(alpha(0xffffe0a0.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=2f+5f*f;c.drawCircle(b.x,b.y,rr,p);p.style=Paint.Style.FILL;for(j in 0..11){val angle=j*PI/6+b.id*.3f;val xx=b.x+cos(angle).toFloat()*rr;val yy=b.y+sin(angle).toFloat()*rr+u*u*16f;dot(c,xx,yy,2f+5f*f,alpha(if(j%3==0)0xfffff2c4.toInt()else 0xffe98a52.toInt(),f));if(j%2==0)line(c,xx,yy,b.x+cos(angle).toFloat()*rr*.76f,b.y+sin(angle).toFloat()*rr*.76f,alpha(0xffffcc83.toInt(),f),2f)}}
             26->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
             25->{val f=(b.ttl/.38f).coerceIn(0f,1f);val col=gems[b.color.coerceIn(0,5)];for(i in -2..2){val xx=b.x+i*(6f+18f*(1-f));val yy=b.y-8f-22f*(1-f)+abs(i)*3f;line(c,xx,yy,xx+i*3f,yy-5f,alpha(glow(col,.5f),f),2.6f)};solid(alpha(cream,f*.7f));p.style=Paint.Style.STROKE;p.strokeWidth=2f*f;c.drawOval(b.x-22f,b.y-8f,b.x+22f,b.y+8f,p);p.style=Paint.Style.FILL}
             23,24->{val age=(1-b.ttl/.38f).coerceIn(0f,1f);waterImpact(c,b.x,b.y,age);if(b.kind==24){val f=1-age;glowSpot(c,b.x,b.y-8f,12f+age*38f,alpha(0xffffc078.toInt(),f*.8f));for(i in 0..5){val ang=i*PI/3;val rr=8f+age*36f;val xx=b.x+cos(ang).toFloat()*rr;val yy=b.y-8f+sin(ang).toFloat()*rr;dot(c,xx,yy,3f*f+1f,alpha(cream,f))}}}
@@ -392,7 +393,7 @@ internal class HarborArt(private val context:android.content.Context) {
         val blink=(time+side*1.31f)%4.7f in 4.5f..4.69f
         c.save();c.translate(0f,heave);c.rotate(tilt,0f,-9f)
         boatLayer(c,characterId,0f,0f)
-        val face=if(pose==4)3 else if(pose==6||pose==5)2 else if(blink)1 else if(pose==2)4 else if(pose==3)5 else 0
+        val face=when{pose==8->7;pose==9->6;pose==4->3;pose==6||pose==5->2;pose==2->4;pose==3->5;hit->3;blink->1;else->0}
         captainLayer(c,characterId,0f,-25f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction)
         c.restore()
         // The launcher pivot is never translated by cosmetic hull/body springs.
@@ -499,13 +500,13 @@ internal class HarborArt(private val context:android.content.Context) {
             // Existing wooden hull and cannon are a separate animated assembly.
             c.save();c.translate(b.x,water+hullDepth+impact*6f);c.rotate(hullTilt)
             boatLayer(c,b.characterId,0f,0f)
-            c.save();c.translate(4f,-17f);c.rotate(-b.aim+age*35f);image(c,cannon,-8f,-11f,35f,11f);c.restore()
+            c.save();c.translate(4f,-17f);c.rotate(-b.aim+age*35f);image(c,art031("launcher_14"),-8f,-14f,35f,14f);c.restore()
             // Flooding over the gunwale progresses independently of the hull.
             oval(c,-39f,-11f,78f,12f+t*9f,0xb85bb9c8.toInt())
             for(i in -2..2)line(c,i*14f,-10f,i*14f+7f,-10f+sin(age*15f+i)*3f,0xffb3e5e0.toInt(),2f)
             c.restore()
             c.save();c.translate(b.x+slip,water-28f+bodyDepth-impact*10f);c.rotate(-hullTilt*.3f)
-            captainLayer(c,b.characterId,0f,0f,0f,if(t<.35f)6 else 0,0,age,1f)
+            captainLayer(c,b.characterId,0f,0f,0f,if(t<.35f)6 else 7,7,age,1f)
             c.restore();c.restore()
             // Fatal contact star, then splash droplets driven by elapsed time.
             if(age<.28f){val yy=water-78f;for(i in 0..5){val ang=i*PI/3;val rr=14f+age*60f;line(c,b.x+cos(ang).toFloat()*rr,yy+sin(ang).toFloat()*rr,b.x+cos(ang).toFloat()*(rr+8f),yy+sin(ang).toFloat()*(rr+8f),alpha(gold,1f-age/.28f),3f)}}

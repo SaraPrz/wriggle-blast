@@ -129,7 +129,7 @@ internal class CaptainMotion {
     var pose=0;private set // idle, move, aim, fire, hurt, repair, cheer
     private var tiltV=0f;private var heaveV=0f;private var previousSpeed=0f
     private var eventLeft=0f
-    fun trigger(kind:Int){pose=kind;eventLeft=when(kind){3->.24f;4->.48f;5->.7f;6->.65f;7->SinkingMotion.DURATION;else->.15f};reaction=1f
+    fun trigger(kind:Int){pose=kind;eventLeft=when(kind){3->.24f;4->.48f;5->.7f;6->.65f;7->SinkingMotion.DURATION;8->1.2f;9->.6f;else->.15f};reaction=1f
         if(kind==3){recoil=1f;heaveV+=15f}
         if(kind==4)heaveV+=22f
         if(kind==5||kind==6)heaveV-=13f
