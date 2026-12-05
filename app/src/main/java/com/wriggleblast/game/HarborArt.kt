@@ -600,9 +600,9 @@ internal class HarborArt(private val context:android.content.Context) {
         rect(c,-147f,-28f,294f,91f,0xff1a3b54.toInt(),26f);rect(c,-141f,-22f,282f,79f,0xff397c92.toInt(),22f);label(c,"WRIGGLE",0f,8f,40f,0xffe5fcff.toInt(),true,true);label(c,"BLAST!",0f,52f,58f,0xffffd260.toInt(),true,true);for(sign in -1..1 step 2){dot(c,sign*146f,14f,12f,0xfff9cd76.toInt());dot(c,sign*146f,14f,6f,0xffdf8b53.toInt())};c.restore()
     }
     private val itemSprites by lazy{Array(ITEM_TYPES){kind->Bitmap.createBitmap(84,84,Bitmap.Config.ARGB_8888).also{bm->val c=Canvas(bm);c.translate(42f,42f);c.scale(2.6f,2.6f);paintItem(c,kind)}}}
-    fun ability(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean){
+    fun ability(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean,radius:Float=14f){
         if(!Item.valid(kind))return
-        val sprite=art031("item_"+kind);solid(Color.WHITE);p.alpha=if(active)255 else 112;bitmapRect.set(x-14f,y-14f,x+14f,y+14f);c.drawBitmap(sprite,null,bitmapRect,p);p.alpha=255
+        val sprite=art031("item_"+kind);solid(Color.WHITE);p.alpha=if(active)255 else 112;bitmapRect.set(x-radius,y-radius,x+radius,y+radius);c.drawBitmap(sprite,null,bitmapRect,p);p.alpha=255
     }
     private fun paintItem(c:Canvas,kind:Int){
         val color=itemColor(kind);val dark=0xff253746.toInt();val light=glow(color,.55f)
@@ -771,7 +771,7 @@ internal class HarborArt(private val context:android.content.Context) {
     fun banner(c:Canvas,text:String,sub:String){
         panel(c,307f,214f,386f,100f,16f);label(c,text,500f,246f,24f,gold,true,true);label(c,sub,500f,294f,38f,warmWhite,true,true)
     }
-    fun hud(c:Canvas,s:Int,b:Boat,cpu:Boolean,health:Float=b.hp.toFloat(),ammoPulse:Float=0f,bomb:Boolean=b.bombSelected,lightning:Boolean=b.lightningSelected){
+    fun hud(c:Canvas,s:Int,b:Boat,cpu:Boolean,health:Float=b.hp.toFloat(),ammoPulse:Float=0f,bomb:Boolean=b.bombSelected,lightning:Boolean=b.lightningSelected,weaponKind:Int=when{b.tricks.armedDynamite->12;b.tricks.armedShotgun->6;lightning->5;bomb->0;else->14}){
         val x=s*500f;val team=if(s==0)0xffd25445.toInt()else 0xff338cbd.toInt()
         panel(c,x+5,4f,490f,39f,9f)
         gradient(8f,38f,glow(team,.20f),shade(team,.63f));c.drawRoundRect(x+9,8f,x+112,39f,6f,6f,p);p.shader=null
@@ -781,17 +781,19 @@ internal class HarborArt(private val context:android.content.Context) {
         if(health>0){gradient(12f,28f,glow(healthColor,.36f),shade(healthColor,.70f));c.drawRoundRect(x+124,12f,x+124+131*health/100f,28f,6f,6f,p);p.shader=null}
         label(c,"${b.hp} HP",x+189,25f,12f,warmWhite,true,true)
         for(i in 0..1){val xx=x+269+i*18;val col=if(i<b.lives)0xffef8b79.toInt()else 0xff415365.toInt();val h=Path().apply{moveTo(xx,17f);cubicTo(xx-7,9f,xx-13,17f,xx,28f);cubicTo(xx+13,17f,xx+7,9f,xx,17f);close()};path(c,h,col,0xff21334b.toInt(),1f)}
-        rect(c,x+304,7f,44f,32f,0xff385269.toInt(),6f);if(b.tricks.armedDynamite)ability(c,x+326,20f,12,true)else if(b.tricks.armedShotgun)ability(c,x+326,20f,6,true)else if(lightning)ability(c,x+326,20f,5,true)else if(bomb)ability(c,x+326,20f,0,true)else gem(c,x+326,20f,b.ammo,17f+ammoPulse);gem(c,x+365,20f,if(bomb)b.ammo else b.next,9f)
-        label(c,if(b.tricks.armedDynamite)"FUSE"else if(b.tricks.armedShotgun)"SHOT"else if(lightning)"LASER"else if(bomb)"BOMB"else "NOW",x+326,39f,9f,cream);label(c,"NEXT",x+365,39f,8f,cream)
+        rect(c,x+301,7f,40f,32f,if(weaponKind==14)0xff385269.toInt()else 0xff9a713b.toInt(),6f)
+        if(weaponKind==14)gem(c,x+321,20f,b.ammo,15f+ammoPulse)else ability(c,x+321,19f,weaponKind,true,15f)
+        gem(c,x+355,20f,if(weaponKind!=14)b.ammo else b.next,9f)
+        label(c,when(weaponKind){12->"FUSE";6->"SHOT";5->"LASER";0->"BOMB";else->"NOW"},x+321,39f,9f,cream,true,true);label(c,if(weaponKind==14)"NEXT"else "BASE",x+355,39f,8f,cream,true,true)
         val held=b.heldKinds()
         // Public read-only inventory; no hidden mystery crate contents.
-        for(k in 0 until DISTINCT_ITEM_CAP){val kind=held.getOrNull(k);val xx=x+390f+k*20.8f
-            rect(c,xx,8f,19f,29f,0xff213b4d.toInt(),4f)
+        for(k in 0 until DISTINCT_ITEM_CAP){val kind=held.getOrNull(k);val xx=x+369f+k*24.8f
+            rect(c,xx,8f,23f,29f,0xff213b4d.toInt(),4f)
             if(kind!=null){val armed=(kind==0&&b.bombSelected)||(kind==5&&b.lightningSelected)||(kind==6&&b.tricks.armedShotgun)||(kind==12&&b.tricks.armedDynamite)
-                if(armed)rect(c,xx,8f,19f,29f,0xffb98843.toInt(),4f)
-                c.save();c.translate(xx+9.5f,19f);c.scale(.54f,.54f);ability(c,0f,0f,kind,true);c.restore()
-                label(c,"×"+b.items(kind),xx+9.5f,35f,8.5f,warmWhite,true,true)
-            }else label(c,"–",xx+9.5f,25f,10f,0xff78909a.toInt())
+                if(armed||weaponKind==kind)rect(c,xx,8f,23f,29f,0xffb98843.toInt(),4f)
+                ability(c,xx+11.5f,18f,kind,true,10.7f)
+                label(c,"×"+b.items(kind),xx+11.5f,35f,10f,warmWhite,true,true)
+            }else label(c,"–",xx+11.5f,25f,10f,0xff78909a.toInt())
         }
         val q=b.tricks
         val effects=listOf("S" to b.shieldTime,"R" to q.reverseTime,"F" to q.freezeTime,"P" to q.fishTime,"M" to (if(q.minePhase==MinePhase.TRIGGERED||q.minePhase==MinePhase.FLOATING)q.mineTime else 0f)).filter{it.second>0f}

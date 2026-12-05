@@ -197,6 +197,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val usedKind=IntArray(2)
     private fun bomb(s:Int)=if(owns(s))selectedBomb[s] else state.boats[s].bombSelected
     private fun zap(s:Int)=if(owns(s))selectedLightning[s] else state.boats[s].lightningSelected
+    private fun displayedWeapon(s:Int):Int{val b=state.boats[s];return when{if(owns(s))selectedDynamite[s]else b.tricks.armedDynamite->12;if(owns(s))selectedShotgun[s]else b.tricks.armedShotgun->6;zap(s)->5;bomb(s)->0;else->14}}
     private val frameInputs=MutableList(2){Input()}
     private var roundSeen=1
     private val choreographer=Choreographer.getInstance()
@@ -499,7 +500,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(b.active){
                 val motion=captains[s]
                 art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
-                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s),barrelScale=FlightPhysics.launchGeometry(s,bx,wy,a,state.time,state.boats[0].water,state.boats[1].water).length/FlightPhysics.MUZZLE,weaponKind=when{if(owns(s))selectedDynamite[s]else b.tricks.armedDynamite->12;if(owns(s))selectedShotgun[s]else b.tricks.armedShotgun->6;zap(s)->5;bomb(s)->0;else->14})
+                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s),barrelScale=FlightPhysics.launchGeometry(s,bx,wy,a,state.time,state.boats[0].water,state.boats[1].water).length/FlightPhysics.MUZZLE,weaponKind=displayedWeapon(s))
                 if(b.shieldTime>0f)art.shield(c,bx,wy,b.shieldTime,b.shieldHits)
                 if(state.time-b.fullAt<1.2f)art.label(c,if(b.fullKind<0)"BELT FULL · USE AN ITEM"else art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s]);art.trickFeedback(c,b,bx,wy,visualTime);if(!gestures[s].active&&useNotice[s]>0f)art.activationPulse(c,usedKind[s],s,bx,wy,useNotice[s])
@@ -535,7 +536,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
         for(s in 0..1)if(impactNotice[s]>0f&&screen()=="play"){val z=state.boats[s].arcade;val message=if(state.boats[s].matchCount>0&&z.combo>=2)"COMBO ×"+z.multiplier+" · "+impactText[s] else if(state.boats[s].matchCount>=7)"GREAT! · "+impactText[s] else impactText[s];art.label(c,message,250f+500f*s,124f-(.95f-impactNotice[s])*9f,18f,0xffffe6a1.toInt(),true,true)}
         // No competitive currency/score meter. Item reveals and timers are localized.
-        for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu",displayedHealth[s],ammoPulse[s]*1.7f,bomb(s),zap(s))
+        for(s in 0..1)art.hud(c,s,state.boats[s],s==1&&mode=="cpu",displayedHealth[s],ammoPulse[s]*1.7f,bomb(s),zap(s),displayedWeapon(s))
         art.panel(c,376f,45f,168f,31f,8f)
         art.label(c,if(mode=="practice")"PRACTICE"else "${state.p1Wins}   ROUND ${state.round}   ${state.p2Wins}",460f,65f,15f,0xffffe2a2.toInt(),true,true)
         art.button(c,548f,44f,78f,32f,"Ⅱ",0xff365e83.toInt())
@@ -620,8 +621,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val color=when{armed->0xdd976127.toInt();shield->0xcc396e87.toInt();enabled->0xb52b5059.toInt();b.items(k)>0->0x80344554.toInt();else->0x42344554}
             art.rect(c,x+5f,439f,cw-10f,30f,0xb5282f40.toInt(),8f);art.rect(c,x+7f,441f,cw-14f,26f,color,6f)
             if(armed||shield)art.rect(c,x+9f,440f,cw-18f,2f,if(shield)0xffa5f2ff.toInt()else 0xffffd260.toInt(),1f)
-            art.ability(c,x+20f,451f,k,enabled||shield)
-            art.label(c,"×"+b.items(k),x+cw-13f,451f,12f,if(enabled||shield)Color.WHITE else 0xffc0cdd0.toInt(),true,true)
+            art.ability(c,x+20f,451f,k,enabled||shield,15f)
+            art.label(c,"×"+b.items(k),x+cw-13f,452f,13f,if(enabled||shield)Color.WHITE else 0xffc0cdd0.toInt(),true,true)
             art.label(c,if(armed)"ARMED"else if(shield)b.shieldHits.toString()+"·"+ceil(b.shieldTime).toInt()+"s" else art.itemName(k),x+cw*.5f,467f,10f,Color.WHITE,true,true)
         }
     }
@@ -641,7 +642,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
         val padX=x+w*boundaries[5]+4f;val padW=w*(1f-boundaries[5])-8f
         val ready=readyToShoot(s)
-        val padColor=if(!ready)0xff465765.toInt()else if(selectedBomb[s])0xff96683c.toInt()else 0xff315873.toInt()
+        val padColor=if(!ready)0xff465765.toInt()else if(displayedWeapon(s)!=14)0xff96683c.toInt()else 0xff315873.toInt()
         art.button(c,padX,480f,padW,67f,"",padColor,g.active)
         val cx=padX+padW*(if(w>=600f&&!g.active).73f else .50f);val cy=511f
         if(!g.active){

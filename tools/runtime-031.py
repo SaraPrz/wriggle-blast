@@ -94,6 +94,8 @@ try:
     click("Dynamite",True,scroll=True);snap("031-dynamite-drill")
     swipe(880,522,880,420,620);time.sleep(.35);snap("031-dynamite-fuse")
     time.sleep(2.4);snap("031-dynamite-impact")
+    tap(68,60);click("Falling objects");snap("031-falling-object-gallery")
+    click("Guitar",True,scroll=True);time.sleep(.4);snap("031-guitar-falling")
     crash_check()
     (out/"status.txt").write_text("PASS: signed APK installed; menu, captain roster, Studio Foley preview, explicit save, persistence and actual Bazooka dispatch, music play/pause, practice and Dynamite drill visited. No physical audio output or subjective acceptance tested.\n")
     print("RUNTIME031 PASS")
