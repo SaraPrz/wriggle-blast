@@ -42,6 +42,22 @@ internal class HarborArt(private val context:android.content.Context) {
         val d=context.getDrawable(id) ?: error("Missing game artwork")
         d.setBounds(0,0,w,h);d.draw(Canvas(bitmap));spriteCache.put(id,bitmap);return bitmap
     }
+    private val newCrew=listOf(1,6,0,4)
+    private fun art031(name:String)=sprite(context.resources.getIdentifier("harbor031_"+name,"drawable",context.packageName),200,200)
+    private fun crew031(c:Canvas,id:Int,face:Int,pose:Int,time:Float,reaction:Float){
+        val q=if(pose==6)1f+.045f*sin(time*13f)else if(pose==7)1f+.045f*sin(time*19f)else 1f
+        c.save();c.scale(1f/q,q,0f,-30f);val bob=if(pose==6)sin(time*12f)*2.5f else sin(time*2.7f)*.7f
+        image(c,art031("captain_"+id),-39f,-69f+bob,39f,9f+bob)
+        image(c,art031("face_"+face.coerceIn(0,7)),-39f,-69f+bob,39f,9f+bob)
+        val fur=when(id){1->0xffdcefe3.toInt();6->0xff50576d.toInt();0->0xfff09a5b.toInt();else->0xff41566d.toInt()}
+        for(sign in -1..1 step 2){
+            val wave=when(pose){6->-14f+sin(time*16f+sign)*8f;7->-11f+sin(time*22f+sign)*13f;3->reaction*7f;2->-4f;else->sin(time*4f+sign)*2f}
+            val ex=sign*31f;val ey=-8f+wave
+            bez(c,ink,10f){moveTo(sign*22f,-17f);quadTo(sign*26f,-14f,ex,ey)}
+            bez(c,fur,7f){moveTo(sign*22f,-17f);quadTo(sign*26f,-14f,ex,ey)}
+            dot(c,ex,ey,4.2f,if(id==4)0xffefb55d.toInt()else fur);line(c,ex-sign*1.6f,ey-1.6f,ex+sign*.8f,ey-1f,0x88ffffff.toInt(),1.1f)
+        };c.restore()
+    }
     private val panorama by lazy { sprite(R.drawable.lagoon_backdrop,1600,896) }
     private val cannon by lazy { sprite(R.drawable.lagoon_cannon,300,144) }
     private fun image(c:Canvas,b:Bitmap,l:Float,t:Float,r:Float,bot:Float,alpha:Int=255){
@@ -246,7 +262,7 @@ internal class HarborArt(private val context:android.content.Context) {
             else->{line(c,37f,36f,59f,57f,mark,5f);line(c,59f,36f,37f,57f,mark,5f);line(c,37f,35f,59f,56f,hi,1.4f)}
         };c.restore()
     }}}
-    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.11f;val bm=tiles[col.coerceIn(0,5)];bitmapRect.set(x-s,y-s,x+s,y+s);solid(Color.WHITE);c.drawBitmap(bm,null,bitmapRect,p)}
+    fun gem(c:Canvas,x:Float,y:Float,col:Int,r:Float=TILE_RADIUS){solid(Color.WHITE);val s=r*1.11f;val bm=art031("tile_"+col.coerceIn(0,5));bitmapRect.set(x-s,y-s,x+s,y+s);solid(Color.WHITE);c.drawBitmap(bm,null,bitmapRect,p)}
     private val matchRing=gemPath(0f,0f,19.5f)
     val colorNames=arrayOf("RED","GREEN","GOLD","BLUE","VIOLET","GRAY")
     fun liveGem(c:Canvas,cell:Cell,t:Float,ammo:Int){
@@ -437,6 +453,8 @@ internal class HarborArt(private val context:android.content.Context) {
     }}}}
     private fun boatLayer(c:Canvas,side:Int,x:Float,y:Float){
         c.save();c.translate(x,y)
+        val newIndex=newCrew.indexOf(side)
+        if(newIndex>=0){image(c,art031("boat_"+newIndex),-49f,-28f,49f,29f);c.restore();return}
         val dark=0xff273b45.toInt();val hull=intArrayOf(0xffce6750.toInt(),0xff3f9290.toInt(),0xffa775ae.toInt(),0xff77a55f.toInt(),0xff4878b3.toInt(),0xff785c98.toInt(),0xff55748c.toInt(),0xffe6a14a.toInt(),0xff9273ba.toInt(),0xff6ba5ae.toInt())[side.coerceIn(0,Captains.names.lastIndex)];val trim=0xfff6d29a.toInt()
         path(c,Path().apply{moveTo(-49f,-13f);lineTo(49f,-13f);quadTo(46f,12f,31f,19f);quadTo(0f,27f,-33f,17f);quadTo(-45f,8f,-49f,-13f);close()},hull,dark,2.8f)
         path(c,Path().apply{moveTo(-43f,5f);quadTo(0f,17f,43f,5f);quadTo(36f,19f,25f,21f);quadTo(0f,27f,-25f,21f);quadTo(-36f,18f,-43f,5f);close()},shade(hull,.75f))
@@ -453,6 +471,7 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     private fun captainLayer(c:Canvas,side:Int,x:Float,y:Float,tilt:Float,face:Int,pose:Int,time:Float,reaction:Float){
         c.save();c.translate(x,y);c.rotate(tilt)
+        if(side in newCrew){crew031(c,side,face,pose,time,reaction);c.restore();return}
         val fur=intArrayOf(0xffe98a52.toInt(),0xffc7e4dc.toInt(),0xffd2a4c7.toInt(),0xff8fc985.toInt(),0xff354d65.toInt(),0xffeac1a0.toInt(),0xff48505f.toInt(),0xffffd66b.toInt(),0xffb59ad8.toInt(),0xffe4e6ed.toInt())[side.coerceIn(0,Captains.names.lastIndex)];val pale=0xffffecd5.toInt()
         when(side){
             0->{path(c,Path().apply{moveTo(13f,-3f);quadTo(39f,-12f,34f,9f);quadTo(24f,20f,10f,9f);close()},fur,ink,2f);oval(c,26f,-4f,10f,10f,pale);ellipse(c,-17f,-21f,34f,33f,fur);oval(c,-10f,-11f,20f,19f,pale)}
@@ -563,7 +582,7 @@ internal class HarborArt(private val context:android.content.Context) {
         dot(c,x,y,r+2,0xff3d3035.toInt());dot(c,x,y,r,0xffdfb76d.toInt())
         c.save();val clip=Path().apply{addCircle(x,y,r-2,Path.Direction.CW)};c.clipPath(clip)
         dot(c,x,y,r-2,if(side==0)0xffb95d46.toInt()else 0xff478baa.toInt())
-        bitmapRect.set(x-r,y-r,x+r,y+r);solid(Color.WHITE);c.drawBitmap(heads[side][0],null,bitmapRect,p)
+        if(side in newCrew){image(c,art031("captain_"+side),x-r,y-r,x+r,y+r);image(c,art031("face_0"),x-r,y-r,x+r,y+r)}else{bitmapRect.set(x-r,y-r,x+r,y+r);solid(Color.WHITE);c.drawBitmap(heads[side][0],null,bitmapRect,p)}
         c.restore()
     }
     fun homeBackdrop(c:Canvas,t:Float){
