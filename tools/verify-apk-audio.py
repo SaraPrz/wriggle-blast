@@ -134,6 +134,14 @@ with zipfile.ZipFile(apk_path) as apk:
     assert entries==set(mapping),"Sound Studio manifest differs from packaged raw resource mapping"
     for key in ["gate_open","gate_close","gate_relocate","freeze_activate","freeze_expire","mystery_collection","mystery_open","mystery_reveal","snatch_activate","snatch_transfer","snatch_rejected","shield_activate","heal_activate","reverse_activate","piranha_activate","fish_contact"]:
         assert "wb30_"+key in entries,key
+    authored031=["gate_open","gate_close","gate_relocate","cannon_fire","cannon_reload","bomb_launch","bomb_explosion","shotgun_fire","shotgun_hit","laser_fire","laser_cut","dynamite_launch","dynamite_fuse","dynamite_explosion","meteor_warning","meteor_descent","meteor_impact","mine_activate","mine_splash","mine_fuse","mine_explosion","piranha_activate","fish_armed","fish_contact","freeze_activate","freeze_expire","reverse_activate","reverse_expire","shield_activate","shield_absorb","shield_break","heal_activate","mystery_collection","mystery_open","mystery_reveal","block_match_small","block_match_medium","block_match_large","block_recolor","projectile_bounce","direct_hit","small_splash","block_water_impact","button_tap","victory_jingle","defeat_jingle"]
+    assert all("wb31_"+key in entries for key in authored031)
+    for key in authored031:
+        raw=subprocess.check_output(["ffmpeg","-v","error","-i","pipe:0","-ac","1","-ar","44100","-f","s16le","-"],input=apk.read(resource("wb31_"+key)))
+        samples=array.array("h");samples.frombytes(raw)
+        duration=len(samples)/44100;rms=math.sqrt(sum(x*x for x in samples)/len(samples))/32768;peak=max(abs(x) for x in samples)/32768
+        assert .05<duration<2 and .008<rms<.22 and peak<.999,(key,duration,rms,peak)
+    print("CARTOON031 APK verified",len(authored031),"authored event cues")
     choices=pathlib.Path("app/src/main/java/com/wriggleblast/game/ArcadeMotion.kt").read_text().split("internal object CueChoices",1)[1]
     declared=re.findall(r'"([^"]+)"\s+to\s+listOf\(([^)]*)\)',choices)
     for event,values in declared:
