@@ -604,6 +604,8 @@ internal class HarborArt(private val context:android.content.Context) {
             8->{for(i in 0..7){val q=i*PI/4;val dx=cos(q).toFloat();val dy=sin(q).toFloat();line(c,dx*7f,dy*7f,dx*13f,dy*13f,dark,5f);dot(c,dx*13f,dy*13f,2.5f,color)};ellipse(c,-10f,-10f,20f,20f,0xff6b637f.toInt(),dark);oval(c,-5f,-6f,6f,4f,0xffbab4ce.toInt());rect(c,-4f,-11f,8f,5f,dark,2f);dot(c,0f,-9f,2.8f,0xffff775a.toInt());dot(c,-1f,-10f,1.1f,Color.WHITE)}
             9->{bez(c,dark,6f){moveTo(-12f,-4f);quadTo(-10f,-12f,7f,-8f)};bez(c,color,3.5f){moveTo(-12f,-4f);quadTo(-10f,-12f,7f,-8f)};path(c,poly(5f,-14f,14f,-6f,4f,-1f),color,dark,1.4f);bez(c,dark,6f){moveTo(12f,4f);quadTo(10f,12f,-7f,8f)};bez(c,light,3.5f){moveTo(12f,4f);quadTo(10f,12f,-7f,8f)};path(c,poly(-5f,14f,-14f,6f,-4f,1f),light,dark,1.4f)}
             10->{for(i in 0..2){val q=i*PI/3;val dx=cos(q).toFloat();val dy=sin(q).toFloat();line(c,-dx*13f,-dy*13f,dx*13f,dy*13f,dark,5f);line(c,-dx*12f,-dy*12f,dx*12f,dy*12f,color,3f);for(sign in -1..1 step 2){line(c,dx*sign*8f,dy*sign*8f,dx*sign*4f-dy*5f,dy*sign*4f+dx*5f,light,2f);line(c,dx*sign*8f,dy*sign*8f,dx*sign*4f+dy*5f,dy*sign*4f-dx*5f,light,2f)}};dot(c,0f,0f,4f,Color.WHITE)}
+            12->{for(i in -1..1){rect(c,i*7f-4f,-11f,8f,23f,dark,3f);rect(c,i*7f-2.8f,-9f,5.6f,19f,0xffdb5244.toInt(),2f);line(c,i*7f-1.6f,-7f,i*7f-1.6f,8f,0xffffa28b.toInt(),1.2f)};rect(c,-13f,-3f,26f,5f,0xffe8cb85.toInt(),1f);bez(c,dark,2f){moveTo(0f,-11f);quadTo(3f,-19f,9f,-13f)};dot(c,10f,-13f,3f,0xffffbd5e.toInt())}
+            13->{path(c,poly(-4f,-13f,-12f,2f,-10f,11f,4f,15f,13f,6f,11f,-4f,5f,-7f,9f,-17f,0f,-9f),0xffffa74b.toInt(),dark,1.8f);ellipse(c,-8f,-2f,19f,17f,0xff735464.toInt(),dark);oval(c,-3f,1f,5f,4f,0xffc7a7a5.toInt());dot(c,5f,8f,2.4f,0xff493d51.toInt())}
             11->{path(c,poly(-14f,-6f,-6f,-14f,1f,-8f,-5f,-2f,10f,-2f,10f,-8f,16f,0f,10f,8f,10f,2f,-4f,2f,1f,9f,-6f,14f,-14f,6f),color,dark,1.8f);dot(c,-9f,0f,3f,light)}
         }
     }
@@ -626,7 +628,9 @@ internal class HarborArt(private val context:android.content.Context) {
         solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawCircle(x,y,10f,p);p.style=Paint.Style.FILL
         for(i in 0..3){val a=i*PI/2;val dx=cos(a).toFloat();val dy=sin(a).toFloat();line(c,x+dx*13,y+dy*13,x+dx*17,y+dy*17,col,1.8f)}
     }
+    fun meteor(c:Canvas,m:Meteor,water:Float){target(c,m.x,water-10f,0xffffc269.toInt());if(m.wait>0f){label(c,"METEOR",m.x,water-32f,11f,0xffffd09a.toInt(),true,true);return};for(i in 1..5)dot(c,m.x,m.y-i*10f,11f-i*1.6f,alpha(0xffffa64b.toInt(),.8f-i*.12f));c.save();c.translate(m.x,m.y);c.scale(1.35f,1.35f);paintItem(c,13);c.restore()}
     fun projectile(c:Canvas,s:Shot){
+        if(s.dynamite){c.save();c.translate(s.x,s.y);c.rotate(if(s.resting)12f else s.age*190f);c.scale(.75f,.75f);paintItem(c,12);c.restore();val left=(DYNAMITE_FUSE-s.age).coerceAtLeast(0f);label(c,"%.1f".format(java.util.Locale.US,left),s.x,s.y-19f,11f,0xffffd893.toInt(),true,true);dot(c,s.x+7f,s.y-7f,2f+1.4f*abs(sin(s.age*40f)),0xffffefac.toInt());return}
         val color=if(s.lightning)0xffa5f2ff.toInt()else if(s.bomb)0xffeec060.toInt()else gems[s.color.coerceIn(0,5)]
         for(i in 6 downTo 1){
             val f=i/6f;val dt=min(s.age,.010f*i);val x=s.x-s.vx*dt;val y=s.y-s.vy*dt+.5f*G*dt*dt

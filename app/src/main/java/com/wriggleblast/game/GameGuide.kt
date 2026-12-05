@@ -70,16 +70,16 @@ private class GameGuideView(context:Context,private val close:()->Unit):View(con
             }
             2->{
                 art.supply(c,130f,181f,-1);text(c,"Question-mark blocks release mystery crates.",190f,186f,24f,gold)
-                art.mysteryCrate(c,130f,242f);text(c,"Catch the crate to reveal one of 12 items.",190f,249f)
+                art.mysteryCrate(c,130f,242f);text(c,"Catch the crate to reveal one of 13 items.",190f,249f)
                 text(c,"Your belt holds five types, two charges each.",100f,309f,23f)
                 text(c,"Tap a utility even during cannon reload.",100f,344f)
                 text(c,"Tap an aimed item, then drag and release to shoot.",100f,375f)
                 text(c,"Both HUDs show held items and quantities, not hidden crates.",100f,407f,18f)
-                text(c,"Practice → ITEM LAB: equip, test and replay all 12.",100f,439f,20f,gold)
+                text(c,"Practice → DRILLS: equip, test and replay all 13.",100f,439f,20f,gold)
             }
             in 3..6->{
-                val ids=when(page){3->listOf(0,5,6);4->listOf(2,3,4);5->listOf(1,7,8,11);else->listOf(9,10)}
-                val tips=mapOf(0 to "Aim then fire. Clears blocks regardless of color.",5 to "Aim then fire. Cuts a line; blocks can stop it.",6 to "Aim then fire. Short, broad impact.",2 to "Tap when damaged; no charge spent at full HP.",3 to "Tap to lower your own water; does not hurt rival.",4 to "Tap before danger; two hits or 11s, then expires.",11 to "Steal one unarmed charge; 8s rival theft protection.",1 to "Tap to raise rival water by up to 35 units.",7 to "Move away from the approaching fish; Shield can absorb.",8 to "Solid mine: touch starts 1.75s fuse. Retreat beyond 85.",9 to "Tap to reverse both controls for 2.5s; 8s shared immunity.",10 to "Tap to freeze rival for 3s; 8s shared control immunity.")
+                val ids=when(page){3->listOf(0,5,6,12);4->listOf(2,3,4);5->listOf(1,7,8,13);else->listOf(9,10)}
+                val tips=mapOf(0 to "Aim then fire. Clears blocks regardless of color.",5 to "Aim then fire. Cuts a line; blocks can stop it.",6 to "Aim then fire. Short, broad impact.",2 to "Tap when damaged; no charge spent at full HP.",3 to "Tap to lower your own water; does not hurt rival.",4 to "Tap before danger; two hits or 11s, then expires.",12 to "Lob a timed explosive; wait for its fuse.",13 to "Three warned impacts; move away from targets.",1 to "Tap to raise rival water by up to 35 units.",7 to "Move away from the approaching fish; Shield can absorb.",8 to "Solid mine: touch starts 1.75s fuse. Retreat beyond 85.",9 to "Tap to reverse both controls for 2.5s; 8s shared immunity.",10 to "Tap to freeze rival for 3s; 8s shared control immunity.")
                 for((row,id) in ids.withIndex()){val it=Item.values()[id];val y=150f+row*75f
                     art.panel(c,91f,y-9f,818f,68f,9f);art.ability(c,125f,y+21f,id,true)
                     text(c,it.title+" · "+it.target,158f,y+12f,19f,gold)
@@ -136,7 +136,7 @@ internal fun showBoardGallery(context:Context,practice:(Int)->Unit){
             art.panel(c,503f,62f,472f,415f,18f);art.label(c,BoardLayouts.names[selected],739f,99f,26f,0xffffe6af.toInt(),true,true)
             board(c,selected,545f,126f,.86f)
             art.label(c,BoardLayouts.family(selected)+" · "+(if(variation==0)"AUTHORED" else "VARIATION "+variation)+" · MYSTERY CRATES",739f,342f,15f,Color.WHITE,true,true)
-            art.mysteryCrate(c,615f,382f);art.label(c,"Catch and discover one of 12 items",770f,389f,16f,Color.WHITE)
+            art.mysteryCrate(c,615f,382f);art.label(c,"Catch and discover one of 13 items",770f,389f,16f,Color.WHITE)
             art.menuPill(c,531f,414f,203f,48f,"PLAY THIS BOARD",0xff5e9d72.toInt(),16f);art.menuPill(c,742f,414f,205f,48f,"VARIATION",0xff548aa6.toInt(),17f);art.menuPill(c,503f,498f,250f,43f,"RANDOM BOARD",0xffb17b42.toInt(),16f)
             art.menuPill(c,24f,498f,135f,43f,"← PREV",0xff41677f.toInt(),15f);art.label(c,(page+1).toString()+" / "+((boards.size+5)/6),235f,526f,18f,Color.WHITE);art.menuPill(c,311f,498f,135f,43f,"NEXT →",0xff41677f.toInt(),15f);art.menuPill(c,778f,498f,197f,43f,"CLOSE",0xff41677f.toInt(),16f);c.restore()
         }
