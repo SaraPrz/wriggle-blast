@@ -1,3 +1,4 @@
+import hashlib
 #!/usr/bin/env python3
 """Verify the compiled Android raw resource mapping and actual signed APK audio."""
 import array, concurrent.futures, hashlib, json, math, os, pathlib, re, subprocess, sys, tempfile, zipfile
@@ -149,3 +150,20 @@ with zipfile.ZipFile(apk_path) as apk:
         assert len(candidates)>=2 and len(set(candidates))==len(candidates),event
         assert set(candidates)<=entries,(event,set(candidates)-entries)
     print("STUDIO030 APK metadata rows",len(rows),"missing=0", "candidate events",len(declared),"Carefree absent", "active music=8")
+
+# Verify acquired Foley against exact packaged output bytes, metadata and source provenance.
+with zipfile.ZipFile(apk_path) as apk:
+    foley=json.loads(apk.read("assets/foley031/provenance.json"))
+    assert foley["supplied_sources"]==15 and foley["candidate_count"]>0
+    n=0
+    for s in foley["sources"]:
+        if s["status"]!="verified_bytes_and_decoded":continue
+        assert s["license_url"].rstrip("/").replace("http://","https://")=="https://creativecommons.org/publicdomain/zero/1.0"
+        assert len(s["sha256"])==64 and s["approval"]=="UNREVIEWED"
+        for x in s["outputs"]:
+            b=apk.read(resource(x["resource"]))
+            assert hashlib.sha256(b).hexdigest()==x["sha256"]
+            assert x["audio"]["codec"]=="vorbis" and x["audio"]["sample_rate"]==44100 and x["audio"]["channels"]==1
+            n+=1
+    assert n==foley["candidate_count"]
+    print("FOLEY031 APK provenance verified",n,"unreviewed candidates")

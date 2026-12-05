@@ -6,7 +6,10 @@ fun main(){
     val pack=linkedMapOf<String,List<String>>()
     for((file,prefix) in listOf("original_audio/catalog.tsv" to "","revised_audio/catalog.tsv" to "revised_"))File(base,file).forEachLine{line->val parts=line.split('\t');if(parts.size==7)pack[prefix+parts[0]]=parts[6].split(',')}
     val music=PackAudioRules.musicIds.associateWith{PackAudioRules.musicResource(it)}
-    val rows=StudioCatalog(raw,pack,music,music.keys.toList()).entries
+    val foley=linkedMapOf<String,MutableList<String>>()
+    File(base,"foley031/candidates.tsv").forEachLine{val p=it.split('\t');if(p.size==6)foley.getOrPut(p[0]){mutableListOf()}.add(p[1])}
+    val rows=StudioCatalog(raw,pack,music,music.keys.toList(),foley).entries
+    check(foley.values.flatten().all{a->rows.any{a in it.assets}})
     val eventKeys=StudioRules.events(StudioRules.importantKeys,StudioRules.fallKeys,StudioRules.polishKeys,StudioRules.packEvents.toList())
     val active=rows.filter{it.id in eventKeys&&!it.id.startsWith("turbo_")&&!it.id.startsWith("snatch_")}
     val missing=active.filter{e->e.assets.none{it in raw}}.map{it.id}

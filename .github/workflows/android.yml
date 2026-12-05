@@ -15,6 +15,7 @@ on:
       - 'tools/package-audio.py'
       - 'tools/audio-029.py'
       - 'tools/audio-030.py'
+      - 'tools/foley-031.py'
       - 'tools/runtime-031.py'
       - 'tools/original-audio.py'
       - 'tools/verify-apk-audio.py'
@@ -115,8 +116,20 @@ jobs:
           ffmpeg -v error -y -f lavfi -i sine=frequency=440:duration=0.2 -af loudnorm=I=-22:TP=-3:LRA=10 -c:a libvorbis "$RUNNER_TEMP/ffmpeg-smoke.ogg"
           ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$RUNNER_TEMP/ffmpeg-smoke.ogg"
           ffmpeg -v error -i "$RUNNER_TEMP/ffmpeg-smoke.ogg" -f null -
+      - name: Cache public Foley source downloads
+        uses: actions/cache@v4
+        with:
+          path: .foley-cache
+          key: foley031-sources-${{ hashFiles('audio-packs/foley031/*.json') }}
       - name: Package licensed audio and verify decoding
         run: python3 tools/package-audio.py
+      - name: Upload source verification and waveform evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v031-foley-evidence-${{ github.run_number }}
+          path: foley-evidence/
+          if-no-files-found: ignore
       - name: Audit actual Sound Studio catalog
         run: java -cp "$RUNNER_TEMP/wriggle-core.jar" com.wriggleblast.game.StudioCatalogAuditKt
       - name: Require persistent signing identity

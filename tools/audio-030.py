@@ -1390,6 +1390,8 @@ AUTHORED_031={
 }
 for key,spec in AUTHORED_031.items():authored(key,spec)
 
+subprocess.run(["python3","tools/foley-031.py"],check=True)
+
 # No longer package the removed track even if a cached checkout contains it.
 (OUT/"harbor_theme_2.ogg").unlink(missing_ok=True)
 def metadata(path):

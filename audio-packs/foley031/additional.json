@@ -1,0 +1,119 @@
+[
+  {
+    "id": "metal_rail",
+    "title": "R09-32-Clanking and Rolling.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Machines_1",
+    "download_url": "https://archive.org/download/Red_Library_Machines_1/R09-32-Clanking%20and%20Rolling.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "gate_relocate"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "metal_drag",
+    "title": "R18-02-Metal Drag for Fantasy.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Sci-Fi",
+    "download_url": "https://archive.org/download/Red_Library_Sci-Fi/R18-02-Metal%20Drag%20for%20Fantasy.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "gate_open"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "match_strike",
+    "title": "R16-13-Match Being Struck and Lit.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_1",
+    "download_url": "https://archive.org/download/Red_Library_Foley_Props_1/R16-13-Match%20Being%20Struck%20and%20Lit.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "dynamite_fuse"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "coins",
+    "title": "R15-81-Metal Clanking Coins.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_1",
+    "download_url": "https://archive.org/download/Red_Library_Foley_Props_1/R15-81-Metal%20Clanking%20Coins.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "mystery_reveal"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "bottle_clink",
+    "title": "R15-86-Clinking and Bottle Down.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_1",
+    "download_url": "https://archive.org/download/Red_Library_Foley_Props_1/R15-86-Clinking%20and%20Bottle%20Down.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "shield_absorb"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "crunch",
+    "title": "R04-38-Crackling and Crunching.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_4",
+    "download_url": "https://archive.org/download/Red_Library_Foley_Props_4/R04-38-Crackling%20and%20Crunching.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "fish_contact"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "finger_snap",
+    "title": "R09-69-Finger Snapping.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_4",
+    "download_url": "https://archive.org/download/Red_Library_Foley_Props_4/R09-69-Finger%20Snapping.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "button_tap"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "human_laugh",
+    "title": "R16-04-Man Laughing.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Voices_Men_2",
+    "download_url": "https://archive.org/download/Red_Library_Voices_Men_2/R16-04-Man%20Laughing.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "character_reaction"
+    ],
+    "approval_status": "unreviewed candidate"
+  },
+  {
+    "id": "human_grunt",
+    "title": "R19-16-Male Grunts.wav",
+    "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+    "source_item_page": "https://archive.org/details/Red_Library_Voices_Men_2",
+    "download_url": "https://archive.org/download/Red_Library_Voices_Men_2/R19-16-Male%20Grunts.wav",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "gameplay_events": [
+      "character_reaction"
+    ],
+    "approval_status": "unreviewed candidate"
+  }
+]

@@ -22,7 +22,7 @@ internal object StudioRules {
 }
 
 internal data class StudioEntry(val id:String,val title:String,val category:String,val assets:List<String>,val selectable:Boolean=false,val changed:Boolean=false)
-internal class StudioCatalog(private val allRaw:Set<String>,private val pack:Map<String,List<String>>,private val music:Map<String,String>,private val musicTitles:List<String>){
+internal class StudioCatalog(private val allRaw:Set<String>,private val pack:Map<String,List<String>>,private val music:Map<String,String>,private val musicTitles:List<String>,private val foley:Map<String,List<String>> = emptyMap()){
     private val falls=StudioRules.fallKeys
     private val important=StudioRules.importantKeys
     private val polish=StudioRules.polishKeys
@@ -51,9 +51,10 @@ internal class StudioCatalog(private val allRaw:Set<String>,private val pack:Map
             val direct=if(key in falls)listOf("wb29_"+key)else listOf("wb30_"+key,"wb28_"+key,"wb27_"+key,"wb26_"+key).filter{it in allRaw}
             val fallback=(legacy.indices.filter{legacy[it]==key}+listOfNotNull(StudioRules.fallbackIndices[key])).distinct().flatMap{i->listOf("fx_"+i,"alt_"+i,"original_"+i,"pack_fx_"+i).filter{it in allRaw}}
             val snatch=when(key){"snatch_activate"->listOf("fx_10");"snatch_transfer"->listOf("alt_3","fx_3");else->emptyList()}
-            val assets=(candidates+direct+pack[key].orEmpty()+pack["revised_"+key].orEmpty()+fallback+snatch).distinct()
+            val assets=(candidates+direct+pack[key].orEmpty()+pack["revised_"+key].orEmpty()+fallback+snatch+foley[key].orEmpty().filter{it in allRaw}).distinct()
             add(key,title(key),if(key.startsWith("turbo_")||key.startsWith("snatch_"))"Legacy & reference"else category(key),assets,StudioRules.selectable(key),candidates.any{it.startsWith("wb30_")})
         }
+        for((key,assets) in foley)if(key !in events)add("foley:"+key,title(key),if(key.startsWith("character_"))"Characters"else "Legacy & reference",assets.filter{it in allRaw})
         for((key,assets) in pack)if(key !in events&&key !in music.keys&&assets.none{it== "harbor_theme_2"}){
             val species=PackAudioRules.species.indexOfFirst{key.startsWith(it+"_")||key.endsWith("_"+it)&&key.startsWith("sink_vox_")}
             val voice=species>=0

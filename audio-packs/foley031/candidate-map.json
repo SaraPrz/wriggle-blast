@@ -1,0 +1,265 @@
+{
+  "gate_creaky_wood_slam": [
+    [
+      "gate_close",
+      0.45,
+      1.08,
+      100
+    ]
+  ],
+  "gate_drawer_slide": [
+    [
+      "gate_open",
+      0.5,
+      1.15,
+      95
+    ],
+    [
+      "gate_relocate",
+      0.85,
+      1.1,
+      95
+    ]
+  ],
+  "rail_drag_wood_box": [
+    [
+      "gate_relocate",
+      0.8,
+      1.1,
+      140
+    ]
+  ],
+  "weapon_whistle_and_hit": [
+    [
+      "meteor_descent",
+      0.6,
+      1.1,
+      90
+    ],
+    [
+      "direct_hit",
+      0.24,
+      1.14,
+      75
+    ]
+  ],
+  "explosion_short_debris": [
+    [
+      "bomb_explosion",
+      0.65,
+      1.2,
+      65
+    ]
+  ],
+  "explosion_booming_blast": [
+    [
+      "dynamite_explosion",
+      0.83,
+      1.12,
+      45
+    ]
+  ],
+  "sci_fi_ray_gun_explosion": [
+    [
+      "laser_fire",
+      0.38,
+      1.1,
+      95
+    ]
+  ],
+  "instrument_piano_key_01": [],
+  "instrument_huge_drum": [
+    [
+      "meteor_impact",
+      0.46,
+      1.12,
+      55
+    ],
+    [
+      "drums_impact",
+      0.55,
+      1.05,
+      60
+    ]
+  ],
+  "block_wood_sticks_break": [
+    [
+      "block_match_small",
+      0.23,
+      1.1,
+      100
+    ],
+    [
+      "block_match_medium",
+      0.34,
+      1.03,
+      95
+    ]
+  ],
+  "block_chop_smash_wood": [
+    [
+      "block_match_large",
+      0.45,
+      1.1,
+      90
+    ]
+  ],
+  "crate_open_can_latch": [
+    [
+      "mystery_open",
+      0.3,
+      1.12,
+      100
+    ]
+  ],
+  "crate_pop_balloon": [
+    [
+      "mystery_collection",
+      0.22,
+      1.1,
+      100
+    ],
+    [
+      "cannon_fire",
+      0.22,
+      0.92,
+      70
+    ]
+  ],
+  "water_splash_main": [
+    [
+      "small_splash",
+      0.32,
+      1.08,
+      90
+    ],
+    [
+      "block_water_impact",
+      0.25,
+      1.18,
+      100
+    ],
+    [
+      "mine_splash",
+      0.39,
+      0.94,
+      80
+    ]
+  ],
+  "water_swimming_agitation": [
+    [
+      "fish_armed",
+      0.55,
+      1.08,
+      90
+    ],
+    [
+      "piranha_activate",
+      0.43,
+      1.18,
+      90
+    ]
+  ],
+  "metal_rail": [
+    [
+      "gate_relocate",
+      1.02,
+      1.02,
+      90
+    ]
+  ],
+  "metal_drag": [
+    [
+      "gate_open",
+      0.43,
+      1.15,
+      110
+    ]
+  ],
+  "match_strike": [
+    [
+      "dynamite_fuse",
+      0.85,
+      1.02,
+      120
+    ]
+  ],
+  "coins": [
+    [
+      "mystery_reveal",
+      0.42,
+      1.12,
+      110
+    ],
+    [
+      "heal_activate",
+      0.45,
+      1.18,
+      100
+    ]
+  ],
+  "bottle_clink": [
+    [
+      "shield_absorb",
+      0.3,
+      1.06,
+      110
+    ],
+    [
+      "shield_activate",
+      0.44,
+      1.06,
+      100
+    ]
+  ],
+  "crunch": [
+    [
+      "fish_contact",
+      0.23,
+      1.04,
+      100
+    ],
+    [
+      "freeze_activate",
+      0.45,
+      1.13,
+      120
+    ],
+    [
+      "freeze_expire",
+      0.34,
+      1.19,
+      110
+    ],
+    [
+      "shield_break",
+      0.29,
+      1.1,
+      100
+    ]
+  ],
+  "finger_snap": [
+    [
+      "button_tap",
+      0.13,
+      1.1,
+      120
+    ]
+  ],
+  "human_laugh": [
+    [
+      "character_joy_reference",
+      0.9,
+      1,
+      80
+    ]
+  ],
+  "human_grunt": [
+    [
+      "character_effort_reference",
+      0.6,
+      1,
+      80
+    ]
+  ]
+}

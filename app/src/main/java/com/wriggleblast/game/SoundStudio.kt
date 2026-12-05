@@ -50,7 +50,9 @@ internal class SoundStudio(
         for((file,prefix) in listOf("original_audio/catalog.tsv" to "","revised_audio/catalog.tsv" to "revised_")){
             ctx.assets.open(file).bufferedReader().useLines{lines->lines.forEach{line->val parts=line.split('\t');if(parts.size==7)pack[prefix+parts[0]]=parts[6].split(',')}}
         }
-        entries+=StudioCatalog(allRaw,pack,music,musicTitles).entries
+        val foley=linkedMapOf<String,MutableList<String>>()
+        try{ctx.assets.open("foley031/candidates.tsv").bufferedReader().useLines{lines->lines.forEach{val p=it.split('\t');if(p.size==6&&p[1] in allRaw)foley.getOrPut(p[0]){mutableListOf()}.add(p[1])}}}catch(_:Exception){}
+        entries+=StudioCatalog(allRaw,pack,music,musicTitles,foley).entries
     }
     private fun dp(value:Int)=(value*ctx.resources.displayMetrics.density+.5f).toInt()
     private fun label(text:String,size:Float=14f)=TextView(ctx).apply{
@@ -70,6 +72,7 @@ internal class SoundStudio(
         val root=column().apply{setPadding(dp(10),dp(4),dp(10),dp(4));setBackgroundColor(0xff183646.toInt())}
         val head=row();head.gravity=android.view.Gravity.CENTER_VERTICAL
         head.addView(label("Sound Studio",22f),LinearLayout.LayoutParams(0,-2,1f))
+        head.addView(button("Foley previews"){foleyPreview()})
         head.addView(button("Copy Feedback"){export(false)})
         head.addView(button("Back"){close()});root.addView(head)
         val strip=HorizontalScrollView(ctx).apply{isHorizontalScrollBarEnabled=false}
@@ -88,6 +91,12 @@ internal class SoundStudio(
         list.setOnItemClickListener{_,_,index,_->visible.getOrNull(index)?.let{openEntry(it)}}
         dialog.setContentView(root);dialog.setOnDismissListener{stop();isolate(false);closed()}
         dialog.show();dialog.window?.setLayout(-1,-1);isolate(true);changeCategory(category)
+    }
+    private fun foleyPreview(){
+        val choices=visible.flatMap{e->e.assets.filter{it.startsWith("foley031_")&&it in allRaw}.map{e to it}}
+        if(choices.isEmpty()){status.text="No verified Foley alternatives in this category";return}
+        stop()
+        android.app.AlertDialog.Builder(ctx).setTitle("Recorded Foley · unreviewed").setItems(choices.map{StudioBrowserRules.name(it.first)+" — "+it.second.removePrefix("foley031_")}.toTypedArray()){_,i->val(e,a)=choices[i];openEntry(e);asset=a;render();audition(a)}.setNegativeButton("Back",null).show()
     }
     private fun changeCategory(next:String){
         stop();category=next;query=""
@@ -173,7 +182,7 @@ internal class SoundStudio(
             detail.addView(CheckBox(ctx).apply{text="Heard in live gameplay";isChecked=prefs.getBoolean(k+".confirmed",false);setOnCheckedChangeListener{_,checked->prefs.edit().putBoolean(k+".confirmed",checked).apply();refreshList()}})
         }
     }
-    private fun assetMeta(name:String):String="Asset: "+name+(metadata[name]?.let{" · "+"%.2f".format(java.util.Locale.US,it.first)+"s"}?:"")+(if(name in allRaw)""else " · unavailable")
+    private fun assetMeta(name:String):String=(if(name.startsWith("foley031_"))"Recorded Foley · unreviewed | "else "")+"Asset: "+name+(metadata[name]?.let{" · "+"%.2f".format(java.util.Locale.US,it.first)+"s"}?:"")+(if(name in allRaw)""else " · unavailable")
     private fun releasePlayer(){player?.release();player=null;auditionFile?.delete();auditionFile=null}
     private fun audition(name:String,cycle:Boolean=false,review:StudioEntry?=current){
         if(!cycle)stop()else{generation++;releasePlayer()}

@@ -1,0 +1,327 @@
+{
+  "schema_version": "1.0.0",
+  "target_project": "Wriggle Blast v0.31 (Android)",
+  "notes": {
+    "listening_status": "UNAUDITIONED_METADATA_ONLY — Do not assume unverified durations or acoustic balance without inspecting downloaded files via ffprobe/FFmpeg.",
+    "archive_download_pattern": "https://archive.org/download/{archive_item_id}/{url_encoded_filename}",
+    "avoided_items": [
+      "Freesound authenticated downloads",
+      "Generic Kenney packs",
+      "Horror/military/creepy/retro-beep assets",
+      "Unverified/fabricated durations"
+    ],
+    "verification": "Archive collection pages list CC0 1.0 and named download files. Actual byte downloads, checksums, duration and audition not performed. Verify licenses, exact downloadable files, audio integrity and suitability before inclusion.",
+    "integration_policy": "Candidate sources only; no automatic replacement of approved gameplay sounds. Preserve original duck Quack and accepted piano, safe and tire sounds. Optional preview in Sound Studio. No separate APK release.",
+    "processing_policy": "Processing recipes are suggestions, not measured settings. Inspect waveforms, select clean takes, preserve transients, measure peaks and compare perceptual loudness; do not blindly normalize very short clips by integrated LUFS.",
+    "coverage_gaps": [
+      "character reactions",
+      "piranha bite",
+      "freeze and thaw",
+      "shield",
+      "heal",
+      "guitar",
+      "UI pops",
+      "distinct new weapon lifecycle cues"
+    ]
+  },
+  "assets": [
+    {
+      "id": "gate_creaky_wood_slam",
+      "gameplay_events": [
+        "mechanical_gate",
+        "sliding_rails"
+      ],
+      "title": "R09-09-Creaky Wooden Slam",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_1",
+      "download_url": "https://archive.org/download/Red_Library_Foley_Props_1/R09-09-Creaky%20Wooden%20Slam.wav",
+      "output_filename": "gate_wooden_slam.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Wooden slam with creak from Red Library: Foley Props 1.",
+      "recommended_processing": "Trim quiet lead/trail with silenceremove, apply high-pass filter at 110 Hz, pitch up +2 to +4 semitones (asetrate/aresample) for snappy puzzle-gate motion, normalize peak to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "gate_drawer_slide",
+      "gameplay_events": [
+        "mechanical_gate",
+        "sliding_rails",
+        "gears_pulleys"
+      ],
+      "title": "R16-38-Drawers Open Shut",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_1",
+      "download_url": "https://archive.org/download/Red_Library_Foley_Props_1/R16-38-Drawers%20Open%20Shut.wav",
+      "output_filename": "gate_drawer_slide.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Sliding drawer open and shut foley from Red Library: Foley Props 1.",
+      "recommended_processing": "Slice individual slide/shut takes, speed up 1.25x-1.4x with asetrate+aresample for mechanical rail responsiveness, trim to zero-crossings, peak limit to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "rail_drag_wood_box",
+      "gameplay_events": [
+        "sliding_rails",
+        "gears_pulleys"
+      ],
+      "title": "R18-33-Drag Wood Box on Wood Floor",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_2",
+      "download_url": "https://archive.org/download/Red_Library_Foley_Props_2/R18-33-Drag%20Wood%20Box%20on%20Wood%20Floor.wav",
+      "output_filename": "rail_wood_slide.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Wooden box dragged on a wooden surface from Red Library: Foley Props 2.",
+      "recommended_processing": "Extract cleanest sliding segment, apply bandpass 180 Hz-4500 Hz, gently compress (acompressor), and normalize to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "weapon_whistle_and_hit",
+      "gameplay_events": [
+        "weapon_firing",
+        "cartoon_explosion"
+      ],
+      "title": "R09-51-Long Whistle and Hit",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Explosions",
+      "download_url": "https://archive.org/download/Red_Library_Explosions/R09-51-Long%20Whistle%20and%20Hit.wav",
+      "output_filename": "weapon_whistle_hit.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Projectile whistle followed by an impact hit from Red Library: Explosions.",
+      "recommended_processing": "Optionally split whistle launch and hit impact; trim trailing silence, apply soft limiting (alimiter level=-1.0dB).",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "explosion_short_debris",
+      "gameplay_events": [
+        "cartoon_explosion",
+        "block_destruction"
+      ],
+      "title": "R09-49-Short Explosion with Debris",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Explosions",
+      "download_url": "https://archive.org/download/Red_Library_Explosions/R09-49-Short%20Explosion%20with%20Debris.wav",
+      "output_filename": "explosion_short_debris.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Short explosion with debris from Red Library: Explosions.",
+      "recommended_processing": "Trim tail to ~1.0-1.5s after auditioning, boost mid-punch around 120-250 Hz slightly, apply alimiter at -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "explosion_booming_blast",
+      "gameplay_events": [
+        "cartoon_explosion"
+      ],
+      "title": "R09-47-Booming Blast",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Explosions",
+      "download_url": "https://archive.org/download/Red_Library_Explosions/R09-47-Booming%20Blast.wav",
+      "output_filename": "explosion_booming_blast.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Booming blast recording from Red Library: Explosions.",
+      "recommended_processing": "Trim dead air, apply high-pass at 45 Hz to keep mobile speakers clean, normalize peak to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "sci_fi_ray_gun_explosion",
+      "gameplay_events": [
+        "laser_effect",
+        "weapon_firing"
+      ],
+      "title": "R02-19-Ray Gun and Explosion",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Sci-Fi",
+      "download_url": "https://archive.org/download/Red_Library_Sci-Fi/R02-19-Ray%20Gun%20and%20Explosion.wav",
+      "output_filename": "laser_ray_gun.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Ray gun and explosion sound effect from Red Library: Sci Fi.",
+      "recommended_processing": "Isolate the ray-gun zap segment in FFmpeg, trim silence, and peak-normalize to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "instrument_piano_key_01",
+      "gameplay_events": [
+        "musical_instrument_fall_crash"
+      ],
+      "title": "key01",
+      "creator": "24 piano keys uploader (Internet Archive)",
+      "source_item_page": "https://archive.org/details/24-piano-keys",
+      "download_url": "https://archive.org/download/24-piano-keys/key01.ogg",
+      "output_filename": "piano_key_01.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Single acoustic piano key note (starting from F; uploader notes faint background fire/wind-chimes in collection).",
+      "recommended_processing": "Trim decay tail and any background noise once auditioned; pitch-shift variations for falling/clattering piano accents.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "ogg",
+      "notes": "Original suggested WAV not listed; OGG is listed. Decode only if needed. Background fire/wind chimes noted by uploader. Optional reference only; retain accepted piano sounds."
+    },
+    {
+      "id": "instrument_huge_drum",
+      "gameplay_events": [
+        "musical_instrument_fall_crash",
+        "cartoon_explosion"
+      ],
+      "title": "R29-58-Huge Drum or Fantasy Footsteps",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Sci-Fi",
+      "download_url": "https://archive.org/download/Red_Library_Sci-Fi/R29-58-Huge%20Drum%20or%20Fantasy%20Footsteps..wav",
+      "output_filename": "drum_huge_hit.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Large drum hit / heavy impact from Red Library: Sci Fi.",
+      "recommended_processing": "Trim silence, apply high-pass at 50 Hz, and peak-limit to -1.0 dBTP for heavy instrument/drum crash impacts.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "block_wood_sticks_break",
+      "gameplay_events": [
+        "block_destruction"
+      ],
+      "title": "R04-32-Wood Sticks Break",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_4",
+      "download_url": "https://archive.org/download/Red_Library_Foley_Props_4/R04-32-Wood%20Sticks%20Break.wav",
+      "output_filename": "block_wood_break.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Wood sticks breaking foley from Red Library: Foley Props 4.",
+      "recommended_processing": "Slice crisp individual breaks, generate 2-3 pitch variants (-2, 0, +2 semitones) for chain combos, peak limit to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "block_chop_smash_wood",
+      "gameplay_events": [
+        "block_destruction",
+        "musical_instrument_fall_crash"
+      ],
+      "title": "R22-32-Chop and Smash Wood Objects",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_2",
+      "download_url": "https://archive.org/download/Red_Library_Foley_Props_2/R22-32-Chop%20and%20Smash%20Wood%20Objects.wav",
+      "output_filename": "block_wood_smash.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Chopping and smashing wooden objects from Red Library: Foley Props 2.",
+      "recommended_processing": "Extract cleanest wood smash transient, trim tail, high-pass at 120 Hz, peak limit to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "crate_open_can_latch",
+      "gameplay_events": [
+        "mystery_crate_collection_open"
+      ],
+      "title": "R16-37-Opening a Can",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_1",
+      "download_url": "https://archive.org/download/Red_Library_Foley_Props_1/R16-37-Opening%20a%20Can.wav",
+      "output_filename": "crate_latch_open.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Mechanical can-opening foley from Red Library: Foley Props 1 (usable as a lid/latch pop base).",
+      "recommended_processing": "Slice the crisp pop/open moment, trim excess noise/silence, peak limit to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "crate_pop_balloon",
+      "gameplay_events": [
+        "mystery_crate_collection_open",
+        "block_destruction"
+      ],
+      "title": "R04-31-Popping Balloons",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Foley_Props_4",
+      "download_url": "https://archive.org/download/Red_Library_Foley_Props_4/R04-31-Popping%20Balloons.wav",
+      "output_filename": "crate_pop.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Balloon pop foley from Red Library: Foley Props 4.",
+      "recommended_processing": "Isolate a single snappy pop transient, trim silence, peak limit to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "water_splash_main",
+      "gameplay_events": [
+        "water_boats_splashes",
+        "piranha_movement_bites"
+      ],
+      "title": "R23-25-Water Splash",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Water_2",
+      "download_url": "https://archive.org/download/Red_Library_Water_2/R23-25-Water%20Splash.wav",
+      "output_filename": "water_splash.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Water splash recording from Red Library: Water 2.",
+      "recommended_processing": "Trim lead/trail silence, apply high-pass at 90 Hz so splash spray doesn't muddy low explosions, peak limit to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    },
+    {
+      "id": "water_swimming_agitation",
+      "gameplay_events": [
+        "water_boats_splashes",
+        "piranha_movement_bites"
+      ],
+      "title": "R23-24-Person Swimming",
+      "creator": "USC Cinema / Sunset Editorial Collection (via Craig Smith)",
+      "source_item_page": "https://archive.org/details/Red_Library_Water_2",
+      "download_url": "https://archive.org/download/Red_Library_Water_2/R23-24-Person%20Swimming.wav",
+      "output_filename": "water_thrash.wav",
+      "license": "CC0 1.0",
+      "duration_seconds": null,
+      "description": "Active water thrashing/swimming from Red Library: Water 2.",
+      "recommended_processing": "Extract short 0.5-1.2s thrash bursts for boat/piranha water agitation, normalize to -1.0 dBTP.",
+      "verification_status": "archive listing checked; bytes not downloaded or auditioned",
+      "approval_status": "unreviewed candidate",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "source_format": "wav"
+    }
+  ]
+}
