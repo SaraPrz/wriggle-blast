@@ -1563,6 +1563,17 @@ fun main() {
         // Legal high arcs still traverse the solid divider's top.
         val h=Shot(0,480f,10f,650f,0f,1);repeat(5){FlightPhysics.advance(h,FlightPhysics.DT,10.6f+it*FlightPhysics.DT)};check(h.x>514f&&h.dividerHits==0)
     }
+    test("Practice Gate close-up resets both launch positions and enables real weapon commands"){
+        val e=Engine(311,practice=true)
+        repeat(2){
+            check(e.startGateLaunchLab())
+            check(e.state.time==10.6f&&e.state.cells.isEmpty())
+            for(s in 0..1){val boat=e.state.boats[s];check(boat.x==(if(s==0)470f else 530f));check(boat.heldKinds()==listOf(0,5,6));check(boat.hp==100)}
+            val b=e.state.boats[0];val rival=e.state.boats[1]
+            e.step(FlightPhysics.DT,listOf(Input(fire=it+1,aim=12f,power=1f,releaseAim=12f,aimEpoch=b.tricks.aimEpoch,controlEpoch=b.tricks.controlEpoch),Input(aim=168f,aimEpoch=rival.tricks.aimEpoch,controlEpoch=rival.tricks.controlEpoch)))
+            val shot=e.state.shots.single();check(shot.owner==0&&shot.x<486f&&shot.vx<0f&&shot.dividerHits==1)
+        }
+    }
     test("simple Studio browser exposes every catalog row and prioritizes selected candidate"){
         val rows=listOf(StudioEntry("duck_fall","Duck fall","Falling objects",listOf("a","b")),StudioEntry("cannon_fire","Cannon fire","Cannon",listOf("c")),StudioEntry("music:test","Track","Music",listOf("d")),StudioEntry("asset:old","Old","Legacy & reference",listOf("z")))
         check(StudioBrowserRules.categories.size==10)

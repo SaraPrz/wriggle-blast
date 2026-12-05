@@ -80,7 +80,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.label(c,levelInfo[level],758f,163f,16f,0xffd5e7db.toInt(),true,true)
         art.menuPill(c,552f,181f,404f,88f,"PLAY",0xffe6a14a.toInt(),39f)
         art.menuPill(c,552f,287f,195f,63f,"MULTIPLAYER",0xff457e95.toInt(),19f)
-        art.menuPill(c,761f,287f,195f,63f,"ITEM LAB / PRACTICE",0xff648d63.toInt(),20f)
+        art.menuPill(c,761f,287f,195f,63f,"PRACTICE HARBOR",0xff648d63.toInt(),20f)
         art.menuPill(c,552f,365f,195f,58f,"BOARD GALLERY",0xff3f777b.toInt(),17f)
         art.menuPill(c,761f,365f,195f,58f,"MUSIC  ♫",0xff665c8c.toInt(),19f);art.label(c,audio?.selectedTrackName()?.take(25)?:"Choose a track",858f,420f,10f,Color.WHITE,true,true)
         art.menuPill(c,552f,436f,404f,43f,"SETTINGS",0xff36566a.toInt(),17f);art.label(c,audio?.styleName()?:"Audio unavailable",758f,495f,11f,Color.WHITE,true,true)
@@ -215,6 +215,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private var diagnostics=false
     private var labDialogOpen=false
     private var labSelection=0
+    private var activeLabDemo=-1
     private val rejectionSeen=IntArray(2)
     private val rejectionText=Array(2){""}
     private val rejectionUntil=FloatArray(2)
@@ -536,7 +537,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         art.panel(c,376f,45f,168f,31f,8f)
         art.label(c,if(mode=="practice")"PRACTICE"else "${state.p1Wins}   ROUND ${state.round}   ${state.p2Wins}",460f,65f,15f,0xffffe2a2.toInt(),true,true)
         art.button(c,548f,44f,78f,32f,"Ⅱ",0xff365e83.toInt())
-        if(mode=="practice"){art.button(c,12f,44f,112f,32f,"ITEM LAB",0xffa06b44.toInt());art.button(c,635f,44f,96f,32f,"RESET",0xff527b97.toInt());art.button(c,737f,44f,116f,32f,if(diagnostics)"TRACE ON"else "TRACE OFF",0xff527b97.toInt());art.button(c,857f,44f,62f,32f,"SINK",0xff527b97.toInt());art.button(c,923f,44f,71f,32f,"FINAL",0xff527b97.toInt());if(diagnostics)drawDiagnostics(c)}
+        if(mode=="practice"){art.button(c,12f,44f,112f,32f,"DRILLS",0xffa06b44.toInt());art.button(c,635f,44f,96f,32f,if(activeLabDemo>=0)"REPEAT"else "RESET",0xff527b97.toInt());art.button(c,737f,44f,116f,32f,if(diagnostics)"TRACE ON"else "TRACE OFF",0xff527b97.toInt());art.button(c,857f,44f,62f,32f,"SINK",0xff527b97.toInt());art.button(c,923f,44f,71f,32f,"FINAL",0xff527b97.toInt());if(diagnostics)drawDiagnostics(c);if(activeLabDemo==ITEM_TYPES+3&&!diagnostics){art.panel(c,565f,90f,414f,86f,10f);art.label(c,"GATE CLOSE-UP",772f,114f,19f,0xffffe2a2.toInt(),true,true);art.label(c,"Aim inward from the wall · fire at the moving gate",772f,135f,12f,Color.WHITE,true);art.label(c,"Cannon, Bomb, Laser and Shotgun · REPEAT to reset",772f,155f,12f,Color.WHITE,true)}}
         if(mode=="cpu")art.label(c,if(difficulty==BotDifficulty.NORMAL)"MEDIUM"else difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
         for(side in 0..1){val boat=state.boats[side];if(!state.practice&&boat.active&&state.cells.any{it.side==side&&it.y>boat.water-95f})art.label(c,"LOW CEILING · CLEAR A PATH",side*500f+250f,196f,12f,0xffffbf86.toInt(),true,true)}
         if(Ceiling.warning(state.time,state.practice,state.pacing)){art.label(c,"CEILING DESCENDS IN "+ceil(state.pacing.start-state.time).toInt().coerceAtLeast(1),250f,108f,15f,0xffffdda1.toInt(),true,true)}
@@ -756,46 +757,73 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         }
     }
     private fun runLabDemo(kind:Int){
-        clearControls();when(kind){
+        clearControls();cancelSide(0)
+        val ready=when(kind){
             in 0 until ITEM_TYPES->engine.equipPractice(kind)
             ITEM_TYPES->engine.startGateLab()
             ITEM_TYPES+1->engine.startReboundLab()
             ITEM_TYPES+2->engine.startCrateLab()
-            else->HazardKind.values().getOrNull(kind-ITEM_TYPES-3)?.let{engine.startHazardLab(it)}
+            ITEM_TYPES+3->engine.startGateLaunchLab()
+            else->HazardKind.values().getOrNull(kind-ITEM_TYPES-4)?.let{engine.startHazardLab(it)}?:false
         }
-        diagnostics=kind>=ITEM_TYPES;lastGatePhase=-1;selectedBomb[0]=false;selectedLightning[0]=false;selectedShotgun[0]=false
-        controls[0]=controls[0].copy(armedBomb=false,armedLightning=false,armedShotgun=false)
-        clock.reset();invalidate()
+        if(!ready)return
+        activeLabDemo=kind;lastGatePhase=-1;diagnostics=false
+        selectedBomb[0]=kind==0;selectedLightning[0]=kind==5;selectedShotgun[0]=kind==6
+        val boat=state.boats[0]
+        controls[0]=controls[0].copy(aim=boat.aim,aimEpoch=boat.tricks.aimEpoch,controlEpoch=boat.tricks.controlEpoch,armedBomb=selectedBomb[0],armedLightning=selectedLightning[0],armedShotgun=selectedShotgun[0])
+        engine.discardInputs(controls.toList());clock.reset();invalidate()
     }
     private fun openItemLab(){
         clearControls();labDialogOpen=true
-        val names=Item.values().map{it.title+" — "+it.explanation}+listOf("Gate · full cycle","Ordinary block · rebound","Mystery crate · collection")+HazardKind.values().map{it.title+" · "+if(it.damage>0)"heavy "+it.damage+" HP"else "harmless"}
-        val groups=listOf("Weapons & items","Arena & rewards","Falling objects")
-        val indices=listOf((0 until ITEM_TYPES).toList(),(ITEM_TYPES..ITEM_TYPES+2).toList(),(ITEM_TYPES+3 until names.size).toList())
+        val names=Item.values().map{it.title.lowercase().replaceFirstChar{ch->ch.uppercase()}}+listOf("Gate cycle","Block rebound","Mystery crate","Gate close-up")+HazardKind.values().map{it.name.lowercase().replace('_',' ').replaceFirstChar{ch->ch.uppercase()}}
+        val descriptions=Item.values().map{it.explanation}+listOf("Watch the opening and closing.","See the falling block bounce.","Catch and reveal a supply.","Fire from beside the divider.")+HazardKind.values().map{if(it.damage>0)"Dodge the falling object."else "Watch the playful fall."}
+        val groups=listOf("Weapons & powers","Arena","Falling objects")
+        val indices=listOf((0 until ITEM_TYPES).toList(),(ITEM_TYPES..ITEM_TYPES+3).toList(),(ITEM_TYPES+4 until names.size).toList())
         val dialog=android.app.Dialog(context,android.R.style.Theme_Material_NoActionBar_Fullscreen)
         var studioOpen=false;var group=indices.indexOfFirst{labSelection in it}.coerceAtLeast(0)
-        val root=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(16,10,16,10);setBackgroundColor(0xff183646.toInt())}
-        val head=TextView(context).apply{text="ITEM LAB · choose a demonstration";textSize=22f;setTextColor(0xffffd893.toInt())};root.addView(head)
+        fun dp(n:Int)=(n*resources.displayMetrics.density+.5f).toInt()
+        val root=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(8),dp(16),dp(8));setBackgroundColor(0xff183646.toInt())}
+        val header=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        header.addView(TextView(context).apply{text="Practice Harbor";textSize=22f;setTextColor(0xffffd893.toInt())},LinearLayout.LayoutParams(0,-2,1f))
+        val close=Button(context).apply{text="Back to arena";isAllCaps=false;setOnClickListener{dialog.dismiss()}};header.addView(close);root.addView(header)
+        root.addView(TextView(context).apply{text="Choose a drill to play it. Repeat any drill from the arena.";textSize=13f;setTextColor(0xffd5e7db.toInt())})
         val tabs=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL};root.addView(tabs)
-        val content=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL};root.addView(content,LinearLayout.LayoutParams(-1,0,1f))
-        val list=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL};content.addView(ScrollView(context).apply{addView(list)},LinearLayout.LayoutParams(0,-1,1f))
-        val detail=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(16,4,8,4)};content.addView(detail,LinearLayout.LayoutParams(0,-1,1f))
-        fun button(label:String,action:()->Unit)=Button(context).apply{text=label;isAllCaps=false;minHeight=42;setOnClickListener{action()}}
-        fun redraw(){
-            list.removeAllViews();detail.removeAllViews()
-            for(i in indices[group])list.addView(button((if(i==labSelection)"▶ "else "")+names[i]){labSelection=i;redraw()})
-            detail.addView(TextView(context).apply{text=names[labSelection];textSize=19f;setTextColor(0xffffe2a2.toInt())})
-            detail.addView(TextView(context).apply{text=if(labSelection<ITEM_TYPES)"Equip the real item, then use its normal controls."else "Run the authoritative demonstration in Practice.";setTextColor(Color.WHITE)})
-            val nav=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL}
-            nav.addView(button("Previous"){labSelection=(labSelection+names.size-1)%names.size;group=indices.indexOfFirst{labSelection in it};redraw()})
-            nav.addView(button("Next"){labSelection=(labSelection+1)%names.size;group=indices.indexOfFirst{labSelection in it};redraw()});detail.addView(nav)
-            detail.addView(button("Run / repeat"){runLabDemo(labSelection);dialog.dismiss()})
-            detail.addView(button("Reset demonstration"){runLabDemo(labSelection);dialog.dismiss()})
-            detail.addView(button("Review related sounds"){val audio=sound;if(audio!=null){studioOpen=true;dialog.dismiss();audio.openStudio(context,if(labSelection==ITEM_TYPES)"Gate"else if(labSelection==ITEM_TYPES+2)"Crates & inventory"else if(labSelection>=ITEM_TYPES+1)"Falling objects"else "Weapons & items"){labDialogOpen=false;clock.reset()}}})
+        val list=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL}
+        root.addView(ScrollView(context).apply{addView(list)},LinearLayout.LayoutParams(-1,0,1f))
+        fun button(label:String,action:()->Unit)=Button(context).apply{text=label;isAllCaps=false;minHeight=dp(42);setOnClickListener{action()}}
+        fun drawIcon(c:Canvas,kind:Int,w:Int,h:Int){
+            c.save();c.translate(w/2f,h/2f);c.scale(w/50f,h/50f)
+            if(kind<ITEM_TYPES)art.ability(c,0f,0f,kind,true)
+            else when(kind-ITEM_TYPES){
+                0,3->{art.rect(c,-12f,-18f,24f,36f,0xffd6b77c.toInt(),3f);art.rect(c,-12f,-6f,24f,12f,0xff183646.toInt(),2f);art.line(c,-20f,0f,20f,0f,0xff9ce9d0.toInt(),3f)}
+                1->art.gem(c,0f,0f,2,15f)
+                2->{art.rect(c,-17f,-13f,34f,26f,0xffa66a3c.toInt(),4f);art.rect(c,-14f,-10f,28f,20f,0xffe6b86e.toInt(),3f);art.label(c,"?",0f,7f,21f,Color.WHITE,true,true)}
+                else->{val hKind=HazardKind.values().getOrNull(kind-ITEM_TYPES-4);if(hKind!=null){c.scale(.65f,.65f);art.hazard(c,Hazard(0,0,hKind,0f,y=0f,warning=0f),70f,0f)}}
+            };c.restore()
         }
-        for(i in groups.indices)tabs.addView(button(groups[i]){group=i;if(labSelection !in indices[i])labSelection=indices[i].first();redraw()},LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(button("Back to Practice"){dialog.dismiss()});dialog.setContentView(root)
-        dialog.setOnDismissListener{if(!studioOpen){labDialogOpen=false;clock.reset()}};dialog.show();dialog.window?.setLayout(-1,-1);redraw()
+        fun redraw(){
+            list.removeAllViews()
+            for(j in 0 until tabs.childCount)(tabs.getChildAt(j) as Button).alpha=if(j==group)1f else .65f
+            for(chunk in indices[group].chunked(3)){
+                val row=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL}
+                for(i in chunk){
+                    val tile=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(8),dp(8),dp(8));setBackgroundColor(if(i==activeLabDemo)0xff396c70.toInt()else 0xff254b5c.toInt());isClickable=true;isFocusable=true;contentDescription=names[i]+". "+descriptions[i];setOnClickListener{labSelection=i;runLabDemo(i);dialog.dismiss()}}
+                    tile.addView(object:View(context){override fun onDraw(canvas:Canvas){drawIcon(canvas,i,width,height)}},LinearLayout.LayoutParams(dp(54),dp(54)))
+                    val copy=LinearLayout(context).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(6),0,0,0)}
+                    copy.addView(TextView(context).apply{text=names[i];textSize=16f;setTextColor(0xffffe2a2.toInt());setTypeface(typeface,Typeface.BOLD)})
+                    copy.addView(TextView(context).apply{text=descriptions[i];textSize=12f;setTextColor(Color.WHITE);maxLines=3})
+                    tile.addView(copy,LinearLayout.LayoutParams(0,-2,1f))
+                    row.addView(tile,LinearLayout.LayoutParams(0,dp(92),1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})
+                }
+                repeat(3-chunk.size){row.addView(View(context),LinearLayout.LayoutParams(0,1,1f))};list.addView(row)
+            }
+        }
+        for(i in groups.indices)tabs.addView(button(groups[i]){group=i;redraw()},LinearLayout.LayoutParams(0,-2,1f))
+        val footer=LinearLayout(context).apply{orientation=LinearLayout.HORIZONTAL}
+        footer.addView(button("Sound Studio"){val audio=sound;if(audio!=null){studioOpen=true;dialog.dismiss();audio.openStudio(context,when(group){1->"Gate";2->"Falling objects";else->"Weapons & items"}){labDialogOpen=false;clock.reset()}}},LinearLayout.LayoutParams(0,-2,1f))
+        footer.addView(button("Free practice"){dialog.dismiss();restart()},LinearLayout.LayoutParams(0,-2,1f));root.addView(footer)
+        dialog.setContentView(root);dialog.setOnDismissListener{if(!studioOpen){labDialogOpen=false;clock.reset()}}
+        dialog.show();dialog.window?.setLayout(-1,-1);redraw()
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         val actionMasked=e.actionMasked
@@ -809,7 +837,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(actionMasked==MotionEvent.ACTION_UP){if(menuTouch==which)handleModal(which,x,y);menuTouch="";performClick()}
             return true
         }
-        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){openItemLab();return true};if(x in 635f..731f){restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
+        if(mode=="practice"&&actionMasked==MotionEvent.ACTION_DOWN&&y in 44f..76f){if(x in 12f..124f){openItemLab();return true};if(x in 635f..731f){if(activeLabDemo>=0)runLabDemo(activeLabDemo)else restart();return true};if(x in 737f..853f){diagnostics=!diagnostics;invalidate();return true};if(x in 857f..994f){cancelSide(0);engine.previewSink(x>=923f);invalidate();return true}}
         if((actionMasked==MotionEvent.ACTION_DOWN||actionMasked==MotionEvent.ACTION_POINTER_DOWN)&&x in 548f..626f&&y in 44f..76f){menuTouch="";requestPause();return true}
         if(menuTouch.isNotEmpty()){if(actionMasked==MotionEvent.ACTION_UP)menuTouch="";return true}
         if(state.roundWinner!=-1||state.countdown>0f){clearControls();return true}

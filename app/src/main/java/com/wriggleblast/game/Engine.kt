@@ -270,6 +270,14 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
     }
     internal fun equipPractice(kind:Int):Boolean=Item.valid(kind)&&resetLab(kind)
     internal fun startGateLab():Boolean=resetLab(-1)
+    /** Reproduce the original illegal muzzle crossing in the live Practice engine. */
+    internal fun startGateLaunchLab():Boolean{
+        if(!resetLab(122))return false
+        state.time=10.6f
+        state.cells.clear()
+        for(s in 0..1){val b=state.boats[s];b.x=if(s==0)470f else 530f;b.aim=if(s==0)12f else 168f;b.clearItems();for(k in listOf(0,5,6))check(b.collect(k))}
+        return true
+    }
     internal fun startHazardLab(kind:HazardKind):Boolean{if(!resetLab(100+kind.ordinal))return false;val b=state.boats[0];val h=Hazard(nextEventId++,0,kind,b.x,warning=HazardMotion.warning(kind,state.pacing),spin=kind.spin);state.hazards+=h;traceFall(FallTrace(h.id,FallCause.PRACTICE_VISITOR,0,null,"lab",h.x,state.time,state.time));return true}
     internal fun startReboundLab():Boolean{if(!resetLab(120))return false;val b=state.boats[0];state.debris+=Debris(0,b.x,b.water-150f,100f,0,id=nextEventId++);return true}
     internal fun startCrateLab():Boolean{if(!resetLab(121))return false;val b=state.boats[0];state.debris+=practiceCrate(b.x,b.water-110f,0);return true}
