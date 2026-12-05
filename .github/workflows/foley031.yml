@@ -17,10 +17,58 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - name: Require existing media tools
+      - name: Check existing audio tools
+        id: audio_tools
         run: |
-          ffmpeg -version | head -n 1
-          ffprobe -version | head -n 1
+          set -euo pipefail
+          if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null &&
+             timeout 20s ffmpeg -v error -y -f lavfi -i sine=frequency=440:duration=0.2 -af loudnorm=I=-22:TP=-3:LRA=10 -c:a libvorbis "$RUNNER_TEMP/ffmpeg-smoke.ogg" &&
+             timeout 10s ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$RUNNER_TEMP/ffmpeg-smoke.ogg" &&
+             timeout 10s ffmpeg -v error -i "$RUNNER_TEMP/ffmpeg-smoke.ogg" -f null -; then
+            echo "compatible=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "compatible=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Cache pinned audio tool archives
+        if: steps.audio_tools.outputs.compatible != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/wriggle-ffmpeg-archives
+          key: wriggle-ffmpeg-b6.1.1-linux-x64-bfe8a8fc-25d9b6cc
+      - name: Install verified audio tools if needed
+        if: steps.audio_tools.outputs.compatible != 'true'
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          archives="$RUNNER_TEMP/wriggle-ffmpeg-archives"
+          bin="$RUNNER_TEMP/wriggle-ffmpeg-bin"
+          mkdir -p "$archives" "$bin"
+          install_tool() {
+            local name="$1" digest="$2" archive="$archives/$1-linux-x64.gz"
+            if ! printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --status; then
+              rm -f "$archive" "$archive.part"
+              curl --fail --silent --show-error --location --proto '=https' --connect-timeout 15 --max-time 150 --retry 2 --retry-max-time 200 \
+                "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/$name-linux-x64.gz" -o "$archive.part"
+              printf '%s  %s\n' "$digest" "$archive.part" | sha256sum --check
+              mv "$archive.part" "$archive"
+            fi
+            printf '%s  %s\n' "$digest" "$archive" | sha256sum --check
+            gzip -dc "$archive" > "$bin/$name"
+            chmod 0755 "$bin/$name"
+          }
+          install_tool ffmpeg bfe8a8fc511530457b528c48d77b5737527b504a3797a9bc4866aeca69c2dffa
+          install_tool ffprobe 25d9b6ccb05e3d9de9e04e31e2506d8dd7f9f0418981965ac6df12e8d3afd067
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Verify audio packaging dependency
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+          ffmpeg -v error -y -f lavfi -i sine=frequency=440:duration=0.2 -af loudnorm=I=-22:TP=-3:LRA=10 -c:a libvorbis "$RUNNER_TEMP/ffmpeg-smoke.ogg"
+          ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$RUNNER_TEMP/ffmpeg-smoke.ogg"
+          ffmpeg -v error -i "$RUNNER_TEMP/ffmpeg-smoke.ogg" -f null -
       - name: Cache public source bytes
         uses: actions/cache@v4
         with:
