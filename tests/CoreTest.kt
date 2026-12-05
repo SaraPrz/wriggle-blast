@@ -869,7 +869,7 @@ fun main() {
         b.hp=100;b.heals=1;b.tricks.utilityCooldown=0f;b.water=455f;b.waterSurge=0f;b.pumps=1
         check(!canUseItem(s,0,2)&&!canUseItem(s,0,3))
         e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=3),Input()));check(b.pumps==1)
-        val q=Boat(200f);for(k in 0 until ITEM_TYPES){repeat(2){check(q.collect(k))};check(!q.collect(k));repeat(2){check(q.spend(k))}};check(q.charges==0&&!q.spend(3)&&!q.collect(99))
+        val q=Boat(200f);for(k in Item.activeIds){repeat(2){check(q.collect(k))};check(!q.collect(k));repeat(2){check(q.spend(k))}};check(q.charges==0&&!q.spend(3)&&!q.collect(99))
     }
     test("Shield absorbs two physical hits, cannot stack and expires after eleven seconds"){
         val e=Engine(72);val s=e.state;val b=s.boats[0];e.arenaEventsEnabled=false
@@ -955,27 +955,25 @@ fun main() {
     test("seeded mystery selection is reproducible and includes every weapon"){
         val a=MysteryPool(923);val b=MysteryPool(923);val boat=Boat(200f);val seen=mutableSetOf<Int>()
         repeat(400){val k=a.draw(boat);check(k==b.draw(boat)&&Item.valid(k));seen+=k}
-        check(seen.size==ITEM_TYPES)
+        check(seen==Item.activeIds.toSet()&&11 !in seen)
     }
-    test("reverse mirrors movement and aim, expires and grants immunity; Snatch does not change speed"){
+    test("reverse mirrors movement and aim, expires and grants immunity; boat speed stays unchanged"){
         val e=Engine(928);val st=e.state;val b=st.boats[0];val rival=st.boats[1]
-        b.collect(9);b.collect(9);b.collect(11);rival.collect(2);e.step(.016f,listOf(Input(special=1,weapon=9),Input()))
+        b.collect(9);b.collect(9);e.step(.016f,listOf(Input(special=1,weapon=9),Input()))
         check(rival.tricks.reverseTime>2f&&b.items(9)==1)
         val x=rival.x;repeat(12){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=1,aim=120f)))}
         check(rival.x<x&&rival.aim==60f)
         repeat(180){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
         check(rival.tricks.reverseTime==0f&&rival.tricks.reverseImmune>0f&&!canUseItem(st,0,9))
-        b.reload=0f;e.step(.016f,listOf(Input(special=2,weapon=11),Input()))
-        check(b.items(11)==0&&b.heals==1&&rival.heals==0&&b.tricks.speed()==BOAT_SPEED&&rival.tricks.snatchImmune>0f)
-        repeat(510){e.step(FlightPhysics.DT,listOf(Input(special=2),Input()))};check(rival.tricks.snatchImmune==0f)
+        check(b.tricks.speed()==BOAT_SPEED&&rival.tricks.speed()==BOAT_SPEED)
         val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
     }
     test("utility during cannon reload, independent cooldown and live aim remain usable"){
-        val e=Engine(182);val s=e.state;val b=s.boats[0];b.collect(11);b.collect(2);s.boats[1].collect(3);b.hp=60
+        val e=Engine(182);val s=e.state;val b=s.boats[0];b.collect(1);b.collect(2);b.hp=60
         e.step(FlightPhysics.DT,listOf(Input(fire=1,power=1f),Input()))
         check(b.reload>0f&&s.shots.isNotEmpty())
-        val reload=b.reload;e.step(FlightPhysics.DT,listOf(Input(fire=1,special=1,weapon=11,move=1),Input()))
-        check(b.items(11)==0&&b.pumps==1&&s.boats[1].pumps==0&&b.reload<reload&&s.shots.isNotEmpty())
+        val reload=b.reload;e.step(FlightPhysics.DT,listOf(Input(fire=1,special=1,weapon=1,move=1),Input()))
+        check(b.tides==0&&s.boats[1].waterSurge<0f&&b.reload<reload&&s.shots.isNotEmpty())
         val serial=b.useSerial;e.step(FlightPhysics.DT,listOf(Input(fire=1,special=2,weapon=2),Input()))
         check(b.heals==1&&b.useSerial==serial&&b.tricks.rejectionCode==ItemRejection.UTILITY.ordinal)
         repeat(24){e.step(FlightPhysics.DT,listOf(Input(fire=1,special=2),Input()))}
@@ -1028,11 +1026,11 @@ fun main() {
         check(lab.equipPractice(10)&&q.minePhase==MinePhase.IDLE)
     }
     test("Reverse raw aim epoch rejects stale release and all aimed previews share effective direction"){
-        for(kind in listOf(-1,0,5,6)){
+        for(kind in listOf(-1,0,5,6,12)){
             val e=Engine(184,practice=true);val s=e.state;val a=s.boats[0];val b=s.boats[1];b.clearItems();b.collect(9);a.clearItems();if(kind>=0)a.collect(kind)
             e.step(FlightPhysics.DT,listOf(Input(),Input(special=1,weapon=9)))
             val epoch=a.tricks.aimEpoch;check(epoch>0&&a.tricks.effectiveAim(60f)==120f)
-            val command=Input(fire=1,aim=60f,releaseAim=60f,power=.9f,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6)
+            val command=Input(fire=1,aim=60f,releaseAim=60f,power=.9f,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6,dynamiteSelected=kind==12)
             e.step(FlightPhysics.DT,listOf(command,Input(special=1)));check(a.launchSerial==0&&a.tricks.rejectionCode==ItemRejection.AIM_CHANGED.ordinal)
             val predicted=Ballistics.trace(s,0,a.tricks.effectiveAim(60f),.9f,bomb=kind==0,lightning=kind==5,shotgun=kind==6)
             e.step(FlightPhysics.DT,listOf(command.copy(fire=2,aimEpoch=epoch),Input(special=1)))
@@ -1056,16 +1054,16 @@ fun main() {
         check(rival.hp==100&&rival.tricks.fishTime==0f)
     }
     test("offensive freeze blocks controls, cancels stale input, preserves simulation and grants immunity"){
-        val e=Engine(930);val st=e.state;st.time=45f;val a=st.boats[0];val b=st.boats[1];a.collect(10);a.collect(10);b.collect(11)
+        val e=Engine(930);val st=e.state;st.time=45f;val a=st.boats[0];val b=st.boats[1];a.collect(10);a.collect(10);b.collect(13)
         e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=10),Input(move=1)))
         val x=b.x;val aim=b.aim;val own=st.ceilingFor(0);val rival=st.ceilingFor(1)
         check(b.tricks.freezeTime==3f&&a.tricks.freezeTime==0f&&!canFire(st,1)&&b.velocityX==0f)
         val frozenEpoch=b.tricks.controlEpoch
-        repeat(90){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=1,aim=40f,fire=1,special=1,weapon=11)))}
-        check(b.x==x&&b.aim==aim&&b.launchSerial==0&&b.items(11)==1&&st.ceilingFor(0)>own&&st.ceilingFor(1)>rival)
+        repeat(90){e.step(FlightPhysics.DT,listOf(Input(special=1),Input(move=1,aim=40f,fire=1,special=1,weapon=13)))}
+        check(b.x==x&&b.aim==aim&&b.launchSerial==0&&b.items(13)==1&&st.ceilingFor(0)>own&&st.ceilingFor(1)>rival)
         e.step(FlightPhysics.DT,listOf(Input(special=2,weapon=10),Input()))
         check(a.items(10)==1&&a.tricks.rejectionCode==ItemRejection.ACTIVE.ordinal)
-        repeat(100){e.step(FlightPhysics.DT,listOf(Input(special=2),Input(move=1,fire=1,special=1,weapon=11,controlEpoch=frozenEpoch)))}
+        repeat(100){e.step(FlightPhysics.DT,listOf(Input(special=2),Input(move=1,fire=1,special=1,weapon=13,controlEpoch=frozenEpoch)))}
         check(b.tricks.freezeTime==0f&&b.tricks.freezeImmune>7f&&b.x==x&&b.tricks.controlEpoch!=frozenEpoch)
         e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=10),Input(move=1,aim=45f,controlEpoch=b.tricks.controlEpoch,aimEpoch=b.tricks.aimEpoch)))
         check(b.x>x&&a.items(10)==1&&a.tricks.rejectionCode==ItemRejection.IMMUNE.ordinal)
@@ -1122,7 +1120,7 @@ fun main() {
     test("all six practice items can be equipped directly and selected gallery board is exact"){
         val e=Engine(91,practice=true,practiceBoard=8);val st=e.state
         check(st.cells.filter{it.side==0}==BoardLayouts.cells(8,0))
-        for(k in 0 until ITEM_TYPES){check(e.equipPractice(k));check(st.boats[0].charges==1&&st.boats[0].items(k)==1)}
+        for(k in Item.activeIds){check(e.equipPractice(k));check(st.boats[0].charges==1&&st.boats[0].items(k)==1)}
         check(!Engine(91).equipPractice(5))
     }
     test("supply refresh marks reachable block without gifting inventory"){
@@ -1158,29 +1156,41 @@ fun main() {
             check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
         }
     }
-    test("Snatch capacity, rejection, armed exclusion, protection and simultaneous transfer"){
-        fun testCase(setup:(Boat,Boat)->Unit,expected:Boolean,simultaneous:Boolean=false){
-            val e=Engine(122);val s=e.state;val a=s.boats[0];val b=s.boats[1];a.clearItems();b.clearItems();a.collect(11);setup(a,b)
-            val counts=IntArray(12){a.items(it)+b.items(it)};val hp=a.hp to b.hp;val water=a.water to b.water
-            e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=11),if(simultaneous)Input(special=1,weapon=11)else Input(armedBomb=b.bombSelected,armedLightning=b.lightningSelected,armedShotgun=b.tricks.armedShotgun)))
-            val transfer=s.itemEvents.filter{it.stage==ItemStage.TRANSFERRED.ordinal}
-            check((transfer.any{it.actor==0})==expected)
-            for(k in 0..10)check(a.items(k)+b.items(k)==counts[k])
-            check(a.items(11)+b.items(11)==counts[11]-transfer.size)
-            check((a.hp to b.hp)==hp&&(a.water to b.water)==water)
-            check(a.heldKinds().size<=DISTINCT_ITEM_CAP&&b.heldKinds().size<=DISTINCT_ITEM_CAP)
-            val out=ByteArrayOutputStream();DataOutputStream(out).use{Wire.state(it,s)};check(Wire.state(DataInputStream(ByteArrayInputStream(out.toByteArray())))==s)
+    test("retired Snatch slot rejects collection, activation and audio; active roster is thirteen"){
+        check(Item.activeIds.size==13&&!Item.valid(11)&&!Item.aimed(11)&&Item.capacity(11)==0)
+        val e=Engine(122,practice=true);val a=e.state.boats[0];val rival=e.state.boats[1]
+        a.clearItems();rival.clearItems();rival.collect(2);check(!a.collect(11)&&!e.equipPractice(11))
+        e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=11),Input()))
+        check(a.items(11)==0&&rival.heals==1&&e.state.itemEvents.none{it.kind==11})
+        check(ItemAudioRules.key(ItemEvent(1,0,1,11,ItemStage.ACTIVATED.ordinal,0f,0f))==null)
+        val b=Engine(123).state.boats[0];check(b.collect(12)&&b.collect(13))
+    }
+    test("timed Dynamite uses the same launch and forecast, waits on contact and cannot cross a closed Gate at spawn"){
+        val e=Engine(312,practice=true);check(e.equipPractice(12));val st=e.state;val b=st.boats[0];st.cells.clear();for(i in 3..7)st.cells+=Cell(0,0,i,i%5);b.x=235f
+        val prediction=Ballistics.trace(st,0,90f,1f,dynamite=true);check(prediction.kind==HitKind.DETONATED&&prediction.side==0)
+        val ammo=b.ammo;e.step(FlightPhysics.DT,listOf(Input(fire=1,aim=90f,power=1f,dynamiteSelected=true),Input()))
+        check(b.items(12)==0&&b.ammo==ammo&&st.shots.single().dynamite)
+        repeat(50){e.step(FlightPhysics.DT,listOf(Input(fire=1),Input()))}
+        check(st.shots.single().resting&&st.cells.size==5)
+        val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
+        repeat(90){e.step(FlightPhysics.DT,listOf(Input(fire=1),Input()))}
+        val actual=checkNotNull(e.lastImpact[0]);check(st.shots.isEmpty()&&actual.kind==HitKind.DETONATED&&hypot(actual.x-prediction.x,actual.y-prediction.y)<.1f&&st.cells.size<5)
+        check(st.itemEvents.any{it.kind==12&&it.stage==ItemStage.EXPLODED.ordinal})
+        check(e.startGateLaunchLab());st.boats[0].clearItems();st.boats[0].collect(12);val q=st.boats[0].tricks
+        e.step(FlightPhysics.DT,listOf(Input(fire=2,aim=12f,power=1f,dynamiteSelected=true,aimEpoch=q.aimEpoch,controlEpoch=q.controlEpoch),Input()))
+        check(st.shots.single().let{it.x<486f&&it.vx<0f&&it.dynamite})
+    }
+    test("Meteor shower is seeded, staggered, capped and avoidable; no direct water rise"){
+        for(dodge in listOf(false,true)){
+            val e=Engine(313,practice=true);check(e.equipPractice(13));val st=e.state;st.cells.clear();val a=st.boats[0];val b=st.boats[1]
+            e.step(FlightPhysics.DT,listOf(Input(special=1,weapon=13),Input()))
+            check(a.items(13)==0&&st.meteors.size==3&&st.meteors.all{it.side==1}&&st.meteors.zipWithNext().all{(x,y)->y.wait>x.wait})
+            val positions=st.meteors.map{it.x};b.x=if(dodge)970f else positions[1]
+            val water=b.water;val bytes=ByteArrayOutputStream();DataOutputStream(bytes).use{Wire.state(it,st)};check(Wire.state(DataInputStream(ByteArrayInputStream(bytes.toByteArray())))==st)
+            repeat(60){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))};check(b.hp==100)
+            repeat(300){e.step(FlightPhysics.DT,listOf(Input(special=1),Input()))}
+            check(st.meteors.isEmpty()&&b.water==water&&b.hp==(if(dodge)100 else 100-METEOR_DAMAGE))
         }
-        testCase({_,b->b.collect(2);b.collect(2)},true)
-        testCase({a,b->for(k in 0..3)a.collect(k);b.collect(4)},true)
-        testCase({a,b->a.collect(11);for(k in 0..3)a.collect(k);b.collect(4)},false)
-        testCase({_,_->},false)
-        testCase({_,b->b.collect(11)},false)
-        testCase({_,b->b.collect(0);b.bombSelected=true},false)
-        testCase({_,b->b.collect(2);b.tricks.snatchImmune=5f},false)
-        testCase({a,b->a.collect(2);b.collect(3);b.collect(11)},true,true)
-        val e=Engine(123);val b=e.state.boats[0];b.collect(2);e.step(.016f,listOf(Input(special=1,weapon=2),Input()))
-        check(b.heals==1&&b.tricks.rejectionCode==ItemRejection.HEALTH.ordinal&&b.tricks.rejectionSerial==1)
     }
     test("Medium incoming-shot comparison against exact v0.25 policy and paired v0.26 speed"){
         data class Scenario(val kind:Int,val time:Float,val x:Float,val rivalX:Float,val water:Float,val rivalWater:Float,val aim:Float,val power:Float,val crate:Boolean,val protection:Int)
@@ -1275,10 +1285,10 @@ fun main() {
             e.step(FlightPhysics.DT,listOf(Input(special=3,weapon=other),Input()));check(a.items(other)==0)
         }
     }
-    test("all twelve lab items activate through normal inputs and cannot consume duplicate commands"){
-        for(kind in 0 until ITEM_TYPES){
+    test("all thirteen lab items activate through normal inputs and cannot consume duplicate commands"){
+        for(kind in Item.activeIds){
             val e=Engine(128,practice=true);val st=e.state;check(e.equipPractice(kind));val b=st.boats[0];val serial=b.useSerial
-            val input=when(kind){0->Input(fire=1,bombSelected=true,power=1f);5->Input(fire=1,lightningSelected=true,power=1f);6->Input(fire=1,shotgunSelected=true,power=1f);else->Input(special=1,weapon=kind)}
+            val input=when(kind){0->Input(fire=1,bombSelected=true,power=1f);5->Input(fire=1,lightningSelected=true,power=1f);6->Input(fire=1,shotgunSelected=true,power=1f);12->Input(fire=1,dynamiteSelected=true,power=1f);else->Input(special=1,weapon=kind)}
             e.step(FlightPhysics.DT,listOf(input,Input()))
             check(b.items(kind)==0&&b.useSerial==serial+1){"Lab item "+kind+" failed"}
             repeat(10){e.step(FlightPhysics.DT,listOf(input,Input()))}
@@ -1380,7 +1390,7 @@ fun main() {
                 if(st.round!=round){round=st.round;next=1f}
                 val boat=st.boats[0];var weapon=0;var bomb=false;var zap=false;var shotgun=false
                 if(st.time>=next&&canFire(st,0)){
-                    val utility=when{boat.hp<=65&&canUseItem(st,0,2)->2;boat.water<360f&&canUseItem(st,0,3)->3;canUseItem(st,0,4)&&st.hazards.any{it.side==0&&it.kind.damage>0&&abs(it.x-boat.x)<75f}->4;canUseItem(st,0,1)->1;canUseItem(st,0,7)->7;canUseItem(st,0,8)->8;canUseItem(st,0,9)->9;canUseItem(st,0,10)->10;canUseItem(st,0,11)->11;else->-1}
+                    val utility=when{boat.hp<=65&&canUseItem(st,0,2)->2;boat.water<360f&&canUseItem(st,0,3)->3;canUseItem(st,0,4)&&st.hazards.any{it.side==0&&it.kind.damage>0&&abs(it.x-boat.x)<75f}->4;canUseItem(st,0,1)->1;canUseItem(st,0,7)->7;canUseItem(st,0,8)->8;canUseItem(st,0,9)->9;canUseItem(st,0,10)->10;canUseItem(st,0,13)->13;else->-1}
                     if(utility>=0){special++;weapon=utility;next=st.time+1.1f}
                     else{val target=st.cells.filter{it.side==0&&it.color==boat.ammo&&it.y>45f}.minByOrNull{abs(it.x-boat.x)}
                         aim=if(target==null)90f else (atan2(boat.water-target.y,target.x-boat.x)*180f/PI.toFloat()).coerceIn(12f,168f)
@@ -1464,7 +1474,7 @@ fun main() {
         check(b.hp==100)
     }
     test("strict lifecycle audio mapping and rejected comparison persistence"){
-        for(k in Item.values()){val ev=ItemEvent(1,0,1,k.ordinal,ItemStage.ACTIVATED.ordinal,0f,0f);check(ItemAudioRules.key(ev)==k.audioKey)}
+        for(k in Item.values().filter{Item.valid(it.id)}){val ev=ItemEvent(1,0,1,k.ordinal,ItemStage.ACTIVATED.ordinal,0f,0f);check(ItemAudioRules.key(ev)==k.audioKey)}
         fun key(kind:Int,stage:ItemStage,amount:Float=0f)=ItemAudioRules.key(ItemEvent(1,0,1,kind,stage.ordinal,amount,0f))
         check(key(8,ItemStage.EXPLODED)=="mine_explosion"&&key(8,ItemStage.HIT)==null&&key(8,ItemStage.PROTECTED)==null&&key(8,ItemStage.SHIELDED)==null&&key(8,ItemStage.MISSED)==null)
         check(key(5,ItemStage.ACTIVATED)=="laser_fire"&&key(10,ItemStage.ACTIVATED)=="freeze_activate"&&key(10,ItemStage.EXPIRED)=="freeze_expire")
@@ -1507,7 +1517,7 @@ fun main() {
             val key=ItemAudioRules.key(ItemEvent(1,0,1,item.ordinal,stage.ordinal,0f,0f))
             if(key!=null)check(key in keys){key}
         }
-        check(listOf("snatch_activate","snatch_transfer","snatch_rejected","projectile_bounce","block_water_impact","freeze_activate","freeze_expire","gate_open","gate_close","gate_relocate").all{it in keys})
+        check(listOf("dynamite_launch","dynamite_fuse","dynamite_explosion","meteor_warning","meteor_descent","meteor_impact","projectile_bounce","block_water_impact","freeze_activate","freeze_expire","gate_open","gate_close","gate_relocate").all{it in keys})
         for(k in -1 until HazardKind.values().size)for(stage in FallAudioStage.values()){val key=FallAudioRules.key(FallAudioEvent(1,1,0,k,stage.ordinal,0f));if(key!=null)check(key in keys){key}}
         println("STUDIO_LIFECYCLE keys="+StudioRules.lifecycleKeys().size)
         check(!StudioRules.safeDisable("gate_close")&&!StudioRules.safeDisable("mine_fuse")&&StudioRules.safeDisable("button_tap"))
@@ -1535,7 +1545,7 @@ fun main() {
             val angle=if(side==0)angle0 else 180f-angle0
             if(kind>=0)check(b.collect(kind))
             val g=FlightPhysics.launchGeometry(side,b.x,b.water,angle,time,s.boats[0].water,s.boats[1].water)
-            val predicted=Ballistics.trace(s,side,angle,power,bomb=kind==0,lightning=kind==5,shotgun=kind==6)
+            val predicted=Ballistics.trace(s,side,angle,power,bomb=kind==0,lightning=kind==5,shotgun=kind==6,dynamite=kind==12)
             val input=MutableList(2){Input()};input[side]=Input(fire=1,aim=angle,releaseAim=angle,power=power,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6)
             e.step(FlightPhysics.DT,input);check(b.launchSerial==1)
             if(g.contact!=null){

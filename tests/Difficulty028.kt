@@ -18,7 +18,7 @@ internal fun runDifficultyComparison(){
                 val player=s.boats[0];val b=s.boats[1]
                 var weapon=0;var bomb=false;var laser=false;var shotgun=false
                 if(s.time>=next&&canFire(s,0)){
-                    val item=listOf(2,3,4,1,7,8,9,10,11).firstOrNull{canUseItem(s,0,it)&&(it!=2||player.hp<=65)&&(it!=3||player.water<350f)}
+                    val item=listOf(2,3,4,1,7,8,9,10,13).firstOrNull{canUseItem(s,0,it)&&(it!=2||player.hp<=65)&&(it!=3||player.water<350f)}
                     if(item!=null){weapon=item;special++;next=s.time+1.1f}
                     else{val target=s.cells.filter{it.side==0&&it.color==player.ammo&&it.y>45f}.minByOrNull{abs(it.x-player.x)}
                         aim=if(target==null)90f else (atan2(player.water-target.y,target.x-player.x)*180f/PI.toFloat()).coerceIn(12f,168f)
@@ -34,7 +34,7 @@ internal fun runDifficultyComparison(){
                 if(incoming!=null&&incoming.id!=incomingId){incomingId=incoming.id;incomingAt=tick;reacted=false;reactions++}
                 if(incoming!=null&&!reacted&&ai.move!=0){reacted=true;responseTicks+=tick-incomingAt;responses++}
                 if(canFire(s,1)&&ai.fire!=b.seenFire){
-                    val f=Ballistics.trace(s,1,b.tricks.effectiveAim(if(ai.releaseAim in 12f..168f)ai.releaseAim else ai.aim),ai.power,bomb=ai.bombSelected,lightning=ai.lightningSelected,shotgun=ai.shotgunSelected)
+                    val f=Ballistics.trace(s,1,b.tricks.effectiveAim(if(ai.releaseAim in 12f..168f)ai.releaseAim else ai.aim),ai.power,bomb=ai.bombSelected,lightning=ai.lightningSelected,shotgun=ai.shotgunSelected,dynamite=ai.dynamiteSelected)
                     if(f.side==0){attackAttempts++;if(f.kind==HitKind.BOAT)boatOpportunities++}
                 }
                 e.step(FlightPhysics.DT,listOf(Input(move=dir,fire=fire,aim=aim,power=.88f,special=special,weapon=weapon,bombSelected=bomb,lightningSelected=laser,shotgunSelected=shotgun,aimEpoch=player.tricks.aimEpoch,controlEpoch=player.tricks.controlEpoch),ai))

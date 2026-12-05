@@ -58,7 +58,7 @@ internal class TacticalBot027(private val rng:Random) {
         return when(f.kind){
             HitKind.BOAT -> if(f.side==side)-48f else if(rival.invuln>f.seconds)2f else 38f*difficulty.greed+(100-rival.hp)*.12f
             HitKind.WATER -> if(f.side==side)-16f else -8f
-            HitKind.LOST, HitKind.ESCAPED -> -20f
+            HitKind.LOST, HitKind.ESCAPED, HitKind.DETONATED -> -20f
             HitKind.CELL -> {
                 val c=f.cell!!;val n=groups.entries.firstOrNull{it.key.side==c.side&&it.key.row==c.row&&it.key.col==c.col}?.value?:1
                 val nearby=state.cells.count{it.side==c.side&&abs(it.x-c.x)<55f&&abs(it.y-c.y)<55f}
