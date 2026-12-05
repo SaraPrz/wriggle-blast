@@ -1537,9 +1537,9 @@ fun main() {
         println("GATE_STRAIGHT mirroredPairs=$cases")
     }
 
-    test("point-blank Gate launch origin and actual Cannon Bomb Laser Shotgun commands"){
+    test("point-blank Gate launch origin and actual Cannon Bomb Laser Shotgun Dynamite commands"){
         var cases=0
-        for(side in 0..1)for(kind in listOf(-1,0,5,6))for(x in listOf(456f,462f,470f))for(angle0 in listOf(12f,18f,25f,40f,65f,90f))for(power in listOf(0f,1f))for(time in listOf(0f,9.99f,10.15f,10.6f,11.55f,11.79f))for(water in listOf(190f,440f)){
+        for(side in 0..1)for(kind in listOf(-1,0,5,6,12))for(x in listOf(456f,462f,470f))for(angle0 in listOf(12f,18f,25f,40f,65f,90f))for(power in listOf(0f,1f))for(time in listOf(0f,9.99f,10.15f,10.6f,11.55f,11.79f))for(water in listOf(190f,440f)){
             val e=Engine(3101,practice=true);val s=e.state;s.cells.clear();s.time=time
             val b=s.boats[side];s.boats.forEach{it.clearItems();it.hp=100};s.debris.clear();b.x=if(side==0)x else 1000f-x;b.water=water;s.boats[1-side].water=440f
             val angle=if(side==0)angle0 else 180f-angle0
@@ -1578,7 +1578,7 @@ fun main() {
         repeat(2){
             check(e.startGateLaunchLab())
             check(e.state.time==10.6f&&e.state.cells.isEmpty())
-            for(s in 0..1){val boat=e.state.boats[s];check(boat.x==(if(s==0)470f else 530f));check(boat.heldKinds()==listOf(0,5,6));check(boat.hp==100)}
+            for(s in 0..1){val boat=e.state.boats[s];check(boat.x==(if(s==0)470f else 530f));check(boat.heldKinds()==listOf(0,5,6,12));check(boat.hp==100)}
             val b=e.state.boats[0];val rival=e.state.boats[1]
             e.step(FlightPhysics.DT,listOf(Input(fire=it+1,aim=12f,power=1f,releaseAim=12f,aimEpoch=b.tricks.aimEpoch,controlEpoch=b.tricks.controlEpoch),Input(aim=168f,aimEpoch=rival.tricks.aimEpoch,controlEpoch=rival.tricks.controlEpoch)))
             val shot=e.state.shots.single();check(shot.owner==0&&shot.x<486f&&shot.vx<0f&&shot.dividerHits==1)
@@ -1592,6 +1592,18 @@ fun main() {
         check(StudioBrowserRules.name(rows[0])=="Rubber duck — Falling sound")
         check(StudioBrowserRules.candidates(rows[0],"b",setOf("a","b"))==listOf("b","a"))
         check(StudioBrowserRules.initial("Crates & inventory")=="Mystery crates")
+    }
+    test("resting Dynamite cannot detonate inside a closing shutter"){
+        for(side in 0..1){
+            val p=Shot(side,500f,258f,0f,0f,0,age=DYNAMITE_FUSE-.005f,dynamite=true,resting=true)
+            val k=FlightPhysics.advanceCollision(p,FlightPhysics.DT,10.6f,emptyList(),470f,530f,440f,440f)
+            check(k==HitKind.DETONATED&&p.dividerHits==1&&if(side==0)p.x<486f else p.x>514f)
+        }
+    }
+    test("saved captain IDs remain stable; CPU and recommended cast use four new artwork IDs"){
+        check(Captains.recommended==listOf(1,6,0,4)&&Captains.name(1)=="Boo")
+        for(i in Captains.names.indices)check(Captains.saved(i,0)==i)
+        check(Captains.saved(-20,1)==1&&Captains.saved(90,90)==1)
     }
     println("$passed tests passed")
 }

@@ -90,7 +90,12 @@ internal object FlightPhysics {
     /** Check every short substep, including after a gate bounce. Prediction and host
      * use the same substep count and clock; the outer game tick remains 60 Hz. */
     fun advanceCollision(p:Shot,dt:Float,time:Float,cells:List<Cell>,x0:Float,x1:Float,w0:Float,w1:Float,alive0:Boolean=true,alive1:Boolean=true,descentBySide:FloatArray?=null,scale:Float=FLIGHT_SCALE,startW0:Float=w0,startW1:Float=w1):HitKind?{
-        if(p.dynamite&&p.resting){p.age+=dt;p.y=min(p.y,(if(p.x<500f)w0 else w1)-4f);return if(p.age>=DYNAMITE_FUSE)HitKind.DETONATED else null}
+        if(p.dynamite&&p.resting){
+            p.age+=dt;p.y=min(p.y,(if(p.x<500f)w0 else w1)-4f)
+            val gate=sweepGate(p.owner,p.x,p.y,p.x,p.y,time-dt,time,startW0,startW1,w0,w1)
+            if(gate!=null){p.x=if(gate.contact.incomingSide==0)MovingGate.X-MovingGate.CONTACT-.02f else MovingGate.X+MovingGate.CONTACT+.02f;p.dividerHits++}
+            return if(p.age>=DYNAMITE_FUSE)HitKind.DETONATED else null
+        }
         val n=ceil((hypot(p.vx,p.vy)+gravity(scale)*dt)*dt/5f).toInt().coerceIn(1,32);val sub=dt/n
         for(k in 1..n){val a=(k-1f)/n;val b=k.toFloat()/n;advance(p,sub,time-dt+sub*k,scale,startW0+(w0-startW0)*b,startW1+(w1-startW1)*b,startW0=startW0+(w0-startW0)*a,startW1=startW1+(w1-startW1)*a);val hit=collision(p,cells,x0,x1,w0,w1,alive0=alive0,alive1=alive1,descentBySide=descentBySide,scale=scale);if(p.dynamite){if(hit==HitKind.ESCAPED||hit==HitKind.LOST)return hit;if(p.age>=DYNAMITE_FUSE)return HitKind.DETONATED;if(hit!=null){p.resting=true;p.vx=0f;p.vy=0f;if(hit==HitKind.WATER)p.y=(if(p.x<500f)w0 else w1)-4f;return null}}else if(hit!=null)return hit}
         return null

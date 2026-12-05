@@ -32,6 +32,8 @@ const val LIGHTNING_LIMIT=12
 const val LIGHTNING_REACH=75f
 object Captains {
     val names=listOf("Pip","Boo","Mochi","Dizzy","Puck","Luna","Inky","Puddle","Tenta","Pebble")
+    val recommended=listOf(1,6,0,4)
+    fun saved(id:Int,fallback:Int)=id.takeIf{valid(it)}?:fallback.takeIf{valid(it)}?:recommended.first()
     fun valid(id:Int)=id in names.indices
     fun name(id:Int)=names[id.coerceIn(0,names.lastIndex)]
 }
@@ -274,7 +276,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(!resetLab(122))return false
         state.time=10.6f
         state.cells.clear()
-        for(s in 0..1){val b=state.boats[s];b.x=if(s==0)470f else 530f;b.aim=if(s==0)12f else 168f;b.clearItems();for(k in listOf(0,5,6))check(b.collect(k))}
+        for(s in 0..1){val b=state.boats[s];b.x=if(s==0)470f else 530f;b.aim=if(s==0)12f else 168f;b.clearItems();for(k in listOf(0,5,6,12))check(b.collect(k))}
         return true
     }
     internal fun startHazardLab(kind:HazardKind):Boolean{if(!resetLab(100+kind.ordinal))return false;val b=state.boats[0];val h=Hazard(nextEventId++,0,kind,b.x,warning=HazardMotion.warning(kind,state.pacing),spin=kind.spin);state.hazards+=h;traceFall(FallTrace(h.id,FallCause.PRACTICE_VISITOR,0,null,"lab",h.x,state.time,state.time));return true}
@@ -398,7 +400,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             val priorHits=p.dividerHits;val restingBefore=p.resting
             val collision=FlightPhysics.advanceCollision(p,t,state.time,state.cells,state.boats[0].x,state.boats[1].x,state.boats[0].water,state.boats[1].water,alive0=state.boats[0].active,alive1=state.boats[1].active,scale=state.flightScale,startW0=previousWater[0],startW1=previousWater[1])
             if(p.dividerHits!=priorHits)burst(500f,p.y,p.color,8)
-            if(p.dynamite&&!restingBefore&&p.resting)itemEvent(p.owner,if(p.x<500f)0 else 1,12,ItemStage.TRIGGERED)
+            if(p.dynamite&&!restingBefore&&p.resting){val target=if(p.x<500f)0 else 1;itemEvent(p.owner,target,12,ItemStage.TRIGGERED);if(!practice&&target==p.owner&&p.y>=state.boats[target].water-4.1f)waterChange(target,-OWN_MISS_RISE,1,p.owner,p.id)}
             val side=if(p.x<500)0 else 1
             flightObserver?.invoke(p)
             val b=state.boats[side]
@@ -444,7 +446,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
                 }
             }
         }
-        if(groupWater.isNotEmpty())groupWater.keys.retainAll(state.debris.filter{!it.crate&&it.waterAge<0f&&it.groupId>0}.map{it.groupId}.toSet())
+        if(groupWater.isNotEmpty())groupWater.keys.retainAll((state.debris.filter{!it.crate&&it.waterAge<0f&&it.groupId>0}.map{it.groupId}+state.meteors.map{it.group}).toSet())
         advanceInterference(t);advanceMeteors(t);updateHazards(t)
         // All damage sources in this tick are resolved before committing the result.
         if(state.finalizing){state.shots.clear();state.meteors.clear()}
@@ -522,7 +524,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         val side=if(p.x<500f)0 else 1;val b=state.boats[side]
         val cleared=explosiveClear(p,p.x,p.y,side,DYNAMITE_RADIUS,9,p.id)
         if(hypot(b.x-p.x,b.water-17f-p.y)<=DYNAMITE_RADIUS)damage(side,30)
-        burst(p.x,p.y,0,2);recordImpact(p.owner,8,cleared)
+        burst(p.x,p.y,0,27);recordImpact(p.owner,8,cleared)
         itemEvent(p.owner,side,12,ItemStage.EXPLODED,cleared.toFloat())
     }
     private fun advanceMeteors(dt:Float){
@@ -538,7 +540,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             val source=Shot(actor,m.x,y,0f,0f,GRAY,id=m.id,launchTime=state.time)
             explosiveClear(source,m.x,y,m.side,52f,3,m.group)
             if(cell==null&&abs(b.x-m.x)<=METEOR_RADIUS)damage(m.side,METEOR_DAMAGE)
-            burst(m.x,y,0,2);itemEvent(actor,m.side,13,ItemStage.EXPLODED);it.remove()
+            burst(m.x,y,0,28);itemEvent(actor,m.side,13,ItemStage.EXPLODED);it.remove()
         }
     }
     private fun rewardMatch(p:Shot,hit:Cell,removed:Set<Cell>,loose:Int){
@@ -724,7 +726,7 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
         if(b.hp==0)beginDeath(side,cause)else burst(b.x,b.water-15f,0)
         return before-b.hp
     }
-    private fun burst(x:Float,y:Float,c:Int,kind:Int=0) { state.bursts+=Burst(x,y,c,if(kind in 15..19)1.3f else if(kind==2).55f else if(kind in 4..6||kind in 12..14).7f else if(kind==7).46f+(nextEventId%3)*.022f else .38f,kind,nextEventId++) }
+    private fun burst(x:Float,y:Float,c:Int,kind:Int=0) { state.bursts+=Burst(x,y,c,if(kind in 15..19)1.3f else if(kind==27).74f else if(kind==28).55f else if(kind==2).55f else if(kind in 4..6||kind in 12..14).7f else if(kind==7).46f+(nextEventId%3)*.022f else .38f,kind,nextEventId++) }
     private fun neighbors(c:Cell):List<Cell> = state.cells.filter { it.side==c.side && it!==c && (it.x-c.x).pow(2)+(it.y-c.y).pow(2)<40f.pow(2) }
     private fun flood(start:List<Cell>, allowed:(Cell)->Boolean):Set<Cell> {
         val found=linkedSetOf<Cell>(); val q=ArrayDeque<Cell>(); start.forEach { if(allowed(it) && found.add(it)) q.add(it) }
