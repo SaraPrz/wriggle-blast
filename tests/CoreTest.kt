@@ -1526,5 +1526,22 @@ fun main() {
         }
         println("GATE_STRAIGHT mirroredPairs=$cases")
     }
+
+    test("v0.30 baseline point-blank Gate production-command diagnostic"){
+        for(side in 0..1)for(kind in listOf(-1,0,5,6)){
+            val e=Engine(3101,practice=true);val s=e.state;s.cells.clear();s.time=10.6f
+            val b=s.boats[side];b.x=if(side==0)470f else 530f
+            val angle=if(side==0)12f else 168f
+            if(kind>=0)check(b.collect(kind))
+            val a=angle*PI.toFloat()/180f
+            val mx=b.x+cos(a)*FlightPhysics.MUZZLE;val my=b.water-FlightPhysics.PIVOT-sin(a)*FlightPhysics.MUZZLE
+            val input=MutableList(2){Input()};input[side]=Input(fire=1,aim=angle,releaseAim=angle,power=1f,bombSelected=kind==0,lightningSelected=kind==5,shotgunSelected=kind==6)
+            e.step(FlightPhysics.DT,input)
+            val shot=s.shots.firstOrNull{it.owner==side}
+            val beam=s.lightningArcs.lastOrNull()
+            println("GATE031_BEFORE side=$side kind=$kind boatX=${b.x} pivot=(${b.x},${b.water-FlightPhysics.PIVOT}) nominalMuzzle=($mx,$my) time=10.6 top=${MovingGate.top(10.6f)} bottom=${MovingGate.bottom(10.6f)} shot=$shot beam=$beam")
+            check(b.launchSerial==1)
+        }
+    }
     println("$passed tests passed")
 }
