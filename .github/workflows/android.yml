@@ -15,6 +15,7 @@ on:
       - 'tools/package-audio.py'
       - 'tools/audio-029.py'
       - 'tools/audio-030.py'
+      - 'tools/runtime-031.py'
       - 'tools/original-audio.py'
       - 'tools/verify-apk-audio.py'
       - 'tools/import-audio-pack.py'
@@ -144,7 +145,12 @@ jobs:
               out.write("WRIGGLE_KEY_PASSWORD=" + password + "\n")
           PY
       - name: Build unsigned release
-        run: gradle :app:assembleRelease --no-daemon
+        run: |
+          set -o pipefail
+          if ! gradle :app:assembleRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle-first.log"; then
+            grep -q 'Could not find\|Could not resolve\|Could not GET' "$RUNNER_TEMP/gradle-first.log" || exit 1
+            gradle :app:assembleRelease --no-daemon --refresh-dependencies
+          fi
       - name: Sign and enforce certificate continuity
         env:
           EXPECTED_SIGNER: 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555
@@ -166,6 +172,46 @@ jobs:
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
+      - name: Android runtime smoke and actual screen evidence
+        timeout-minutes: 18
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          if [ ! -e /dev/kvm ]; then
+            echo "RUNTIME031 unavailable: runner exposes no /dev/kvm" | tee evidence/status.txt
+            exit 0
+          fi
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          timeout 300s sdkmanager "emulator" "system-images;android-30;google_apis;x86_64"
+          echo no | avdmanager create avd --force -n wriggle031 -k "system-images;android-30;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd wriggle031 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 > evidence/emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 180s adb wait-for-device
+          for i in $(seq 1 90); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell wm size 720x1280
+          adb shell wm density 160
+          mkdir -p "$RUNNER_TEMP/baseline"
+          if gh release download v0.30.0-playtest-build-96 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"; then
+            export WRIGGLE_BASELINE="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
+          else
+            echo "Baseline APK not available for comparison" > evidence/baseline-status.txt
+          fi
+          python3 tools/runtime-031.py
+      - name: Upload actual runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v031-runtime-evidence-${{ github.run_number }}
+          path: evidence/
+          if-no-files-found: ignore
       - name: Publish stable-signature release
         if: ${{ false }} # v0.31 redesign incomplete; restore only after integrated validation
         env:

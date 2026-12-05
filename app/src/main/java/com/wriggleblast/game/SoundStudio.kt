@@ -196,7 +196,7 @@ internal class SoundStudio(
                     mp.setVolume(level,level);mp.start()
                     if(!isolated&&!cycle&&review?.category!="Music"){try{val other=ctx.resources.getIdentifier("fx_0","raw",ctx.packageName);if(other!=0){mixPlayer=MediaPlayer.create(ctx,other);mixPlayer?.setVolume(.22f,.22f);mixPlayer?.start()}}catch(_:Exception){mixPlayer?.release();mixPlayer=null}}
                     review?.let{prefs.edit().putString(key(it,name)+".heard",if(isolated)"Isolated preview"else "Mix preview").apply()}
-                    status.text="Playing "+(review?.let{StudioBrowserRules.name(it)}?:"sound")
+                    android.util.Log.i("WriggleAudio","STUDIO031 preview started resource=$name");status.text="Playing "+(review?.let{StudioBrowserRules.name(it)}?:"sound")
                 }catch(ex:Exception){stop();status.text="Playback failed: "+ex.javaClass.simpleName}
             }
             mp.setOnCompletionListener{if(token==generation){if(gateCycleActive){releasePlayer()}else{stop();status.text="Finished — tap Play to replay"}}}
