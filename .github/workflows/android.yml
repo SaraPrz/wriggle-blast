@@ -167,7 +167,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
       - name: Publish stable-signature release
-        if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
+        if: ${{ false }} # v0.31 redesign incomplete; restore only after integrated validation
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
