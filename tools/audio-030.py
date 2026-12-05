@@ -32,7 +32,13 @@ for key,recipe,duration in [
  ("heal_activate",[("fx_26",0,1),("fx_24",.14,.3)],.55),
  ("reverse_activate",[("fx_20",0,1),("fx_20",.14,.55)],.42),
  ("piranha_activate",[("fx_24",0,.8),("fx_2",.08,.65)],.52),
- ("fish_contact",[("fx_0",0,.85),("fx_24",.07,.65)],.38)]:
+ ("fish_contact",[("fx_0",0,.85),("fx_24",.07,.65)],.38),
+ ("dynamite_launch",[("fx_18",0,.85),("fx_19",.10,.4)],.35),
+ ("dynamite_fuse",[("fx_14",0,.55),("fx_14",.23,.7),("fx_14",.46,.85)],.74),
+ ("dynamite_explosion",[("fx_4",0,.9),("fx_22",.12,.6),("fx_11",.27,.25)],.65),
+ ("meteor_warning",[("fx_19",0,.6),("fx_21",.14,.6)],.55),
+ ("meteor_descent",[("fx_19",0,.85),("fx_20",.12,.3)],.55),
+ ("meteor_impact",[("fx_22",0,.9),("fx_4",.05,.5)],.48)]:
     make(key,recipe,duration)
 # No longer package the removed track even if a cached checkout contains it.
 (OUT/"harbor_theme_2.ogg").unlink(missing_ok=True)

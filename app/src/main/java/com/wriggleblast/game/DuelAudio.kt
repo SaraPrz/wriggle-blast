@@ -244,7 +244,7 @@ internal class DuelAudio(private val context:Context) {
         attempt(false)
     }
     private fun itemReport(message:String){reportHistory(message);itemDiagnostic=message;diagnosticView?.text=styleName()+"\n"+gateDiagnostic+"\n"+message;android.util.Log.i("WriggleAudio",message)}
-    private fun itemResource(name:String)=(if(name in newMineKeys)"wb28_"else "wb27_")+name
+    private fun itemResource(name:String)=(if(name in StudioRules.newWeaponKeys)"wb30_"else if(name in newMineKeys)"wb28_"else "wb27_")+name
     private fun important(name:String,fallback:Int,pan:Float,volume:Float,contextId:String=""):Boolean{
         if(studio!=null)return true
         if(overridePlay(name,.95f,pan))return true
@@ -256,7 +256,7 @@ internal class DuelAudio(private val context:Context) {
             val resource=chosenResource(name,itemResource(name));val id=itemIds[resource]?:0;val loaded=id in itemReady
             if(id>0&&!loaded&&!retry){itemReport("$contextId $name $resource NOT_READY; retry 120ms");previewHandler.postDelayed({attempt(true)},120L);return}
             val now=android.os.SystemClock.elapsedRealtime();if(contextId.isEmpty()&&now-(polishLast[slot]?:-10000L)<80L){itemReport("$name THROTTLED");return}
-            val critical=name in setOf("mine_explosion","laser_fire","freeze_activate","freeze_expire","mystery_reveal");val priority=if(critical)12 else if(name=="item_protected")5 else 8
+            val critical=name in setOf("mine_explosion","laser_fire","freeze_activate","freeze_expire","mystery_reveal","dynamite_explosion","meteor_impact");val priority=if(critical)12 else if(name=="item_protected")5 else 8
             val gain=((if(critical).95f else .84f)*sfx/100f*duck).coerceIn(0f,.95f);val side=pan.coerceIn(-1f,1f)
             val stream=if(loaded)itemPool.play(id,gain*(1f-max(0f,side)*.35f),gain*(1f-max(0f,-side)*.35f),priority,0,1f)else 0
             if(stream>0){noteDelivery(name,resource);itemStreams.add(stream);if(itemStreams.size>8)itemStreams.removeAt(0);polishLast[slot]=now;itemReport("$contextId $name $resource PLAYED stream=$stream requested=$volume gain=$gain priority=$priority ready=$loaded duck=$duck pan=$side");return}
@@ -271,7 +271,7 @@ internal class DuelAudio(private val context:Context) {
         val id="item#${ev.id} P${ev.actor+1}->P${ev.target+1} ${stage.name} at=${ev.at}"
         reportHistory("$id key=$key")
         if(key==null)return
-        val fallback=when(kind){0->BOMB_LAUNCH;1->SURGE;2->REPAIR;3->PUMP;4->SHIELD;5->CHARGE;6->SHOT;7->SPLASH;8->BLAST;9->BOING;10->GEM;else->SURGE}
+        val fallback=when(kind){0->BOMB_LAUNCH;1->SURGE;2->REPAIR;3->PUMP;4->SHIELD;5->CHARGE;6->SHOT;7->SPLASH;8->BLAST;9->BOING;10->GEM;12->if(stage==ItemStage.EXPLODED)BLAST else BOMB_LAUNCH;13->if(stage==ItemStage.EXPLODED)THUD else DROP;else->SURGE}
         if(!important(key,fallback,pan,.78f,id))event(key,fallback,.78f,pan)
     }
     fun fallLifecycle(ev:FallAudioEvent){val key=FallAudioRules.key(ev)?:return;val id="fall#${ev.id} source=${ev.source} P${ev.side+1} ${FallAudioStage.values()[ev.stage]} outcome=${ev.outcome} at=${ev.at}";reportHistory("$id key=$key");playFalling(key,if(ev.side==0)-.5f else .5f,id)}

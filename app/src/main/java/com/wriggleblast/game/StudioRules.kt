@@ -3,7 +3,8 @@ package com.wriggleblast.game
 internal object StudioRules {
     val polishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles","button_tap","falling_warning","anvil_impact","safe_impact")
     val newMineKeys=setOf("mine_splash","mine_fuse","mine_explosion","mystery_reveal","mystery_collection","mystery_open","snatch_activate","snatch_transfer","snatch_rejected")
-    val importantKeys=newMineKeys+setOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion")
+    val newWeaponKeys=setOf("dynamite_launch","dynamite_fuse","dynamite_explosion","meteor_warning","meteor_descent","meteor_impact")
+    val importantKeys=newMineKeys.filterNot{it.startsWith("snatch_")}.toSet()+newWeaponKeys+setOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","fish_armed","fish_contact","fish_expire","mine_activate","mine_armed","mine_contact","mine_expire","reverse_activate","reverse_expire","freeze_activate","freeze_expire","turbo_activate","turbo_expire","shield_activate","shield_absorb","shield_break","shield_expire","item_protected","heal_activate","pump_activate","tide_activate","bomb_launch","bomb_explosion")
     val fallKeys=HazardKind.values().flatMap{listOf(it.descentCue,it.impactCue,it.cue+"_water")}+listOf("hazard_settle","hazard_settle_light","block_rebound","block_rebound_water")
     val packEvents=arrayOf("cannon_fire","direct_hit","small_splash","item_pickup","bomb_explosion","victory_jingle","button_tap","round_countdown","round_start","defeat_jingle","cannon_reload","block_match_small","gate_open","direct_hit","","water_rising","heal_activate","block_recolor","bomb_launch","falling_warning","tire_bounce","falling_warning","anvil_impact","","","pump_activate","shield_activate")
     val additional=setOf("snatch_activate","snatch_transfer","snatch_rejected","gate_open","gate_close","gate_relocate","ceiling_warning","supply_release","supply_splash","round_complete","draw_jingle","reward_pickup","victory_jingle","defeat_jingle","gentle_water_ambience","item_armed","item_unavailable","mystery_open","mystery_collection","sink_layer_creak","sink_layer_splash","sink_layer_bubbles","sink_layer_disappear","cue_victory","cue_defeat")
@@ -16,7 +17,7 @@ internal object StudioRules {
     val fallbackIndices=mapOf("projectile_bounce" to 1,"item_select" to 6,"supply_release" to 22,"supply_splash" to 2,"projectile_miss" to 19,"block_water_impact" to 2,"ceiling_warning" to 22,"reward_pickup" to 3,"draw_jingle" to 5,"round_complete" to 5,"mystery_collection" to 3,"mystery_open" to 6,"item_armed" to 10,"item_unavailable" to 6,"snatch_rejected" to 6,"snatch_activate" to 10,"snatch_transfer" to 3)
     fun voicePreference(captain:Int)="voice030.captain."+captain
     fun safeDisable(key:String)=key in setOf("button_tap","button_back","menu_open","character_select","item_select")
-    fun selectable(key:String)=!key.startsWith("turbo_")&&key !in setOf("gentle_water_ambience","cue_victory","cue_defeat","sink_layer_creak","sink_layer_splash","sink_layer_bubbles","sink_layer_disappear")
+    fun selectable(key:String)=!key.startsWith("turbo_")&&!key.startsWith("snatch_")&&key !in setOf("gentle_water_ambience","cue_victory","cue_defeat","sink_layer_creak","sink_layer_splash","sink_layer_bubbles","sink_layer_disappear")
 }
 
 internal data class StudioEntry(val id:String,val title:String,val category:String,val assets:List<String>,val selectable:Boolean=false,val changed:Boolean=false)
@@ -50,7 +51,7 @@ internal class StudioCatalog(private val allRaw:Set<String>,private val pack:Map
             val fallback=(legacy.indices.filter{legacy[it]==key}+listOfNotNull(StudioRules.fallbackIndices[key])).distinct().flatMap{i->listOf("fx_"+i,"alt_"+i,"original_"+i,"pack_fx_"+i).filter{it in allRaw}}
             val snatch=when(key){"snatch_activate"->listOf("fx_10");"snatch_transfer"->listOf("alt_3","fx_3");else->emptyList()}
             val assets=(candidates+direct+pack[key].orEmpty()+pack["revised_"+key].orEmpty()+fallback+snatch).distinct()
-            add(key,title(key),if(key.startsWith("turbo_"))"Legacy & reference"else category(key),assets,StudioRules.selectable(key),candidates.any{it.startsWith("wb30_")})
+            add(key,title(key),if(key.startsWith("turbo_")||key.startsWith("snatch_"))"Legacy & reference"else category(key),assets,StudioRules.selectable(key),candidates.any{it.startsWith("wb30_")})
         }
         for((key,assets) in pack)if(key !in events&&key !in music.keys&&assets.none{it== "harbor_theme_2"}){
             val species=PackAudioRules.species.indexOfFirst{key.startsWith(it+"_")||key.endsWith("_"+it)&&key.startsWith("sink_vox_")}

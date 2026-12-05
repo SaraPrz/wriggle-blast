@@ -8,7 +8,7 @@ fun main(){
     val music=PackAudioRules.musicIds.associateWith{PackAudioRules.musicResource(it)}
     val rows=StudioCatalog(raw,pack,music,music.keys.toList()).entries
     val eventKeys=StudioRules.events(StudioRules.importantKeys,StudioRules.fallKeys,StudioRules.polishKeys,StudioRules.packEvents.toList())
-    val active=rows.filter{it.id in eventKeys&&!it.id.startsWith("turbo_")}
+    val active=rows.filter{it.id in eventKeys&&!it.id.startsWith("turbo_")&&!it.id.startsWith("snatch_")}
     val missing=active.filter{e->e.assets.none{it in raw}}.map{it.id}
     val absent=rows.flatMap{it.assets}.filter{it!="unavailable"&&it !in raw}.distinct()
     val exposed=rows.flatMap{it.assets}.filter{it in raw}.toSet()

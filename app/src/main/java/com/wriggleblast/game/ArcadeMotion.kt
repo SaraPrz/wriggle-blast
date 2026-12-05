@@ -443,18 +443,18 @@ internal object CueChoices {
 
 
 internal object ItemAudioRules {
-    fun key(ev:ItemEvent):String?{val kind=ev.kind;val stage=ItemStage.values().getOrNull(ev.stage)?:return null
+    fun key(ev:ItemEvent):String?{val kind=ev.kind;if(!Item.valid(kind))return null;val stage=ItemStage.values().getOrNull(ev.stage)?:return null
         return when(stage){
             ItemStage.ACTIVATED->Item.values().getOrNull(kind)?.audioKey
-            ItemStage.ARMED->when(kind){7->"fish_armed";8->"mine_armed";else->null}
+            ItemStage.ARMED->when(kind){7->"fish_armed";8->"mine_armed";13->"meteor_descent";else->null}
             ItemStage.HIT->if(kind==7)"fish_contact"else null
             ItemStage.SHIELDED->if(kind==4){if(ev.amount<=0f)"shield_break"else "shield_absorb"}else null
             ItemStage.PROTECTED->if(kind==8)null else "item_protected"
             ItemStage.WATER_ENTRY->if(kind==8)"mine_splash"else null
-            ItemStage.TRIGGERED->if(kind==8)"mine_fuse"else null
-            ItemStage.EXPLODED->if(kind==8)"mine_explosion"else null
+            ItemStage.TRIGGERED->when(kind){8->"mine_fuse";12->"dynamite_fuse";else->null}
+            ItemStage.EXPLODED->when(kind){8->"mine_explosion";12->"dynamite_explosion";13->"meteor_impact";else->null}
             ItemStage.MISSED->null
-            ItemStage.TRANSFERRED->if(kind==11)"snatch_transfer"else null
+            ItemStage.TRANSFERRED->null
             ItemStage.EXPIRED->when(kind){4->"shield_expire";7->"fish_expire";8->"mine_expire";9->"reverse_expire";10->"freeze_expire";else->null}
         }
     }
