@@ -31,7 +31,41 @@ concurrency:
   group: wriggle-signed-release
   cancel-in-progress: false
 jobs:
+  rollback-runtime-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Independently exercise corrected fixture and original smoke on exact published Build 117 (no Android build)
+        timeout-minutes: 25
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLLBACK_PREFLIGHT: '1'
+        run: |
+          set -euo pipefail
+          # Execute the very same runtime step as the integrated job; no second script to drift.
+          python3 - <<'PY'
+          import pathlib, subprocess, textwrap
+          lines = pathlib.Path(".github/workflows/android.yml").read_text().splitlines()
+          start = lines.index("      - name: Android runtime smoke and actual screen evidence")
+          run = lines.index("        run: |", start)
+          end = lines.index("      - name: Upload actual runtime evidence", run)
+          script = textwrap.dedent("\n".join(lines[run + 1:end])) + "\n"
+          subprocess.run(["bash", "-euo", "pipefail", "-c", script], check=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rollback-runtime-preflight-${{ github.run_number }}
+          path: evidence/
+          if-no-files-found: ignore
   build:
+    needs: rollback-runtime-preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -209,6 +243,7 @@ jobs:
         timeout-minutes: 22
         env:
           GH_TOKEN: ${{ github.token }}
+          ROLLBACK_PREFLIGHT: '0'
         run: |
           set -euo pipefail
           mkdir -p evidence
@@ -265,16 +300,27 @@ jobs:
           adb shell wm size 720x1280
           adb shell wm density 160
           mkdir -p "$RUNNER_TEMP/baseline"
-          gh release download v0.32.0-playtest-build-118 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
           export WRIGGLE_BASELINE="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
-          printf '%s  %s\n' fb6fa4c4627fcc054574e495988172cad54346a050ca24a5bab190a1cb2e5674 "$WRIGGLE_BASELINE" | sha256sum --check
+          if [[ "${ROLLBACK_PREFLIGHT:-0}" == 1 ]]; then
+            gh release download v0.31.0-playtest-build-117 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
+            printf '%s  %s\n' 49be5dfcb7ecd98c606b0f790cb626d5ad0b9bb579028a48f44895cccfa9ebea "$WRIGGLE_BASELINE" | sha256sum --check
+            cp "$WRIGGLE_BASELINE" wriggle-blast-v2.apk
+          else
+            gh release download v0.32.0-playtest-build-118 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
+            printf '%s  %s\n' fb6fa4c4627fcc054574e495988172cad54346a050ca24a5bab190a1cb2e5674 "$WRIGGLE_BASELINE" | sha256sum --check
+          fi
           # Execute the exact restored harness with release-specific baseline/version metadata
           # and additive pre/post-upgrade preference checks; never edit the tracked harness.
           python3 - <<'PY'
-          import pathlib
+          import os, pathlib
           path = pathlib.Path("tools/runtime-031.py")
           source = path.read_text()
-          changes = [["old[\"versionCode\"].split()[0]==\"42\"","old[\"versionCode\"].split()[0]==\"44\""],["new[\"versionCode\"].split()[0]==\"43\"","new[\"versionCode\"].split()[0]==\"45\""],["tap(68,60);require_ui(\"Back to Practice\");snap(\"030-practice-dialog\")","tap(68,60);require_ui(\"Practice Harbor\");snap(\"032-baseline-practice-dialog\")\n    menu(1)\n    a=mark();tap(295,458);wait_log(r\"render menu roster=1 .*editing=0\",a)\n    a=mark();tap(273,195);wait_log(r\"render menu roster=1 captain0=6\\b\",a)\n    a=mark();tap(866,480);wait_log(r\"render menu roster=0\",a)\n    tap(390,523);require_ui(\"Sound Studio\");studio_category(\"Weapons\")\n    rollback_cannon=choose_foley(\"Bazooka — Fire\",\"cannon_fire\");click(\"Back\")\n    menu(1);tap(858,392);require_ui(\"Music\");click(\"Pirate Ship Theme\",True);click(\"Use this track in game\");require_ui(\"Saved for gameplay\",True);click(\"Back\")\n    menu(1);snap(\"032-baseline-preferences\")"],["menu(1);snap(\"031-menu\") # Difficulty preference set in v0.30 survives the actual upgrade.","a=mark();menu(1);wait_log(r\"render menu roster=0 captain0=6\\b.*level=1\",a);snap(\"rollback-captain-difficulty-preserved\")\n    a=mark();tap(858,392);require_ui(\"Music\");wait_log(r\"music selected=Pirate Ship Theme\",a);snap(\"rollback-music-preserved\");click(\"Back\")\n    menu(1);tap(390,523);require_ui(\"Sound Studio\");studio_category(\"Weapons\");a=mark()\n    click(\"Bazooka — Fire\",True,scroll=\"vertical\");wait_log(r\"studio event=cannon_fire asset=\"+re.escape(rollback_cannon)+r\" committed=\"+re.escape(rollback_cannon)+r\" available=true\",a)\n    require_ui(\"Current gameplay sound\",True);snap(\"rollback-foley-preserved\");click(\"Back\")\n    menu(1);snap(\"031-menu\")"]]
+          changes = [["old[\"versionCode\"].split()[0]==\"42\"","old[\"versionCode\"].split()[0]==\"44\""],["new[\"versionCode\"].split()[0]==\"43\"","new[\"versionCode\"].split()[0]==\"45\""],["tap(68,60);require_ui(\"Back to Practice\");snap(\"030-practice-dialog\")","tap(68,60);require_ui(\"Practice Harbor\");snap(\"032-baseline-practice-dialog\")\n    menu(1)\n    a=mark();tap(295,458);wait_log(r\"render menu roster=1 .*editing=0\",a)\n    a=mark();tap(129,195);wait_log(r\"render menu roster=1 captain0=1\\b\",a)\n    a=mark();tap(866,480);wait_log(r\"render menu roster=0\",a)\n    tap(390,523);require_ui(\"Sound Studio\");studio_category(\"Weapons\")\n    rollback_bomb=choose_foley(\"Bomb explosion\",\"bomb_explosion\");click(\"Back\")\n    menu(1);tap(858,392);require_ui(\"Music\");click(\"Little Captains\",True);click(\"Use this track in game\");require_ui(\"Saved for gameplay\",True);click(\"Back\")\n    menu(1);snap(\"032-baseline-preferences\")"],["menu(1);snap(\"031-menu\") # Difficulty preference set in v0.30 survives the actual upgrade.","a=mark();menu(1);wait_log(r\"render menu roster=0 captain0=1\\b.*level=1\",a);snap(\"rollback-captain-difficulty-preserved\")\n    a=mark();tap(858,392);require_ui(\"Music\");wait_log(r\"music selected=Little Captains\",a);snap(\"rollback-music-preserved\");click(\"Back\")\n    menu(1);tap(390,523);require_ui(\"Sound Studio\");studio_category(\"Weapons\");a=mark()\n    click(\"Bomb explosion\",True,scroll=\"vertical\");wait_log(r\"studio event=bomb_explosion asset=\"+re.escape(rollback_bomb)+r\" committed=\"+re.escape(rollback_bomb)+r\" available=true\",a)\n    require_ui(\"Current gameplay sound\",True);snap(\"rollback-foley-preserved\");click(\"Back\")\n    menu(1);snap(\"031-menu\")"]]
+          # Independent replay uses the already published, identical Build 117 implementation.
+          # Integrated execution must always keep the real 44 -> 45 assertions.
+          if os.environ.get("ROLLBACK_PREFLIGHT") == "1":
+              changes[0][1] = changes[0][1].replace('=="44"', '=="43"')
+              changes[1][1] = changes[1][1].replace('=="45"', '=="43"')
           for old, new in changes:
               if source.count(old) != 1:
                   raise SystemExit("Unexpected Build 117 runtime source: " + old)

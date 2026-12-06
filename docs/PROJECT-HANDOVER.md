@@ -1,5 +1,11 @@
 # Wriggle Blast project handover
 
+## Build 119 runtime recovery — validation only
+
+[Build 119](https://github.com/SaraPrz/wriggle-blast/actions/runs/47684230372) passed all 137 core tests, pacing, audio packaging/catalog checks, compilation, packaged audio and permanent signing (version 45, expected certificate). Recovery preflight #6 passed. [Actual runtime artifact 16002367296](https://github.com/SaraPrz/wriggle-blast/actions/runs/47684230372/artifacts/16002367296) proves successful 44 -> 45 install with userId 10167 and identical firstInstallTime, retained captain 6, difficulty 1, Pirate Ship Theme and committed cannon Foley. The failure was afterward in the original smoke test: migration fixture had already selected Inky 6. The restored game's markRendered only logs changed descriptions, so the repeat tap at (273,195) emitted no new event; failure screenshot shows Inky selected. Original test also needs a fresh cannon Foley and Pirate Ship Theme selection, so recovery uses distinct migration fixtures: Boo 1 at (129,195), Bomb explosion Foley and Little Captains music. The original smoke suffix remains byte-identical with its original assertions. No app, tests, asset or version changes.
+
+An independent read-only emulator job uses the digest-pinned published Build 117 APK for both sides of a same-version reinstall (43 -> 43) and runs the exact same corrected harness, including migration fixture, post-install preference checks and original full smoke. This independently exercises the fixture and UI, not the actual 44 -> 45 upgrade. Only after that job passes can the integrated Android job start. The integrated job still requires exact Build 118 -> newly signed rollback 44 -> 45, all original build/runtime/signing/audio gates and publication on success. No release or physical-device validation claimed yet.
+
 ## v0.31.1-rollback — exact Build 117 restoration (publication pending CI)
 
 Owner rejected all eight v0.32 commits. Restoration source: `ea3e33e07dfe276d5e406e6dd2ea805650176008` (tree `24a7afb8f9cb303da794a3468709d5cbf1114368`). Rejected Build 118: `8a17644e16f0338221c7df839764ca9f043b2b56`, preserved at `backup/rejected-v0.32-build-118`. The rollback commit is a direct child of the rejected head, without rewriting history or merging main. Both historical releases remain untouched.
