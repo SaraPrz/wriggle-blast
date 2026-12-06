@@ -537,8 +537,9 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             val level=(455f-b.water).coerceAtLeast(0f);val target=(455f-b.water-b.waterSurge).coerceAtLeast(0f)
             val events=state.waterNotices.filter{it.side==s&&state.time-it.at<=7f}.groupBy{Triple(it.cause,it.responsible,it.groupId)}.map{(_,list)->list.last().copy(rise=list.sumOf{it.rise.toDouble()}.toFloat(),count=list.sumOf{it.count})}.sortedByDescending{it.at}
             val waterY=(b.water+19f).coerceIn(145f,474f)
-            art.rect(c,xx,waterY-13f,102f,19f,0xdd203645.toInt(),6f)
-            art.label(c,"WATER "+level.roundToInt()+(if(abs(b.waterSurge)>.5f)" → "+target.roundToInt() else ""),xx+51f,waterY,11f,Color.WHITE,true,true)
+            val waterX=if(s==0)12f else 886f
+            art.rect(c,waterX,waterY-13f,102f,19f,0xdd203645.toInt(),6f)
+            art.label(c,"WATER "+level.roundToInt()+(if(abs(b.waterSurge)>.5f)" → "+target.roundToInt() else ""),waterX+51f,waterY,11f,Color.WHITE,true,true)
             for((i,n) in events.take(4).withIndex()){
                 val cause=when(n.cause){1->"MISS";2->"TIDE";3->if(n.groupId>0)"BLOCK #${n.groupId}"else "BLOCK";4->"HEAVY";5->"PUMP";else->"RESET"}
                 val who=if(n.responsible in 0..1)Captains.name(state.boats[n.responsible].characterId)else "Board"
