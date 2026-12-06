@@ -811,6 +811,16 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             else->HazardKind.values().getOrNull(kind-ITEM_TYPES-4)?.let{engine.startHazardLab(it)}?:false
         }
         if(!ready)return
+        for(side in 0..1){
+            val equipped=state.boats[side]
+            lastPickupSerial[side]=equipped.pickupSerial
+            lastUseSerial[side]=equipped.useSerial
+            lastHealth[side]=equipped.hp
+            pickupPulse[side]=0f
+            hitPulse[side]=0f
+            useNotice[side]=0f
+            itemResultUntil[side]=0f
+        }
         activeLabDemo=kind;lastGatePhase=-1;diagnostics=kind==gateClosureDrill;android.util.Log.i("WriggleRuntime","drill selected=$kind x=${state.boats[0].x} cells=${state.cells.size} hazards=${state.hazards.size}")
         selectedBomb[0]=kind==0;selectedLightning[0]=kind==5;selectedShotgun[0]=kind==6;selectedDynamite[0]=kind==12
         val boat=state.boats[0]
