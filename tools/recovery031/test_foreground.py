@@ -1,5 +1,5 @@
 import pathlib,unittest
-from foreground import foreground_status,PACKAGE
+from foreground import foreground_status,PACKAGE,launch_report_valid,displayed_component
 A=(pathlib.Path(__file__).parent/"build112-focus-fixture.txt").read_text()
 class ForegroundTest(unittest.TestCase):
     def test_build112(self):self.assertTrue(foreground_status(A,"","3748")["ok"])
@@ -12,4 +12,14 @@ class ForegroundTest(unittest.TestCase):
         a="\n".join(l for l in A.splitlines() if not ("mCurrentFocus" in l or "mFocusedWindow" in l))
         self.assertFalse(foreground_status(a,"","3748")["ok"])
         self.assertTrue(foreground_status(a,"","3748",ui_package=PACKAGE)["ok"])
+    def test_build113_wait_timeout_then_displayed(self):
+        c=PACKAGE+"/com.wriggleblast.game.MainActivity"
+        self.assertTrue(launch_report_valid("Status: timeout\nActivity: "+c+"\nWaitTime: 10193",c))
+        self.assertFalse(displayed_component("",c))
+        self.assertTrue(displayed_component("I ActivityTaskManager: Displayed "+c+": +16s350ms",c))
+        self.assertFalse(displayed_component("I ActivityTaskManager: Displayed com.android.launcher3/.Launcher: +2s",c))
+    def test_invalid_start_is_not_deferred(self):
+        c=PACKAGE+"/com.wriggleblast.game.MainActivity"
+        self.assertFalse(launch_report_valid("Error: Activity class does not exist",c))
+        self.assertFalse(launch_report_valid("Status: ok\nActivity: com.android.launcher3/.Launcher",c))
 if __name__=="__main__":unittest.main()

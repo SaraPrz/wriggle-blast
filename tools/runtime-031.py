@@ -2,7 +2,7 @@
 """Exercise the actual signed APK. Assert real foreground, rendered states, native controls and actual engine/audio events."""
 import json,os,pathlib,re,struct,subprocess,sys,time,xml.etree.ElementTree as ET
 sys.path.insert(0,str(pathlib.Path(__file__).parent/"recovery031"))
-from foreground import foreground_status,PACKAGE
+from foreground import foreground_status,PACKAGE,launch_report_valid,displayed_component
 out=pathlib.Path("evidence");out.mkdir(exist_ok=True)
 package=PACKAGE
 def adb(*args,binary=False,allow=False,timeout=60):
@@ -96,8 +96,23 @@ def launch(name,reset=True):
     resolved=adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",package)
     components=[l.strip() for l in resolved.splitlines() if l.strip().startswith(package+"/")]
     assert len(components)==1,resolved
-    result=adb("shell","am","start","-W","-n",components[0],timeout=90)
-    (out/(name+"-launch.txt")).write_text(result);assert "Status: ok" in result,result
+    # Capture only launch events emitted after this request; require first drawn
+    # frame as well as a live foreground process. Do not retry launching a live app.
+    component=components[0]
+    def activity_log():return adb("logcat","-d","-v","brief","-s","ActivityTaskManager:I","*:S")
+    before=len(activity_log().splitlines())
+    result=adb("shell","am","start","-W","-n",component,timeout=90)
+    (out/(name+"-launch.txt")).write_text(result)
+    assert launch_report_valid(result,component),result
+    deadline=time.monotonic()+45
+    while time.monotonic()<deadline:
+        log="\n".join(activity_log().splitlines()[before:])
+        info=capture_state(name)
+        (out/(name+"-launch-events.txt")).write_text(log)
+        if info["ok"] and displayed_component(log,component):break
+        time.sleep(.5)
+    else:
+        snap(name+"-not-displayed");raise AssertionError("Cold launch never confirmed drawn and foreground: "+str(info))
     require_foreground(name)
 def metadata(name):
     d=adb("shell","dumpsys","package",package);(out/(name+"-package.txt")).write_text(d)
