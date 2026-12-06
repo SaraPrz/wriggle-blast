@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [refined, refined-relaxed, hard-soften]
+        variant: [accessible, accessible-aim, middle]
     steps:
       - uses: actions/checkout@v4
       - name: Apply trial only in temporary source directory
