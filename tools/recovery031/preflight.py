@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Baseline-only live test: no Gradle build, signing secrets, or release write."""
 import json,os,pathlib,re,struct,subprocess,time,xml.etree.ElementTree as ET
-from foreground import foreground_status,PACKAGE
+from foreground import foreground_status,PACKAGE,launch_report_valid,displayed_component
 out=pathlib.Path("evidence");out.mkdir(exist_ok=True)
 def adb(*args,binary=False,allow=False):
     p=subprocess.run(["adb",*args],capture_output=True,timeout=60)
@@ -38,7 +38,23 @@ try:
     assert "Success" in adb("install",apk)
     resolved=adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",PACKAGE)
     component=next(l.strip() for l in resolved.splitlines() if l.strip().startswith(PACKAGE+"/"))
-    result=adb("shell","am","start","-W","-n",component);(out/"baseline-launch.txt").write_text(result);assert "Status: ok" in result
+    # A cold launch can outlive am's internal wait (observed Build 113).
+    # Record the launch result, but require a new first-drawn-frame event
+    # AND actual foreground state before interacting with the canvas.
+    def activity_log():return adb("logcat","-d","-v","brief","-s","ActivityTaskManager:I","*:S")
+    before=len(activity_log().splitlines())
+    result=adb("shell","am","start","-W","-n",component)
+    (out/"baseline-launch.txt").write_text(result)
+    assert launch_report_valid(result,component),result
+    deadline=time.monotonic()+45
+    while time.monotonic()<deadline:
+        log="\n".join(activity_log().splitlines()[before:])
+        info=capture_state("baseline-menu")
+        (out/"baseline-launch-events.txt").write_text(log)
+        if info["ok"] and displayed_component(log,component):break
+        time.sleep(.5)
+    else:
+        frame("baseline-not-displayed");raise AssertionError("Cold launch never confirmed drawn and foreground: "+str(info))
     require_foreground("baseline-menu");frame("030-menu")
     adb("shell","input","keyevent","KEYCODE_HOME");require_foreground("launcher-negative",False)
     result=adb("shell","am","start","-W","-n",component);assert "Status: ok" in result
