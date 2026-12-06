@@ -1,0 +1,9 @@
+    mResumedActivity: ActivityRecord{8b3a56 u0 com.wriggleblast.game.v2preview/com.wriggleblast.game.MainActivity t9}
+    * Task{91262b4 #9 visible=true type=standard mode=fullscreen translucent=false A=10167:com.wriggleblast.game.v2preview U=0 StackId=9 sz=1}
+      mRootProcess=ProcessRecord{e461430 3748:com.wriggleblast.game.v2preview/u0a167}
+          state=RESUMED stopped=false delayedResume=false finishing=false
+  ResumedActivity: ActivityRecord{8b3a56 u0 com.wriggleblast.game.v2preview/com.wriggleblast.game.MainActivity t9}
+  mCurrentFocus=Window{c052cda u0 com.wriggleblast.game.v2preview/com.wriggleblast.game.MainActivity}
+  mFocusedApp=ActivityRecord{8b3a56 u0 com.wriggleblast.game.v2preview/com.wriggleblast.game.MainActivity t9}
+    mFocusedWindow=Window{c052cda u0 com.wriggleblast.game.v2preview/com.wriggleblast.game.MainActivity}
+    mKeyguardShowing=false

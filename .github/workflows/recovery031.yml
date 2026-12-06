@@ -1,0 +1,120 @@
+name: v0.31 recovery preflight (no Android build)
+on:
+  push:
+    branches: [feat/v2-redesign]
+    paths:
+      - 'tools/recovery031/**'
+      - '.github/workflows/recovery031.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wriggle-recovery-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replay captured foreground states
+        run: python3 tools/recovery031/test_foreground.py
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Boot and exercise published baseline (no build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          if [ ! -e /dev/kvm ]; then
+            echo "RUNTIME031 blocked: runner exposes no /dev/kvm" | tee evidence/status.txt
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/wriggle-android-user"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/wriggle-android-avds"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          image="system-images;android-30;google_apis;x86_64"
+          timeout 360s sdkmanager "emulator" "$image"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -accel-check | tee evidence/accel.txt
+          avd="$ANDROID_AVD_HOME/wriggle031.avd"
+          printf 'no\n' | avdmanager create avd --force -n wriggle031 -k "$image" -p "$avd" 2>&1 | tee evidence/avd-create.log
+          # Never start an emulator using an assumed, missing AVD.
+          test -s "$avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/wriggle031.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$avd" > "$ANDROID_AVD_HOME/wriggle031.ini"
+          fi
+          "$emulator" -list-avds | tee evidence/avds.txt
+          grep -Fxq wriggle031 evidence/avds.txt
+          adb start-server
+          "$emulator" -avd wriggle031 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -accel on -memory 2048 > evidence/emulator.log 2>&1 &
+          pid=$!
+          export ANDROID_SERIAL=emulator-5554
+          trap 'adb -s emulator-5554 emu kill >/dev/null 2>&1 || true; kill "$pid" >/dev/null 2>&1 || true' EXIT
+          booted=0
+          for i in $(seq 1 150); do
+            if ! kill -0 "$pid" 2>/dev/null; then cat evidence/emulator.log; exit 1; fi
+            if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then booted=1; break; fi
+            sleep 2
+          done
+          adb devices -l | tee evidence/adb-devices.txt
+          if [ "$booted" != 1 ]; then tail -n 100 evidence/emulator.log; exit 1; fi
+          # Boot completion can precede credential-encrypted storage/user unlock.
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard || true
+          adb shell settings put global device_provisioned 1
+          adb shell settings put secure user_setup_complete 1
+          unlocked=0
+          for i in $(seq 1 60); do
+            state="$(adb shell am get-started-user-state 0 2>/dev/null | tr -d '\r' || true)"
+            if echo "$state" | grep -q RUNNING_UNLOCKED || [ "$(adb shell getprop sys.user.0.ce_available | tr -d '\r')" = true ]; then unlocked=1; break; fi
+            adb shell input keyevent 82
+            sleep 2
+          done
+          adb shell dumpsys user > evidence/android-users.txt
+          test "$unlocked" = 1
+          adb shell wm size 720x1280
+          adb shell wm density 160
+          mkdir -p "$RUNNER_TEMP/baseline"
+          gh release download v0.30.0-playtest-build-96 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
+          export WRIGGLE_BASELINE="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
+          printf '%s  %s\n' b696cbff7e2e261c89f36d8c0d04d081bc6b5df901cfb819dde5571d6c72928d "$WRIGGLE_BASELINE" | sha256sum --check
+          python3 tools/recovery031/preflight.py
+          grep -q '^PASS:' evidence/status.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: baseline-runtime-preflight
+          path: evidence/
+  pacing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compare exact baseline and current engine on identical seeds
+        run: |
+          set -euo pipefail
+          mkdir -p pacing-evidence
+          root="$PWD"
+          git worktree add --detach "$RUNNER_TEMP/v030" 93381f929b03f8da732364dec3d61299a33005d4
+          for variant in baseline current; do
+            src="$root"
+            if [ "$variant" = baseline ]; then src="$RUNNER_TEMP/v030"; fi
+            (
+              cd "$src"
+              git rev-parse HEAD
+              kotlinc app/src/main/java/com/wriggleblast/game/{Engine,Lan,TacticalBot,HarborDiscovery,FlightPhysics,TouchRoles,LanMotion,DragShot,ArcadeMotion,StudioRules}.kt "$root/tools/recovery031/Pacing031.kt" -include-runtime -d "$RUNNER_TEMP/$variant.jar"
+              java -cp "$RUNNER_TEMP/$variant.jar" com.wriggleblast.game.Pacing031Kt
+            ) | tee "pacing-evidence/$variant.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-pacing-telemetry
+          path: pacing-evidence/
