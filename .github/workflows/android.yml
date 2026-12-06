@@ -17,6 +17,7 @@ on:
       - 'tools/audio-030.py'
       - 'tools/foley-031.py'
       - 'tools/runtime-031.py'
+      - 'tools/ci/**'
       - 'tools/original-audio.py'
       - 'tools/verify-apk-audio.py'
       - 'tools/import-audio-pack.py'
@@ -47,6 +48,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
+          cache-cleanup: never
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -170,12 +173,15 @@ jobs:
               out.write("WRIGGLE_KEY_PASSWORD=" + password + "\n")
           PY
       - name: Build unsigned release
-        run: |
-          set -o pipefail
-          if ! gradle :app:assembleRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle-first.log"; then
-            grep -q 'Could not find\|Could not resolve\|Could not GET' "$RUNNER_TEMP/gradle-first.log" || exit 1
-            gradle :app:assembleRelease --no-daemon --refresh-dependencies
-          fi
+        timeout-minutes: 15
+        run: bash tools/ci/gradle-release.sh
+      - name: Upload Gradle dependency resolution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v031-gradle-evidence-${{ github.run_number }}
+          path: ${{ runner.temp }}/wriggle-gradle-evidence/
+          if-no-files-found: ignore
       - name: Sign and enforce certificate continuity
         env:
           EXPECTED_SIGNER: 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555

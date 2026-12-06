@@ -3,8 +3,8 @@
 import json,os,pathlib,re,struct,subprocess,time,xml.etree.ElementTree as ET
 from foreground import foreground_status,PACKAGE,launch_report_valid,displayed_component
 out=pathlib.Path("evidence");out.mkdir(exist_ok=True)
-def adb(*args,binary=False,allow=False):
-    p=subprocess.run(["adb",*args],capture_output=True,timeout=60)
+def adb(*args,binary=False,allow=False,timeout=60):
+    p=subprocess.run(["adb",*args],capture_output=True,timeout=timeout)
     if p.returncode and not allow:raise RuntimeError(str(args)+": "+p.stderr.decode(errors="replace"))
     return p.stdout if binary else p.stdout.decode(errors="replace")
 def frame(name):
@@ -33,7 +33,31 @@ def native_label(label):
                 (out/"baseline-practice.xml").write_text(data);return
         except ET.ParseError:pass
     raise AssertionError("Practice dialog missing "+label)
+def diagnostic_log(name,args):
+    # Filter by crash/ANR tags, not an arbitrary tail count (which could hide
+    # an earlier failure). Capture errors explicitly and require complete logs.
+    for attempt in range(2):
+        try:
+            logs=adb(*args,timeout=30)
+            (out/name).write_text(logs)
+            return logs
+        except (subprocess.TimeoutExpired,RuntimeError) as exc:
+            partial=getattr(exc,"stdout",None) or b""
+            if isinstance(partial,bytes):partial=partial.decode(errors="replace")
+            (out/(name+".attempt"+str(attempt+1)+".txt")).write_text(str(exc)+"\n"+partial)
+            if attempt==0:time.sleep(2)
+    raise RuntimeError("Unable to collect complete required diagnostic: "+name)
+
+def check_crashes():
+    logs=diagnostic_log("logcat.txt",("logcat","-d","-b","main","-b","system","-b","crash","-v","brief","-s","AndroidRuntime:E","ActivityManager:I","ActivityTaskManager:I","libc:F","DEBUG:F","*:S"))
+    events=diagnostic_log("android-events.txt",("logcat","-d","-b","events","-v","brief","-s","am_crash:I","am_anr:I","*:S"))
+    assert not re.search(r"(?:FATAL EXCEPTION[\s\S]{0,500}Process: |ANR in )"+re.escape(PACKAGE),logs),"Application crash/ANR"
+    assert not any(PACKAGE in line and ("am_crash" in line or "am_anr" in line) for line in events.splitlines()),"Android recorded app crash/ANR"
+
 try:
+    # Start with empty buffers on this isolated emulator, before installing
+    # the baseline; do not clear them again during or after the exercise.
+    adb("logcat","-b","main","-b","system","-b","crash","-b","events","-c")
     apk=os.environ["WRIGGLE_BASELINE"]
     assert "Success" in adb("install",apk)
     resolved=adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",PACKAGE)
@@ -62,7 +86,12 @@ try:
     tap(858,319);time.sleep(2);frame("030-arena")
     tap(68,60);native_label("Back to Practice");frame("030-practice-dialog")
     require_foreground("baseline-dialog")
-    (out/"status.txt").write_text("PASS: baseline APK installed, resumed foreground positively detected, HOME rejected, relaunch verified and real native Practice dialog reached.\n")
-finally:
-    logs=adb("logcat","-d",allow=True);(out/"logcat.txt").write_text(logs)
-    assert not re.search(r"(?:FATAL EXCEPTION[\s\S]{0,500}Process: |ANR in )"+re.escape(PACKAGE),logs),"Application crash/ANR"
+except BaseException as original:
+    try:
+        check_crashes()
+    except Exception as diagnostic:
+        original.add_note("Crash diagnostic: "+repr(diagnostic))
+    raise
+else:
+    check_crashes()
+    (out/"status.txt").write_text("PASS: baseline APK installed, resumed foreground positively detected, HOME rejected, relaunch verified, real native Practice dialog reached and complete targeted crash/ANR diagnostics passed.\n")
