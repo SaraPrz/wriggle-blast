@@ -42,7 +42,7 @@ fun main(){
             fun pct(x:Int,y:Int)=100f*x/y.coerceAtLeast(1)
             println("MATCH level=$level seed=$seed completed=$complete elapsed=$elapsed winner="+s.winner+" roundTimes="+e.roundDurations.joinToString("/")+" launches="+e.totalLaunches.joinToString("/")+" cleared="+cleared.joinToString("/")+" impacts="+impacts.joinToString(";"){it.joinToString("/")}+" hpLoss="+damage.joinToString("/")+" stationaryPct="+(0..1).joinToString("/"){pct(stationary[it],active[it]).toString()}+" readyIdlePct="+(0..1).joinToString("/"){pct(readyIdle[it],ready[it]).toString()}+" gateOpenLaunches="+gateLaunch.joinToString("/")+" pickups="+e.pickups.joinToString(";"){it.joinToString("/")}+" uses="+e.itemUses.joinToString(";"){it.joinToString("/")}+" waterCauses="+e.waterTotals.joinToString(";"){it.joinToString("/")}+" deaths="+e.deaths.joinToString("/"))
         }
-        fun summary(values:List<Float>):String{if(values.isEmpty())return "none";val v=values.sorted();fun q(p:Double)=v[(ceil(v.size*p).toInt()-1).coerceIn(0,v.lastIndex)];val median=if(v.size%2==0)(v[v.size/2-1]+v[v.size/2])/2f else v[v.size/2];return "min="+v.first()+" median="+median+" p90="+q(.9)+" p95="+q(.95)+" max="+v.last()}
+        fun summary(values:List<Float>):String{if(values.isEmpty())return "none";val v=values.sorted();fun q(p:Double):Float { return v[(ceil(v.size*p).toInt()-1).coerceIn(0,v.lastIndex)] };val median=if(v.size%2==0)(v[v.size/2-1]+v[v.size/2])/2f else v[v.size/2];return "min="+v.first()+" median="+median+" p90="+q(.9)+" p95="+q(.95)+" max="+v.last()}
         println("SUMMARY level=$level completed="+times.size+"/12 censored=$censored cap=$cap match "+summary(times)+" round "+summary(rounds))
     }
 }
