@@ -612,18 +612,24 @@ internal class HarborArt(private val context:android.content.Context) {
         val waterImpact=impactY>=water-8.01f
         val radius=if(waterImpact)METEOR_RADIUS else 24f
         val color=if(waterImpact)0xffffb565.toInt() else 0xfff6d69a.toInt()
+        // The rail and the HUD can cover the first row's contact point. Put its
+        // warning below the tile, where the boat can still read the lane.
+        val cueY=if(waterImpact)impactY else (impactY+36f).coerceAtLeast(90f)
+        if(!waterImpact){
+            rect(c,m.x-3f,impactY,6f,cueY-impactY,alpha(color,.35f),2f)
+        }
         solid(alpha(color,if(m.wait>0f).24f else .40f))
-        c.drawOval(m.x-radius,impactY-5f,m.x+radius,impactY+6f,p)
-        line(c,m.x-radius,impactY,m.x+radius,impactY,color,2f)
+        c.drawOval(m.x-radius,cueY-5f,m.x+radius,cueY+6f,p)
+        line(c,m.x-radius,cueY,m.x+radius,cueY,color,2f)
         for(sign in -1..1 step 2){
             val edge=m.x+sign*radius
-            line(c,edge,impactY-8f,edge,impactY+2f,color,2.4f)
+            line(c,edge,cueY-8f,edge,cueY+2f,color,2.4f)
         }
         if(m.wait>0f){
             val charge=(1f-m.wait/MeteorStrike.WARNING).coerceIn(0f,1f)
-            line(c,m.x,impactY-9f,m.x,impactY-25f,color,2f)
-            path(c,poly(m.x-5f,impactY-16f,m.x,impactY-9f,m.x+5f,impactY-16f),color)
-            if(charge>0f)line(c,m.x-radius,impactY+5f,m.x-radius+2f*radius*charge,impactY+5f,warmWhite,2f)
+            line(c,m.x,cueY-9f,m.x,cueY-25f,color,2f)
+            path(c,poly(m.x-5f,cueY-16f,m.x,cueY-9f,m.x+5f,cueY-16f),color)
+            if(charge>0f)line(c,m.x-radius,cueY+5f,m.x-radius+2f*radius*charge,cueY+5f,warmWhite,2f)
             return
         }
         val tail=42f+(m.y+24f).coerceIn(0f,350f)*.10f
