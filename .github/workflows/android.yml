@@ -270,7 +270,7 @@ jobs:
           path: evidence/
           if-no-files-found: ignore
       - name: Publish stable-signature release
-        if: ${{ false }} # v0.31 redesign incomplete; restore only after integrated validation
+        if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -279,7 +279,9 @@ jobs:
           version=$(printf '%s\n' "$badging" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
           tag="v${version}-build-${GITHUB_RUN_NUMBER}"
-          if [[ "$version" == "0.29.0-playtest" ]]; then
+          if [[ "$version" == "0.31.0-playtest" ]]; then
+            gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-031.md --prerelease
+          elif [[ "$version" == "0.29.0-playtest" ]]; then
             gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-029.md --prerelease
           elif [[ "$version" == "0.28.0-playtest" ]]; then
             gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-028.md --prerelease

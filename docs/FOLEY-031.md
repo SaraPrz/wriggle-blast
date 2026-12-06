@@ -4,3 +4,8 @@ User-supplied 15-source manifest preserved verbatim in audio-packs/foley031. Nin
 ## Verified source run #2 and follow-up
 
 Run 47562226339 passed: 26/27 sources, 39 technical OGG candidates. apple_bite exact linked file ambiguous; retained as a rejected source in provenance, with verified Red Library crunch as fallback. Additional actual burnt-toast recording: https://opengameart.org/content/crunch-sounds-burnt-toast (cogitollc, CC0, exact filename crunch_8.ogg); pending byte/license/decoding validation, not a default. Ordinary Studio shows source names and unreviewed status; Advanced includes source URL, license and output digest. Runtime automation must verify explicit selection persistence and actual dispatch, not claim physical playback quality.
+
+
+## Build 114 signed and runtime verification
+
+27/28 sources verified, 40 optional candidates, source and candidate digest locks plus signed APK provenance verified. Artifact 15989403321 contains report.json and waveform evidence. Actual emulator audition, explicit save, persistence and software gameplay dispatch verified for cannon_fire and gate_close in runtime artifact 15989749369. No speaker listening, quality approval or new defaults for the accepted duck/piano/safe/tire. Apple bite rejected; toast bite verified. See docs/VALIDATION-031.md for complete gate evidence.
