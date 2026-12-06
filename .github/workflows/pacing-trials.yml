@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [attack, pressure, combined]
+        variant: [refined, refined-relaxed, hard-soften]
     steps:
       - uses: actions/checkout@v4
       - name: Apply trial only in temporary source directory
@@ -29,10 +29,11 @@ jobs:
           python3 - <<'PY'
           import pathlib,os
           src=pathlib.Path('tools/recovery031/Pacing031.kt').read_text()
-          src=src.replace('for(level in BotDifficulty.values()){','for(level in listOf(BotDifficulty.EASY)){')
+          level='HARD' if '${{ matrix.variant }}'=='hard-soften' else 'EASY'
+          src=src.replace('for(level in BotDifficulty.values()){','for(level in listOf(BotDifficulty.'+level+')){')
           pathlib.Path(os.environ['RUNNER_TEMP'],'Pacing031.kt').write_text(src)
           PY
-      - name: Measure exact common Easy seeds
+      - name: Measure exact common difficulty seeds
         run: |
           set -euo pipefail
           kotlinc "$RUNNER_TEMP/trial/"{Engine,Lan,TacticalBot,HarborDiscovery,FlightPhysics,TouchRoles,LanMotion,DragShot,ArcadeMotion,StudioRules}.kt "$RUNNER_TEMP/Pacing031.kt" -include-runtime -d "$RUNNER_TEMP/trial.jar"
