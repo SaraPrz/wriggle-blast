@@ -18,6 +18,10 @@ class ForegroundTest(unittest.TestCase):
         self.assertFalse(displayed_component("",c))
         self.assertTrue(displayed_component("I ActivityTaskManager: Displayed "+c+": +16s350ms",c))
         self.assertFalse(displayed_component("I ActivityTaskManager: Displayed com.android.launcher3/.Launcher: +2s",c))
+    def test_android_35_displayed_includes_user(self):
+        c=PACKAGE+"/com.wriggleblast.game.MainActivity"
+        self.assertTrue(displayed_component("I ActivityTaskManager: Displayed "+c+" for user 0: +7s984ms",c))
+        self.assertFalse(displayed_component("I ActivityTaskManager: Displayed "+c+"Alias for user 0: +7s984ms",c))
     def test_invalid_start_is_not_deferred(self):
         c=PACKAGE+"/com.wriggleblast.game.MainActivity"
         self.assertFalse(launch_report_valid("Error: Activity class does not exist",c))

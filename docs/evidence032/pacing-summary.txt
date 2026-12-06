@@ -1,0 +1,9 @@
+Build 117, 12 seeds per difficulty, 1800-second observation cap
+SUMMARY level=EASY completed=12/12 censored=0 cap=1800 match min=567.5833 median=763.85 p90=1161.6333 p95=1310.1167 max=1310.1167 round min=233.95366 median=349.55878 p90=442.60272 p95=473.24524 max=489.90784
+SUMMARY level=NORMAL completed=12/12 censored=0 cap=1800 match min=409.0 median=547.2583 p90=785.6 p95=809.55 max=809.55 round min=151.2072 median=256.14825 p90=314.55066 p95=326.5144 max=342.21057
+SUMMARY level=HARD completed=12/12 censored=0 cap=1800 match min=348.98334 median=407.94165 p90=515.2167 p95=546.48334 max=546.48334 round min=148.19127 median=186.43193 p90=229.53807 p95=244.30113 max=354.95746
+
+v0.32 candidate, same benchmark and seeds
+SUMMARY level=EASY completed=12/12 censored=0 cap=1800 match min=534.6 median=796.875 p90=1061.3334 p95=1145.4667 max=1145.4667 round min=230.38786 median=299.30438 p90=441.8529 p95=498.9223 max=510.06958
+SUMMARY level=NORMAL completed=12/12 censored=0 cap=1800 match min=357.95 median=511.02502 p90=689.2833 p95=702.43335 max=702.43335 round min=116.327034 median=251.2661 p90=344.27673 p95=402.81244 max=415.59265
+SUMMARY level=HARD completed=12/12 censored=0 cap=1800 match min=364.33334 median=443.5 p90=537.0333 p95=595.5333 max=595.5333 round min=113.00966 median=193.7968 p90=244.10118 p95=251.14946 max=258.51434

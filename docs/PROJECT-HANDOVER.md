@@ -1,5 +1,13 @@
 # Wriggle Blast project handover
 
+## v0.32 quality overhaul
+
+- Branch `feat/v2-redesign`. Build 117 is the comparison baseline. Use the existing branch-push workflow for the integrated candidate only. VersionName `0.32.0-playtest`, versionCode 44, protocol 29, application ID `com.wriggleblast.game.v2preview`. Protocol 29 keeps both peers on the same Meteor cover and warning rules.
+- Read [quality audit and task ledger](AUDIT-032.md) for priorities, changed components, and the arsenal review. The board and cast use new native vectors, Gate tracing is available from Pause, and Practice Harbor has a deterministic shutter drill.
+- Read [validation and evidence](VALIDATION-032.md) for trajectory results, mirrored CPU/player Gate traces, pacing and release status. Exact original phone Gate asymmetry, subjective artwork/audio and physical Android performance remain open. The next physical playtest uses [the v0.32 questionnaire](PLAYTEST-032.md).
+- Current phase is integrated Android validation. Publish only after the signed workflow passes. Verify the resulting tag, asset digest, application ID and permanent signer before sharing the APK URL. Preserve both audio archives, all saved selections and the approved optional Foley catalog.
+
+
 ## Verified publication — Build 117 (2026-12-06)
 
 Build 117 (https://github.com/SaraPrz/wriggle-blast/actions/runs/47660712781) succeeded at ea3e33e07dfe276d5e406e6dd2ea805650176008. All job steps passed, including isolated cache regressions, full assembly/lint, signing, packaged audio, runtime and publication. Recovery preflight #4 passed; Build 116 failed before assembly. Published non-draft prerelease v0.31.0-playtest-build-117 at 14:35:53 UTC. APK: https://github.com/SaraPrz/wriggle-blast/releases/download/v0.31.0-playtest-build-117/wriggle-blast-v2.apk (22,585,924 bytes; GitHub asset SHA-256 49be5dfcb7ecd98c606b0f790cb626d5ad0b9bb579028a48f44895cccfa9ebea). CI apksigner certificate SHA-256 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555; aapt confirms com.wriggleblast.game.v2preview, versionCode 43, versionName 0.31.0-playtest. Release notes specify LAN protocol 28. Verification based on actual GitHub job logs and release asset metadata; APK bytes not independently downloaded/rehashed. Physical playtest remains pending. This supersedes historical pending-release notes below.

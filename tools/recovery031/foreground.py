@@ -31,4 +31,4 @@ def launch_report_valid(report, component):
     return bool(re.search(r"(?m)^Status: (?:ok|timeout)\s*$", report)) and ("Activity: "+component) in report and not re.search(r"(?m)^(?:Error|Exception):", report)
 
 def displayed_component(log, component):
-    return any(re.search(r"\bDisplayed\s+"+re.escape(component)+r":\s+\+", line) for line in log.splitlines())
+    return any(re.search(r"\bDisplayed\s+"+re.escape(component)+r"(?: for user \d+)?:\s+\+", line) for line in log.splitlines())

@@ -68,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v031-pacing-evidence-${{ github.run_number }}
+          name: v032-pacing-evidence-${{ github.run_number }}
           path: pacing-evidence/
       - name: Import exact supplied original audio pack or block publication
         run: |
@@ -265,16 +265,16 @@ jobs:
           adb shell wm size 720x1280
           adb shell wm density 160
           mkdir -p "$RUNNER_TEMP/baseline"
-          gh release download v0.30.0-playtest-build-96 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
+          gh release download v0.31.0-playtest-build-117 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
           export WRIGGLE_BASELINE="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
-          printf '%s  %s\n' b696cbff7e2e261c89f36d8c0d04d081bc6b5df901cfb819dde5571d6c72928d "$WRIGGLE_BASELINE" | sha256sum --check
+          printf '%s  %s\n' 49be5dfcb7ecd98c606b0f790cb626d5ad0b9bb579028a48f44895cccfa9ebea "$WRIGGLE_BASELINE" | sha256sum --check
           python3 tools/runtime-031.py
           grep -q "^PASS:" evidence/status.txt
       - name: Upload actual runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v031-runtime-evidence-${{ github.run_number }}
+          name: v032-runtime-evidence-${{ github.run_number }}
           path: evidence/
           if-no-files-found: ignore
       - name: Publish stable-signature release
@@ -287,7 +287,9 @@ jobs:
           version=$(printf '%s\n' "$badging" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
           tag="v${version}-build-${GITHUB_RUN_NUMBER}"
-          if [[ "$version" == "0.31.0-playtest" ]]; then
+          if [[ "$version" == "0.32.0-playtest" ]]; then
+            gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-032.md --prerelease
+          elif [[ "$version" == "0.31.0-playtest" ]]; then
             gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-031.md --prerelease
           elif [[ "$version" == "0.29.0-playtest" ]]; then
             gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-029.md --prerelease
