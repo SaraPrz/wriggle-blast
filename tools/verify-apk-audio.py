@@ -154,7 +154,13 @@ with zipfile.ZipFile(apk_path) as apk:
 # Verify acquired Foley against exact packaged output bytes, metadata and source provenance.
 with zipfile.ZipFile(apk_path) as apk:
     foley=json.loads(apk.read("assets/foley031/provenance.json"))
-    assert foley["supplied_sources"]==15 and foley["candidate_count"]>0
+    assert foley["supplied_sources"]==15 and foley["candidate_count"]==40
+    expected_sources=dict(line.split() for line in pathlib.Path("tools/foley031-source-lock.tsv").read_text().splitlines() if line.strip())
+    actual_sources={s["id"]:s["sha256"] for s in foley["sources"] if s["status"]=="verified_bytes_and_decoded"}
+    assert actual_sources==expected_sources, "Verified Foley source identity changed"
+    expected_resources=set(pathlib.Path("tools/foley031-candidate-lock.txt").read_text().splitlines())
+    actual_resources={x["resource"] for s in foley["sources"] if s["status"]=="verified_bytes_and_decoded" for x in s["outputs"]}
+    assert len(expected_resources)==40 and actual_resources==expected_resources, "Verified Foley candidate identity changed"
     n=0
     for s in foley["sources"]:
         if s["status"]!="verified_bytes_and_decoded":continue
