@@ -125,7 +125,7 @@ internal fun showBoardGallery(context:Context,practice:(Int)->Unit){
         var selected=0
         var page=0
         var variation=0
-        private fun board(c:Canvas,id:Int,x:Float,y:Float,sc:Float){c.save();c.translate(x,y);c.scale(sc,sc);for(cell in if(id==selected&&variation>0)BoardLayouts.cells(id,0,variation=variation)else boards[id])art.liveGem(c,cell.copy(descent=-45f),-1);c.restore()}
+        private fun board(c:Canvas,id:Int,x:Float,y:Float,sc:Float){c.save();c.translate(x,y);c.scale(sc,sc);for(cell in if(id==selected&&variation>0)BoardLayouts.cells(id,0,variation=variation)else boards[id])art.liveGem(c,cell.copy(descent=-45f),0f,-1);c.restore()}
         override fun onDraw(c:Canvas){
             val sc=min(width/WIDTH,height/HEIGHT);c.drawColor(0xff142e42.toInt());c.save();c.translate((width-WIDTH*sc)/2,(height-HEIGHT*sc)/2);c.scale(sc,sc)
             art.background(c);art.rect(c,0f,0f,1000f,560f,0xd0183044.toInt());art.label(c,"THE BOARD ATLAS",500f,38f,30f,0xffffdea1.toInt(),true,true)

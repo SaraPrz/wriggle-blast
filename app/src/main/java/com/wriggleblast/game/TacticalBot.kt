@@ -4,7 +4,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 enum class BotDifficulty(val pause:Float,val aimRate:Float,val error:Float,val greed:Float) {
-    EASY(2.4f,65f,10f,.25f), NORMAL(.65f,110f,5f,.8f), HARD(.32f,145f,4.1f,1.25f)
+    EASY(2.4f,65f,10f,.25f), NORMAL(.65f,110f,5f,.8f), HARD(.32f,145f,2.4f,1.25f)
 }
 internal enum class HitKind { CELL, BOAT, WATER, LOST, ESCAPED, DETONATED }
 internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null,val lightningPath:List<Cell> = emptyList())
@@ -154,7 +154,7 @@ internal class TacticalBot(private val rng:Random) {
                 else if(!d.crate&&distance<46f){value-=55f/(.25f+t)}
             }
             for(h in state.hazards)if(h.side==side&&h.kind.damage>0&&h.waterAge<0f&&h.warning<.8f&&h.y>b.water-180f&&abs(x-h.x)<h.kind.radius+30f)value-=45f
-            for(m in state.meteors)if(m.side==side&&m.wait<.9f&&abs(x-m.x)<METEOR_RADIUS+14f&&MeteorStrike.impactY(state,m)>=b.water-8f)value-=56f
+            for(m in state.meteors)if(m.side==side&&m.wait<.9f&&abs(x-m.x)<METEOR_RADIUS+14f)value-=56f
             if(perceiveShots)for(s in state.shots){if(s.owner==side||s.age<(if(difficulty==BotDifficulty.HARD).22f else .45f))continue
                 for(k in 1..(if(difficulty==BotDifficulty.HARD)6 else 4)){val t=k*.075f;val xx=s.x+s.vx*t;val yy=s.y+s.vy*t+.5f*FlightPhysics.gravity(state.flightScale)*t*t;val at=(b.x+actualDir*speed*t).coerceIn(lo,hi)
                     if(abs(xx-at)<38f&&abs(yy-(b.water-17f))<35f){value-=40f;break}
@@ -167,13 +167,6 @@ internal class TacticalBot(private val rng:Random) {
         }
         return best
     }
-    private fun exposedMeteorLane(state:State,target:Int):Boolean {
-        val boat=state.boats[target]
-        return MeteorStrike.lanes(target,boat.x).any { x ->
-            val m=Meteor(0,target,x,0,0f)
-            MeteorStrike.impactY(state,m)>=boat.water-8f && abs(x-boat.x)<METEOR_RADIUS
-        }
-    }
     fun idle():Input {easyCrateId=0;easyCollectUntil=0f;resetSearch();plan=null;charge=0f;pause=.45f;move=0;committedMove=0f;return Input(0,aim,false,fire,.5f,special,weapon)}
     private var easyPickupSeen=0
     private var easyCrateId=0
@@ -183,7 +176,7 @@ internal class TacticalBot(private val rng:Random) {
     private var easyOffenseAt=14f
     private fun easyChoice(state:State):ShotPlan? {
         val b=state.boats[1];var best:ShotPlan?=null
-        val attack=state.time>=easyOffenseAt && rng.nextFloat()<.55f && state.boats[0].hp>45
+        val attack=state.time>=easyOffenseAt && rng.nextFloat()<.55f
         for(angle in (if(attack)floatArrayOf(24f,46f,68f,90f,112f,124f,134f,145f,156f,166f)else floatArrayOf(24f,46f,68f,90f,112f,134f,156f)))for(power in floatArrayOf(.42f,.62f,.80f,.98f)){
             val f=Ballistics.trace(state,1,angle,power,delay=.65f+abs(angle-aim)/82f)
             val c=f.cell
@@ -243,8 +236,8 @@ internal class TacticalBot(private val rng:Random) {
             if(b.hp<=45&&canUseItem(state,1,2)&&rng.nextFloat()<.65f){special++;weapon=2;easyNext=state.time+2.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(b.water<275f&&canUseItem(state,1,3)){special++;weapon=3;easyNext=state.time+2.4f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<65f&&it.y>b.water-200f}){special++;weapon=4;easyNext=state.time+1.6f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            if(enemy.water in 320f..425f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.58f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,13)&&state.time>=easyOffenseAt&&rng.nextFloat()<.22f&&!exposedMeteorLane(state,0)->13;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
+            if(enemy.water<430f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.58f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,13)&&state.time>=easyOffenseAt&&rng.nextFloat()<.22f->13;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
             if(utility>=0){special++;weapon=utility;easyNext=state.time+2.5f;easyOffenseAt=state.time+12f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(rng.nextFloat()<.08f){easyNext=state.time+.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             plan=easyChoice(state);aimWait=.22f+rng.nextFloat()*.32f;charge=0f
@@ -270,15 +263,14 @@ internal class TacticalBot(private val rng:Random) {
         difficulty=level;val b=state.boats[1];val enemy=state.boats[0]
         if(b.lives!=lastLife){resetSearch();lastLife=b.lives;plan=null;charge=0f;pause=.55f}
         pause-=dt;moveClock-=dt;committedMove=(committedMove-dt).coerceAtLeast(0f)
-        val meteorThreat=state.meteors.any{it.side==1&&it.wait<.25f&&abs(it.x-b.x)<=METEOR_RADIUS&&MeteorStrike.impactY(state,it)>=b.water-8f}
-        val imminent=meteorThreat||b.tricks.minePhase==MinePhase.TRIGGERED&&abs(b.tricks.mineX-b.x)<MINE_RADIUS+20f||state.debris.any{!it.crate&&it.side==1&&it.waterAge<0f&&abs(it.x-b.x)<48f&&interceptTime(it.y,it.vy,b.water)<.45f}||state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.2f&&it.y>b.water-110f&&abs(it.x-b.x)<(it.kind.radius+30f)}
+        val imminent=b.tricks.minePhase==MinePhase.TRIGGERED&&abs(b.tricks.mineX-b.x)<MINE_RADIUS+20f||state.debris.any{!it.crate&&it.side==1&&it.waterAge<0f&&abs(it.x-b.x)<48f&&interceptTime(it.y,it.vy,b.water)<.45f}||state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&it.warning<.2f&&it.y>b.water-110f&&abs(it.x-b.x)<(it.kind.radius+30f)}
         val steady=level==BotDifficulty.NORMAL&&!imminent&&(plan!=null||state.shots.any{it.owner==1}||pause in 0f..0.55f)
         if(steady){move=0;committedMove=0f}
         else if(imminent&&level==BotDifficulty.NORMAL&&plan!=null){plan=null;charge=0f;resetSearch();pause=.45f;moveClock=0f;committedMove=0f}
         if(moveClock<=0f&&!steady){
             moveClock=if(level==BotDifficulty.HARD).28f else .35f+rng.nextFloat()*.20f
             val wanted=safeMove(state,previous=move,perceiveShots=level==BotDifficulty.HARD||plan==null&&rng.nextFloat()<.18f)
-            val urgent=meteorThreat||b.tricks.minePhase==MinePhase.TRIGGERED&&abs(b.tricks.mineX-b.x)<MINE_RADIUS+20f||state.debris.any{!it.crate&&it.waterAge<0f&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
+            val urgent=b.tricks.minePhase==MinePhase.TRIGGERED&&abs(b.tricks.mineX-b.x)<MINE_RADIUS+20f||state.debris.any{!it.crate&&it.waterAge<0f&&it.side==1&&abs(it.x-b.x)<53f&&interceptTime(it.y,it.vy,b.water)<.65f}
             if(committedMove<=0f||wanted==move||urgent&&level==BotDifficulty.HARD){
                 if(wanted!=move)committedMove=if(level==BotDifficulty.HARD).36f else .65f+rng.nextFloat()*.28f
                 move=wanted
@@ -293,7 +285,7 @@ internal class TacticalBot(private val rng:Random) {
             if(canUseItem(state,1,3)&&b.water<280f){special++;weapon=3;pause=.46f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<70f}){special++;weapon=4;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,1)&&enemy.water<(if(level==BotDifficulty.NORMAL)265f else 310f)&&b.water>enemy.water+20f){special++;weapon=1;pause=.5f;return Input(move,aim,false,fire,.5f,special,weapon)}
-            val utility=when{canUseItem(state,1,10)&&(enemy.tricks.minePhase==MinePhase.TRIGGERED||enemy.velocityX!=0f&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .20f))->10;canUseItem(state,1,13)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .22f)&&exposedMeteorLane(state,0)->13;canUseItem(state,1,7)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .25f)->7;canUseItem(state,1,8)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).40f else .25f)->8;canUseItem(state,1,9)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).38f else .20f)->9;else->-1}
+            val utility=when{canUseItem(state,1,10)&&(enemy.tricks.minePhase==MinePhase.TRIGGERED||enemy.velocityX!=0f&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .20f))->10;canUseItem(state,1,13)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .22f)->13;canUseItem(state,1,7)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).45f else .25f)->7;canUseItem(state,1,8)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).40f else .25f)->8;canUseItem(state,1,9)&&rng.nextFloat()<(if(level==BotDifficulty.HARD).38f else .20f)->9;else->-1}
             if(utility>=0){special++;weapon=utility;pause=.65f;return Input(move,aim,false,fire,.5f,special,weapon)}
             val candidate=incrementalChoice(state,level)?:return Input(move,aim,false,fire,.5f,special,weapon)
             if(candidate.score<8f&&move==0){

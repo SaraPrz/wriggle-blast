@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class HarborDiscovery(private val gamePort:Int=PORT,private val discoveryPort:Int=PORT+1):Closeable {
     private val open=AtomicBoolean(true)
     @Volatile private var socket:DatagramSocket?=null
-    private val query="WRIGGLE_DISCOVER_29".toByteArray(Charsets.UTF_8)
+    private val query="WRIGGLE_DISCOVER_28".toByteArray(Charsets.UTF_8)
     fun start(){Thread({
         try{
             if(!open.get())return@Thread
@@ -17,7 +17,7 @@ internal class HarborDiscovery(private val gamePort:Int=PORT,private val discove
                 val p=DatagramPacket(ByteArray(128),128)
                 try{s.receive(p)}catch(_:SocketTimeoutException){continue}
                 if(p.length==query.size&&p.data.copyOfRange(p.offset,p.offset+p.length).contentEquals(query)){
-                    val answer="WRIGGLE_HOST_29:$gamePort".toByteArray(Charsets.UTF_8)
+                    val answer="WRIGGLE_HOST_28:$gamePort".toByteArray(Charsets.UTF_8)
                     s.send(DatagramPacket(answer,answer.size,p.address,p.port))
                 }
             }
@@ -36,13 +36,13 @@ internal class HarborDiscovery(private val gamePort:Int=PORT,private val discove
             val found=linkedSetOf<String>()
             try{DatagramSocket().use{s->
                 s.broadcast=true;s.soTimeout=180
-                val q="WRIGGLE_DISCOVER_29".toByteArray(Charsets.UTF_8)
+                val q="WRIGGLE_DISCOVER_28".toByteArray(Charsets.UTF_8)
                 val until=System.nanoTime()+timeoutMs*1_000_000L
                 var lastSend=0L
                 while(System.nanoTime()<until){
                     if(System.nanoTime()-lastSend>400_000_000L){for(a in destinations)try{s.send(DatagramPacket(q,q.size,a,port))}catch(_:Exception){};lastSend=System.nanoTime()}
                     val p=DatagramPacket(ByteArray(128),128)
-                    try{s.receive(p);val answer=String(p.data,p.offset,p.length,Charsets.UTF_8);if(answer=="WRIGGLE_HOST_29:$PORT")p.address.hostAddress?.let{found.add(it)}}catch(_:SocketTimeoutException){}
+                    try{s.receive(p);val answer=String(p.data,p.offset,p.length,Charsets.UTF_8);if(answer=="WRIGGLE_HOST_28:$PORT")p.address.hostAddress?.let{found.add(it)}}catch(_:SocketTimeoutException){}
                 }
             }}catch(_:Exception){}
             return found.toList()

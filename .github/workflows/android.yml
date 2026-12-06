@@ -68,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v032-pacing-evidence-${{ github.run_number }}
+          name: v031-pacing-evidence-${{ github.run_number }}
           path: pacing-evidence/
       - name: Import exact supplied original audio pack or block publication
         run: |
@@ -265,16 +265,29 @@ jobs:
           adb shell wm size 720x1280
           adb shell wm density 160
           mkdir -p "$RUNNER_TEMP/baseline"
-          gh release download v0.31.0-playtest-build-117 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
+          gh release download v0.32.0-playtest-build-118 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
           export WRIGGLE_BASELINE="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
-          printf '%s  %s\n' 49be5dfcb7ecd98c606b0f790cb626d5ad0b9bb579028a48f44895cccfa9ebea "$WRIGGLE_BASELINE" | sha256sum --check
-          python3 tools/runtime-031.py
+          printf '%s  %s\n' fb6fa4c4627fcc054574e495988172cad54346a050ca24a5bab190a1cb2e5674 "$WRIGGLE_BASELINE" | sha256sum --check
+          # Execute the exact restored harness with release-specific baseline/version metadata
+          # and additive pre/post-upgrade preference checks; never edit the tracked harness.
+          python3 - <<'PY'
+          import pathlib
+          path = pathlib.Path("tools/runtime-031.py")
+          source = path.read_text()
+          changes = [["old[\"versionCode\"].split()[0]==\"42\"","old[\"versionCode\"].split()[0]==\"44\""],["new[\"versionCode\"].split()[0]==\"43\"","new[\"versionCode\"].split()[0]==\"45\""],["tap(68,60);require_ui(\"Back to Practice\");snap(\"030-practice-dialog\")","tap(68,60);require_ui(\"Practice Harbor\");snap(\"032-baseline-practice-dialog\")\n    menu(1)\n    a=mark();tap(295,458);wait_log(r\"render menu roster=1 .*editing=0\",a)\n    a=mark();tap(273,195);wait_log(r\"render menu roster=1 captain0=6\\b\",a)\n    a=mark();tap(866,480);wait_log(r\"render menu roster=0\",a)\n    tap(390,523);require_ui(\"Sound Studio\");studio_category(\"Weapons\")\n    rollback_cannon=choose_foley(\"Bazooka — Fire\",\"cannon_fire\");click(\"Back\")\n    menu(1);tap(858,392);require_ui(\"Music\");click(\"Pirate Ship Theme\",True);click(\"Use this track in game\");require_ui(\"Saved for gameplay\",True);click(\"Back\")\n    menu(1);snap(\"032-baseline-preferences\")"],["menu(1);snap(\"031-menu\") # Difficulty preference set in v0.30 survives the actual upgrade.","a=mark();menu(1);wait_log(r\"render menu roster=0 captain0=6\\b.*level=1\",a);snap(\"rollback-captain-difficulty-preserved\")\n    a=mark();tap(858,392);require_ui(\"Music\");wait_log(r\"music selected=Pirate Ship Theme\",a);snap(\"rollback-music-preserved\");click(\"Back\")\n    menu(1);tap(390,523);require_ui(\"Sound Studio\");studio_category(\"Weapons\");a=mark()\n    click(\"Bazooka — Fire\",True,scroll=\"vertical\");wait_log(r\"studio event=cannon_fire asset=\"+re.escape(rollback_cannon)+r\" committed=\"+re.escape(rollback_cannon)+r\" available=true\",a)\n    require_ui(\"Current gameplay sound\",True);snap(\"rollback-foley-preserved\");click(\"Back\")\n    menu(1);snap(\"031-menu\")"]]
+          for old, new in changes:
+              if source.count(old) != 1:
+                  raise SystemExit("Unexpected Build 117 runtime source: " + old)
+              source = source.replace(old, new)
+          compile(source, str(path), "exec")
+          exec(compile(source, str(path), "exec"), {"__file__": str(path), "__name__": "__main__"})
+          PY
           grep -q "^PASS:" evidence/status.txt
       - name: Upload actual runtime evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: v032-runtime-evidence-${{ github.run_number }}
+          name: v031-runtime-evidence-${{ github.run_number }}
           path: evidence/
           if-no-files-found: ignore
       - name: Publish stable-signature release
@@ -287,8 +300,8 @@ jobs:
           version=$(printf '%s\n' "$badging" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
           tag="v${version}-build-${GITHUB_RUN_NUMBER}"
-          if [[ "$version" == "0.32.0-playtest" ]]; then
-            gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-032.md --prerelease
+          if [[ "$version" == "0.31.1-rollback" ]]; then
+            gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version} — Build 117 restoration" --notes "Exact Build 117 game implementation restored; versionCode 45, LAN protocol 28, same application ID and permanent signing identity. Upgrade from rejected Build 118 tested by the integrated release gate. See docs/PROJECT-HANDOVER.md for scope and physical-device limitations." --prerelease
           elif [[ "$version" == "0.31.0-playtest" ]]; then
             gh release create "$tag" wriggle-blast-v2.apk --target "$GITHUB_SHA" --title "Wriggle Blast v${version}" --notes-file docs/RELEASE-031.md --prerelease
           elif [[ "$version" == "0.29.0-playtest" ]]; then
