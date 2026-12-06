@@ -1584,6 +1584,121 @@ fun main() {
             val shot=e.state.shots.single();check(shot.owner==0&&shot.x<486f&&shot.vx<0f&&shot.dividerHits==1)
         }
     }
+    test("mirrored drag releases reach the same Gate decisions around closure"){
+        fun release(aim:Float,power:Float):DragSample {
+            val gesture=DragShot(100f)
+            val radians=aim*PI.toFloat()/180f
+            val radius=9f+power*91f
+            gesture.begin(0f,0f)
+            check(gesture.requestRelease(cos(radians)*radius,-sin(radians)*radius))
+            gesture.present()
+            return checkNotNull(gesture.consumeRelease())
+        }
+        val outcomes=mutableSetOf<Boolean>()
+        for(time in listOf(9.94f,10.03f,10.12f,10.26f,10.40f,10.43f)){
+            for(waterSurge in listOf(0f,-30f)){
+                val e=Engine(32,practice=true)
+                check(e.startGateClosureLab())
+                val s=e.state;s.time=time
+                s.boats.forEach{it.waterSurge=waterSurge}
+                val commands=s.boats.mapIndexed { side,b ->
+                    val shot=release(if(side==0)46f else 134f,.90f)
+                    Input(fire=1,aim=shot.aim,releaseAim=shot.aim,power=shot.power,aimEpoch=b.tricks.aimEpoch,controlEpoch=b.tricks.controlEpoch)
+                }
+                e.step(FlightPhysics.DT,commands)
+                check(s.shots.size==2)
+                var blocked=false
+                repeat(24){
+                    if(s.shots.size==2){
+                        val (left,right)=s.shots
+                        check(left.dividerHits==right.dividerHits)
+                        check(abs(left.x+right.x-WIDTH)<.02f&&abs(left.y-right.y)<.02f)
+                        blocked=blocked||left.dividerHits>0
+                    }
+                    e.step(FlightPhysics.DT,commands)
+                }
+                outcomes+=blocked
+                val trace=e.gateTrace.export()
+                check(trace.contains("APERTURE")||trace.contains("BLOCK"))
+                println("GATE032_CLOSURE t=$time surge=$waterSurge blocked=$blocked")
+                if(waterSurge==0f&&(time==9.94f||time==10.26f))println(trace.lineSequence().filter{it.contains(" LAUNCH ")||it.contains(" BLOCK ")}.joinToString("\n"))
+            }
+        }
+        check(outcomes==setOf(false,true))
+    }
+    test("actual CPU release and mirrored human drag cross or rebound together"){
+        val training=Engine(31,practice=true)
+        var command=Input()
+        repeat(1500){
+            if(command.fire==0){
+                val next=training.cpu(FlightPhysics.DT,BotDifficulty.NORMAL)
+                if(next.fire!=training.state.boats[1].seenFire&&next.releaseAim in 125f..157f&&next.power>.55f&&
+                    !next.bombSelected&&!next.lightningSelected&&!next.shotgunSelected&&!next.dynamiteSelected)command=next
+                else training.step(FlightPhysics.DT,listOf(Input(),next))
+            }
+        }
+        check(command.fire>0)
+        val expected=listOf(9.94f to " APERTURE ",10.36f to " BLOCK ")
+        for((time,decision) in expected){
+            val e=Engine(31,practice=true)
+            check(e.startGateClosureLab())
+            val s=e.state;s.time=time
+            s.boats.forEach{it.water=372f}
+            val human=s.boats[0];val cpu=s.boats[1]
+            val aim=180f-command.releaseAim
+            val gesture=DragShot(100f)
+            val angle=aim*PI.toFloat()/180f;val radius=9f+91f*command.power
+            gesture.begin(0f,0f)
+            check(gesture.requestRelease(cos(angle)*radius,-sin(angle)*radius))
+            gesture.present()
+            val drag=checkNotNull(gesture.consumeRelease())
+            val player=Input(move=-command.move,fire=1,aim=drag.aim,releaseAim=drag.aim,power=drag.power,aimEpoch=human.tricks.aimEpoch,controlEpoch=human.tricks.controlEpoch)
+            val inputs=listOf(player,command.copy(aimEpoch=cpu.tricks.aimEpoch,controlEpoch=cpu.tricks.controlEpoch))
+            e.step(FlightPhysics.DT,inputs)
+            val (left,right)=s.shots
+            check(left.launchTime==right.launchTime&&left.launchTime==time)
+            repeat(30){
+                check(abs(left.x+right.x-WIDTH)<.02f&&abs(left.y-right.y)<.02f&&left.dividerHits==right.dividerHits)
+                e.step(FlightPhysics.DT,inputs)
+            }
+            val trace=e.gateTrace.export()
+            check(trace.lineSequence().count{decision in it}==2){trace}
+            println("GATE032_PLAYER_CPU $trace")
+        }
+    }
+    test("Meteor lanes mirror and warning marks match board cover and exposed water"){
+        for(x in listOf(30f,170f,250f,330f,470f)){
+            val left=MeteorStrike.lanes(0,x);val right=MeteorStrike.lanes(1,1000f-x)
+            check(left.indices.all{left[it]+right[it]==1000f})
+            check(left.distinct().size==3&&left.all{it in 45f..455f})
+        }
+        val e=Engine(322,practice=true)
+        check(e.equipPractice(13))
+        val s=e.state;val target=s.boats[1]
+        s.cells.clear()
+        val roof=Cell(1,0,5,0)
+        target.x=roof.x
+        s.cells+=roof
+        val m=Meteor(1001,1,roof.x,1000,0f)
+        s.meteors+=m
+        check(MeteorStrike.impactY(s,m)==MeteorStrike.contactY(roof))
+        repeat(70){e.step(FlightPhysics.DT,listOf(Input(),Input()))}
+        check(target.hp==100&&roof !in s.cells)
+    }
+    test("a returning Dynamite charge is ejected toward its last entry side"){
+        val p=Shot(0,500f,258f,0f,0f,0,age=DYNAMITE_FUSE-.005f,dynamite=true,resting=true,restEntrySide=1)
+        check(FlightPhysics.advanceCollision(p,FlightPhysics.DT,10.40f,emptyList(),470f,530f,440f,440f)==HitKind.DETONATED)
+        check(p.owner==0&&p.x>514f&&p.dividerHits==1)
+    }
+    test("projectile interpolation cannot draw an old pose inside the current Gate"){
+        val motion=LanMotion()
+        fun snapshot(x:Float,time:Float)=State(mutableListOf(Boat(250f),Boat(750f)),mutableListOf(),shots=mutableListOf(Shot(1,x,258f,-400f,0f,0,id=12,age=time)),time=time)
+        motion.observe(snapshot(501f,10.35f),1L)
+        val closed=snapshot(479f,10.42f)
+        motion.observe(closed,30_000_000L)
+        check(motion.shotX(closed.shots.single(),30_000_000L)==479f)
+        check(!MovingGate.canBlendShot(501f,479f)&&MovingGate.canBlendShot(479f,460f))
+    }
     test("simple Studio browser exposes every catalog row and prioritizes selected candidate"){
         val rows=listOf(StudioEntry("duck_fall","Duck fall","Falling objects",listOf("a","b")),StudioEntry("cannon_fire","Cannon fire","Cannon",listOf("c")),StudioEntry("music:test","Track","Music",listOf("d")),StudioEntry("asset:old","Old","Legacy & reference",listOf("z")))
         check(StudioBrowserRules.categories.size==10)

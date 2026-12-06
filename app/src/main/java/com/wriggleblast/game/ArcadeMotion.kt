@@ -155,6 +155,10 @@ internal object MovingGate {
     const val RADIUS=6f
     const val WALL_HALF=8f
     const val CONTACT=RADIUS+WALL_HALF
+    // The Gate uses the current authoritative clock. A pose blended from an older
+    // snapshot can describe a projectile occupying an aperture that has since shut.
+    fun canBlendShot(fromX:Float,toX:Float):Boolean =
+        max(fromX,toX)<X-CONTACT || min(fromX,toX)>X+CONTACT
     const val OPEN_SECONDS=10f
     const val CLOSING=.4f
     const val RELOCATING=1f
@@ -196,6 +200,34 @@ internal object MovingGate {
         return max(TOP-RADIUS-y,half-RADIUS-abs(y-center))
     }
     fun passes(y:Float,time:Float,w0:Float=455f,w1:Float=455f)=y+RADIUS<TOP||(half(time,w0,w1)>=RADIUS&&clearance(y,time,w0,w1)>=0f)
+}
+
+internal object MeteorStrike {
+    const val WARNING = 1.10f
+    const val INTERVAL = .60f
+    private const val SPACING = 104f
+
+    fun lanes(side:Int,targetX:Float):FloatArray {
+        val offset=side*500f
+        val center=targetX.coerceIn(offset+SPACING+45f,offset+455f-SPACING)
+        val outward=if(center<offset+250f)-1f else if(center>offset+250f)1f else if(side==0)-1f else 1f
+        // The flank lands first, leaving longer to react to the locked center lane.
+        return floatArrayOf(center+outward*SPACING,center,center-outward*SPACING)
+    }
+
+    fun contactY(cell:Cell):Float = cell.y-22f
+    fun cover(state:State,meteor:Meteor):Cell? {
+        var roof:Cell?=null
+        for(cell in state.cells){
+            if(cell.side!=meteor.side||abs(cell.x-meteor.x)>24f||cell.y !in 43f..Ceiling.BOTTOM)continue
+            if(contactY(cell)<meteor.y-8f)continue
+            if(roof==null||cell.y<roof.y)roof=cell
+        }
+        return roof
+    }
+    fun impactY(state:State,meteor:Meteor):Float =
+        min(state.boats[meteor.side].water-8f,cover(state,meteor)?.let(::contactY)?:Float.MAX_VALUE)
+    fun speed(y:Float):Float = (265f+(y+24f)*1.25f).coerceIn(265f,720f)
 }
 
 enum class LifePhase { ALIVE, SINKING, SUBMERGED, ELIMINATED }
