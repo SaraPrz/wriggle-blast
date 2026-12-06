@@ -418,7 +418,10 @@ internal class HarborArt(private val context:android.content.Context) {
         c.save();c.translate(0f,heave);c.rotate(tilt,0f,-9f)
         boatLayer(c,characterId,0f,0f)
         val face=when{pose==8->7;pose==9->6;pose==4->3;pose==6||pose==5->2;pose==2->4;pose==3->5;hit->3;blink->1;else->0}
-        captainLayer(c,characterId,0f,-17f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction,cos(aim*PI.toFloat()/180f))
+        val look=cos(aim*PI.toFloat()/180f)
+        // The crew stands beside a raised barrel, leaving faces and the muzzle visible.
+        val stance=(if(side==0)-1f else 1f)*19f*(1f-abs(look)*2.1f).coerceIn(0f,1f)
+        captainLayer(c,characterId,stance,-17f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction,look)
         c.restore()
         // The launcher pivot is never translated by cosmetic hull/body springs.
         c.save();c.translate(0f,-FlightPhysics.PIVOT);c.rotate(-aim);c.scale(barrelScale.coerceIn(0f,1f),1f)
