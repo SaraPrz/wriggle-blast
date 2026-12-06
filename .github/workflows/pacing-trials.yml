@@ -1,0 +1,47 @@
+name: v0.31 isolated pacing trials
+on:
+  push:
+    branches: [feat/v2-redesign]
+    paths:
+      - 'tools/pacing-trials/**'
+      - '.github/workflows/pacing-trials.yml'
+permissions:
+  contents: read
+concurrency:
+  group: wriggle-pacing-trials
+  cancel-in-progress: false
+jobs:
+  trials:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [attack, pressure, combined]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply trial only in temporary source directory
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trial"
+          cp app/src/main/java/com/wriggleblast/game/*.kt "$RUNNER_TEMP/trial/"
+          python3 tools/pacing-trials/patch.py "$RUNNER_TEMP/trial" "${{ matrix.variant }}"
+          python3 - <<'PY'
+          import pathlib,os
+          src=pathlib.Path('tools/recovery031/Pacing031.kt').read_text()
+          src=src.replace('for(level in BotDifficulty.values()){','for(level in listOf(BotDifficulty.EASY)){')
+          pathlib.Path(os.environ['RUNNER_TEMP'],'Pacing031.kt').write_text(src)
+          PY
+      - name: Measure exact common Easy seeds
+        run: |
+          set -euo pipefail
+          kotlinc "$RUNNER_TEMP/trial/"{Engine,Lan,TacticalBot,HarborDiscovery,FlightPhysics,TouchRoles,LanMotion,DragShot,ArcadeMotion,StudioRules}.kt "$RUNNER_TEMP/Pacing031.kt" -include-runtime -d "$RUNNER_TEMP/trial.jar"
+          mkdir -p trial-evidence
+          java -cp "$RUNNER_TEMP/trial.jar" com.wriggleblast.game.Pacing031Kt | tee trial-evidence/results.txt
+          diff -u app/src/main/java/com/wriggleblast/game/TacticalBot.kt "$RUNNER_TEMP/trial/TacticalBot.kt" > trial-evidence/bot.diff || test "$?" = 1
+          diff -u app/src/main/java/com/wriggleblast/game/ArcadeMotion.kt "$RUNNER_TEMP/trial/ArcadeMotion.kt" > trial-evidence/pacing.diff || test "$?" = 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pacing-trial-${{ matrix.variant }}
+          path: trial-evidence/
