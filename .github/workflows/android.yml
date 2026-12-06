@@ -36,6 +36,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Isolated Gradle cache integrity regressions
+        run: python3 tools/ci/test_gradle_cache.py
       - name: Require complete game source
         run: |
           for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide FlightPhysics TouchRoles LanMotion FrameMonitor DragShot ArcadeMotion OriginalAudioPack SoundStudio StudioRules; do

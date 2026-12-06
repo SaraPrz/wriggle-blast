@@ -11,8 +11,11 @@ for path in sorted(root.glob("*/*/*/*/*")):
     if not path.is_file():
         continue
     expected = path.parent.name
-    if not re.fullmatch(r"[a-f0-9]{40}", expected):
+    # Gradle 8.9 GroupedAndNamedUniqueFileStore.stripLeadingZeros
+    # preserves the legacy unpadded SHA-1 cache-directory representation.
+    if not re.fullmatch(r"[a-f0-9]{1,40}", expected):
         raise SystemExit(f"Unexpected Gradle content-addressed cache path: {path}")
+    expected = expected.zfill(40)
     with path.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha1").hexdigest()
     if actual != expected:
