@@ -51,8 +51,20 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Replay foreground regression tests
+        run: python3 tools/recovery031/test_foreground.py
       - name: Core JVM tests
         run: WRIGGLE_CORE_JAR="$RUNNER_TEMP/wriggle-core.jar" bash tests/run-core-tests.sh
+      - name: Common-seed complete match and AI measurements
+        run: |
+          set -o pipefail
+          mkdir -p pacing-evidence
+          java -cp "$RUNNER_TEMP/wriggle-core.jar" com.wriggleblast.game.Pacing031Kt | tee pacing-evidence/current.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v031-pacing-evidence-${{ github.run_number }}
+          path: pacing-evidence/
       - name: Import exact supplied original audio pack or block publication
         run: |
           if [ ! -f audio-packs/original/Wriggle_Blast_Audio_Pack.zip ]; then
@@ -245,11 +257,9 @@ jobs:
           adb shell wm size 720x1280
           adb shell wm density 160
           mkdir -p "$RUNNER_TEMP/baseline"
-          if gh release download v0.30.0-playtest-build-96 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"; then
-            export WRIGGLE_BASELINE="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
-          else
-            echo "Baseline APK not available for comparison" > evidence/baseline-status.txt
-          fi
+          gh release download v0.30.0-playtest-build-96 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
+          export WRIGGLE_BASELINE="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
+          printf '%s  %s\n' b696cbff7e2e261c89f36d8c0d04d081bc6b5df901cfb819dde5571d6c72928d "$WRIGGLE_BASELINE" | sha256sum --check
           python3 tools/runtime-031.py
           grep -q "^PASS:" evidence/status.txt
       - name: Upload actual runtime evidence

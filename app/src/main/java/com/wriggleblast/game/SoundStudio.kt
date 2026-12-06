@@ -115,6 +115,7 @@ internal class SoundStudio(
         val index=visible.indexOf(current);if(index>=0)list.setItemChecked(index,true)
         val currentGame=entries.filter{StudioBrowserRules.category(it)!="Advanced"}
         progress.text="Reviewed "+currentGame.count(::rated)+"/"+currentGame.size+" · "+category+" "+visible.count(::rated)+"/"+visible.size
+        android.util.Log.i("WriggleRuntime","studio category=$category count=${visible.size} events=${visible.joinToString(","){it.id}}")
     }
     private fun openEntry(e:StudioEntry){
         stop();current=e;candidateOrder=StudioBrowserRules.candidates(e,chosen(e),allRaw);asset=candidateOrder.firstOrNull()?:"unavailable"
@@ -164,7 +165,8 @@ internal class SoundStudio(
         val committed=chosen(e)
         val summary=when{!available->"Unavailable — no supplied recording";committed==asset->"Current gameplay sound";index==1->"Recommended preview";else->"Alternative "+index}
         detail.addView(label(summary+"  ·  "+index+"/"+candidateOrder.size+if(category=="Advanced")"  ·  "+asset else "",12f))
-        if(asset in foleyInfo)detail.addView(label("Recorded Foley · "+foleyName(asset)+" · not player-approved",12f))
+        if(asset in foleyInfo)detail.addView(label("Recorded Foley · "+foleyName(asset)+" · technical candidate; review "+prefs.getString(k+".status","Not tested"),12f))
+        android.util.Log.i("WriggleRuntime","studio event=${e.id} asset=$asset committed=$committed available=$available")
         val playback=row();fill(playback,"▶ Play"){audition(asset)};fill(playback,"■ Stop"){stop()};fill(playback,if(candidateOrder.size>1)"A/B · Next sound" else "One recording"){variant()};detail.addView(playback)
         val stars=row();val rating=prefs.getInt(k+".rating",0)
         for(n in 1..5)fill(stars,if(rating==n)"★ $n"else n.toString()){if(available){prefs.edit().putInt(k+".rating",n).apply();refreshList();render()}}

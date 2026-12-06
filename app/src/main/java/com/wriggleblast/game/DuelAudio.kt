@@ -389,7 +389,7 @@ internal class DuelAudio(private val context:Context) {
             previewTitle.text=musicNames[previewIndex]
             rows.clear();rows.addAll(musicNames.mapIndexed{i,name->(if(i==track)"✓  "else "")+name});rows.notifyDataSetChanged();list.setItemChecked(previewIndex,true)
             select.text=if(previewIndex==track)"✓ Saved for gameplay"else "Use this track in game"
-            select.isEnabled=previewIndex!=track
+            select.isEnabled=previewIndex!=track;android.util.Log.i("WriggleRuntime","music selected=${musicNames[track]} preview=${musicNames[previewIndex]}")
         }
         fun playPreview(){
             musicPreviewPaused=false;requestFocus()

@@ -5,7 +5,7 @@ import kotlin.math.*
 /** Shared symmetric environment settings, serialized by stable enum ordinal. */
 enum class MatchPacing(val start:Float,val initial:Float,val maximum:Float,val ramp:Float,val water:Float){
     DUEL(24f,1.8f,3.8f,130f,.72f),
-    EASY(30f,1.2f,2.5f,150f,.40f),
+    EASY(30f,1.5f,3.2f,150f,.40f),
     NORMAL(24f,1.8f,3.8f,130f,.72f),
     HARD(18f,2.3f,4.5f,110f,.90f);
     companion object{

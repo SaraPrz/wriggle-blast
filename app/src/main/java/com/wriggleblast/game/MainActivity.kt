@@ -9,6 +9,9 @@ import android.view.*
 import android.widget.*
 import kotlin.math.*
 
+/** Read-only accessibility state; emitted only after the actual canvas has been drawn. */
+private fun View.markRendered(description:String){if(contentDescription?.toString()!=description){contentDescription=description;android.util.Log.i("WriggleRuntime",description)}}
+
 class MainActivity:Activity() {
     private var game:GameView?=null
     private var audio:DuelAudio?=null
@@ -68,7 +71,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
     override fun onDraw(c:Canvas){
         val t=((System.nanoTime()-started)/1e9).toFloat();scale=min(width/WIDTH,height/HEIGHT);ox=(width-WIDTH*scale)/2;oy=(height-HEIGHT*scale)/2
         c.drawColor(0xff172c38.toInt());c.save();c.translate(ox,oy);c.scale(scale,scale);art.background(c);art.water(c,0f,1000f,410f,t)
-        if(roster){drawRoster(c,t);c.restore();postInvalidateDelayed(33);return}
+        if(roster){drawRoster(c,t);c.restore();markRendered("render menu roster=1 captain0=${captain(0)} captain1=${captain(1)} level=$level editing=$editing");postInvalidateDelayed(33);return}
         art.homeBackdrop(c,t)
         art.title(c,282f,83f,1.52f)
         art.wake(c,295f,396f,t,.35f)
@@ -86,7 +89,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.menuPill(c,552f,436f,404f,43f,"SETTINGS",0xff36566a.toInt(),17f);art.label(c,audio?.styleName()?:"Audio unavailable",758f,495f,11f,Color.WHITE,true,true)
         art.menuPill(c,34f,502f,223f,43f,"ITEM GUIDE",0xff36566a.toInt(),16f)
         art.menuPill(c,270f,502f,240f,43f,"SOUND STUDIO",0xff397e83.toInt(),16f)
-        c.restore();postInvalidateDelayed(33)
+        c.restore();markRendered("render menu roster=0 captain0=${captain(0)} captain1=${captain(1)} level=$level");postInvalidateDelayed(33)
     }
     private fun drawRoster(c:Canvas,t:Float){
         art.panel(c,30f,20f,940f,520f,20f);art.label(c,"CHOOSE YOUR CAPTAINS",500f,52f,30f,Color.WHITE,true,true)
@@ -218,6 +221,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private var labDialogOpen=false
     private var labSelection=0
     private var activeLabDemo=-1
+    private var runtimeGuitar=-1
     private val rejectionSeen=IntArray(2)
     private val rejectionText=Array(2){""}
     private val rejectionUntil=FloatArray(2)
@@ -317,10 +321,10 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         val warning=Ceiling.warning(state.time,state.practice,state.pacing)
         if(warning&&!ceilingWarned)sound?.packEvent("ceiling_warning",.55f)
         ceilingWarned=warning
-        val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){GateAudioRules.event(lastGatePhase,gatePhase)?.let{sound?.gateEvent(it)};lastGatePhase=gatePhase}else if(gatePhase==0&&lastGate!=state.gateOpen)sound?.gateEvent(if(state.gateOpen)"gate_open"else "gate_close");lastGate=state.gateOpen
+        val gatePhase=MovingGate.phase(state.time);if(gatePhase!=lastGatePhase){if(mode=="practice")android.util.Log.i("WriggleRuntime","gate phase=$gatePhase time=${state.time} open=${state.gateOpen} drill=$activeLabDemo");GateAudioRules.event(lastGatePhase,gatePhase)?.let{sound?.gateEvent(it)};lastGatePhase=gatePhase}else if(gatePhase==0&&lastGate!=state.gateOpen)sound?.gateEvent(if(state.gateOpen)"gate_open"else "gate_close");lastGate=state.gateOpen
         for(s in 0..1){
             val b=state.boats[s];val pan=if(s==0)-.5f else .5f
-            for(ev in state.itemEvents.filter{it.target==s&&it.id>lastItemEvent[s]}.sortedBy{it.id}){lastItemEvent[s]=ev.id;val item=Item.values()[ev.kind];val stage=ItemStage.values()[ev.stage];sound?.itemLifecycle(ev,pan);if(stage!=ItemStage.ACTIVATED){itemResultKind[s]=ev.kind;itemResult[s]=when(stage){ItemStage.ARMED->item.title+" ARMED";ItemStage.HIT->item.title+" HIT −"+ev.amount.toInt()+" HP";ItemStage.SHIELDED->if(ev.kind==4)"SHIELD · "+ev.amount.toInt()+" HITS LEFT"else item.title+" BLOCKED · SHIELD";ItemStage.PROTECTED->item.title+" BLOCKED · PROTECTED";ItemStage.EXPIRED->if(ev.kind==10)"THAWED · 8s IMMUNITY"else item.title+" ENDED";ItemStage.WATER_ENTRY->"MINE FLOATING";ItemStage.TRIGGERED->if(ev.kind==12)"DYNAMITE · FUSE BURNING"else "MINE FUSE · MOVE AWAY";ItemStage.EXPLODED->item.title+" IMPACT";ItemStage.MISSED->"MINE DODGED";ItemStage.TRANSFERRED->"RETIRED EVENT";else->item.title};itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=itemResultKind[s];itemResult[ev.actor]=itemResult[s];itemResultUntil[ev.actor]=itemResultUntil[s]}}else {itemResultKind[s]=ev.kind;itemResult[s]=item.title+if(ev.target!=ev.actor)" INCOMING"else " ACTIVE";itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=ev.kind;itemResult[ev.actor]=item.title+" SENT";itemResultUntil[ev.actor]=visualTime+1.8f}}}
+            for(ev in state.itemEvents.filter{it.target==s&&it.id>lastItemEvent[s]}.sortedBy{it.id}){lastItemEvent[s]=ev.id;val item=Item.values()[ev.kind];val stage=ItemStage.values()[ev.stage];if(mode=="practice")android.util.Log.i("WriggleRuntime","item actor=${ev.actor} target=${ev.target} kind=${ev.kind} stage=${stage.name} amount=${ev.amount}");sound?.itemLifecycle(ev,pan);if(stage!=ItemStage.ACTIVATED){itemResultKind[s]=ev.kind;itemResult[s]=when(stage){ItemStage.ARMED->item.title+" ARMED";ItemStage.HIT->item.title+" HIT −"+ev.amount.toInt()+" HP";ItemStage.SHIELDED->if(ev.kind==4)"SHIELD · "+ev.amount.toInt()+" HITS LEFT"else item.title+" BLOCKED · SHIELD";ItemStage.PROTECTED->item.title+" BLOCKED · PROTECTED";ItemStage.EXPIRED->if(ev.kind==10)"THAWED · 8s IMMUNITY"else item.title+" ENDED";ItemStage.WATER_ENTRY->"MINE FLOATING";ItemStage.TRIGGERED->if(ev.kind==12)"DYNAMITE · FUSE BURNING"else "MINE FUSE · MOVE AWAY";ItemStage.EXPLODED->item.title+" IMPACT";ItemStage.MISSED->"MINE DODGED";ItemStage.TRANSFERRED->"RETIRED EVENT";else->item.title};itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=itemResultKind[s];itemResult[ev.actor]=itemResult[s];itemResultUntil[ev.actor]=itemResultUntil[s]}}else {itemResultKind[s]=ev.kind;itemResult[s]=item.title+if(ev.target!=ev.actor)" INCOMING"else " ACTIVE";itemResultUntil[s]=visualTime+1.8f;if(ev.actor!=s){itemResultKind[ev.actor]=ev.kind;itemResult[ev.actor]=item.title+" SENT";itemResultUntil[ev.actor]=visualTime+1.8f}}}
             if(b.tricks.rejectionSerial!=rejectionSeen[s]){rejectionSeen[s]=b.tricks.rejectionSerial;val reason=ItemRejection.values().getOrElse(b.tricks.rejectionCode){ItemRejection.INVALID};rejectNotice(s,reason);sound?.event("item_unavailable",DuelAudio.TAP,.5f,pan=pan)}
             val effects=floatArrayOf(b.shieldTime,b.tricks.reverseTime,b.tricks.freezeTime,b.tricks.mineTime,b.tricks.fishTime);val ids=intArrayOf(4,9,10,8,7);for(k in effects.indices){if(effectBefore[s][k]>0f&&effects[k]<=0f&&b.active){expiredText[s]=Item.values()[ids[k]].title+" ended";expiredUntil[s]=visualTime+1.15f};effectBefore[s][k]=effects[k]}
             val ready=canFire(state,s)
@@ -329,11 +333,12 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(b.launchSerial!=launchSeen[s]){
                 launchSeen[s]=b.launchSerial;captains[s].trigger(3)
                 val shot=state.shots.firstOrNull{it.owner==s}
+                if(mode=="practice")android.util.Log.i("WriggleRuntime","launch side=$s serial=${b.launchSerial} kind=${if(b.useSerial!=lastUseSerial[s]&&b.lastUse in listOf(0,5,6,12))b.lastUse else 14} origin=${shot?.launchX} x=${shot?.x} vx=${shot?.vx} dividerHits=${shot?.dividerHits} drill=$activeLabDemo")
                 if(!(b.lastUse in listOf(0,5,6,12)&&b.useSerial!=lastUseSerial[s]))sound?.event("cannon_fire",DuelAudio.SHOT,.65f,pan=pan);lastShotAt[s]=now;haptic(s)
             }
             if(b.pickupSerial!=lastPickupSerial[s]){lastPickupSerial[s]=b.pickupSerial;pickupKind[s]=b.lastPickup;sound?.event("mystery_collection",DuelAudio.PICKUP,.60f,pan=pan);sound?.event("mystery_open",DuelAudio.TAP,.42f,pan=pan);sound?.mysteryReveal(pan,"pickup P"+(s+1)+" serial="+b.pickupSerial);pickupPulse[s]=1f;haptic(s);captains[s].trigger(6)}
             if(b.useSerial!=lastUseSerial[s]){lastUseSerial[s]=b.useSerial;usedKind[s]=b.lastUse;useNotice[s]=1.75f;if(b.lastUse==2){captains[s].trigger(5);haptic(s)};haptic(s)}
-            if(b.impactSerial!=lastImpactSerial[s]){lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LASER ×"+b.matchCount;7->"SHOTGUN ×"+b.matchCount;8->"DYNAMITE ×"+b.matchCount;else->"DIRECT HIT"};if(b.impactKind!=8)sound?.event(when(b.impactKind){0->PackAudioRules.matchEvent(b.matchCount);1->"block_recolor";2->"bomb_explosion";3->"small_splash";5->"projectile_miss";6->"laser_cut";7->"shotgun_hit";4->"direct_hit";else->"projectile_miss"},when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},if(b.matchCount>=7).65f else .39f,pan=pan);if(b.matchCount>=7)sound?.voice(s,b.characterId,"combo_celebrate",pan);if(b.impactKind in listOf(0,2,6,7,8)&&b.matchCount>0){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
+            if(b.impactSerial!=lastImpactSerial[s]){if(mode=="practice"&&b.impactSerial>0)android.util.Log.i("WriggleRuntime","impact side=$s serial=${b.impactSerial} kind=${b.impactKind} forecast=${engine.lastImpact[s]?.kind} hitSide=${engine.lastImpact[s]?.side} matched=${b.matchCount} detached=${b.detachedCount} drill=$activeLabDemo");lastImpactSerial[s]=b.impactSerial;impactNotice[s]=.95f;impactText[s]=when(b.impactKind){0->"MATCH ×${b.matchCount}"+(if(b.detachedCount>0)"  ·  DROP ${b.detachedCount}"else "");1->"RECOLORED";2->"BOMB ×${b.matchCount}";3->"SPLASH";5->"OUT · MOVE AWAY";6->"LASER ×"+b.matchCount;7->"SHOTGUN ×"+b.matchCount;8->"DYNAMITE ×"+b.matchCount;else->"DIRECT HIT"};if(b.impactKind!=8)sound?.event(when(b.impactKind){0->PackAudioRules.matchEvent(b.matchCount);1->"block_recolor";2->"bomb_explosion";3->"small_splash";5->"projectile_miss";6->"laser_cut";7->"shotgun_hit";4->"direct_hit";else->"projectile_miss"},when(b.impactKind){0->DuelAudio.GEM;1->DuelAudio.RECOLOR;2->DuelAudio.BLAST;3->DuelAudio.SPLASH;5->DuelAudio.DROP;6->DuelAudio.SHIELD;else->DuelAudio.HIT},if(b.matchCount>=7).65f else .39f,pan=pan);if(b.matchCount>=7)sound?.voice(s,b.characterId,"combo_celebrate",pan);if(b.impactKind in listOf(0,2,6,7,8)&&b.matchCount>0){captains[s].trigger(6);haptic(s)};lastSoundAt=now}
             if(b.deathSerial!=lastDeath[s]){
                 lastDeath[s]=b.deathSerial;captains[s].trigger(7);sound?.legacySink(true,pan);haptic(s);lastSoundAt=now
             }else if(b.active&&b.hp<lastHealth[s]){
@@ -462,6 +467,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         android.os.Trace.beginSection("Wriggle.draw")
         canvas.drawColor(0xFF142A36.toInt());canvas.save();canvas.translate(ox,oy);canvas.scale(scale,scale);drawArena(canvas);canvas.restore()
         android.os.Trace.endSection()
+        markRendered("render arena mode=$mode screen=${screen()} drill=$activeLabDemo weapon=${displayedWeapon(if(mode=="guest")1 else 0)} ready=${readyToShoot(if(mode=="guest")1 else 0)}")
+        if(mode=="practice")state.hazards.firstOrNull{it.kind==HazardKind.GUITAR&&it.y>=50f&&it.waterAge<0f&&it.id!=runtimeGuitar}?.let{runtimeGuitar=it.id;android.util.Log.i("WriggleRuntime","render guitar id=${it.id} y=${it.y} water=${state.boats[it.side].water}")}
         // Commit only after the final trajectory and power meter have been rendered together.
         if(screen()=="play"&&!paused){for(s in 0..1){
             val q=gestures[s].consumeRelease()?:continue
@@ -771,7 +778,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             else->HazardKind.values().getOrNull(kind-ITEM_TYPES-4)?.let{engine.startHazardLab(it)}?:false
         }
         if(!ready)return
-        activeLabDemo=kind;lastGatePhase=-1;diagnostics=false
+        activeLabDemo=kind;lastGatePhase=-1;diagnostics=false;android.util.Log.i("WriggleRuntime","drill selected=$kind x=${state.boats[0].x} cells=${state.cells.size} hazards=${state.hazards.size}")
         selectedBomb[0]=kind==0;selectedLightning[0]=kind==5;selectedShotgun[0]=kind==6;selectedDynamite[0]=kind==12
         val boat=state.boats[0]
         controls[0]=controls[0].copy(aim=boat.aim,aimEpoch=boat.tricks.aimEpoch,controlEpoch=boat.tricks.controlEpoch,armedBomb=selectedBomb[0],armedLightning=selectedLightning[0],armedShotgun=selectedShotgun[0],armedDynamite=selectedDynamite[0])

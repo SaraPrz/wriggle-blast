@@ -1,122 +1,187 @@
 #!/usr/bin/env python3
-"""Exercise the actual signed APK on an Android emulator. Screens are adb captures."""
-import os, pathlib, re, struct, subprocess, time, xml.etree.ElementTree as ET
+"""Exercise the actual signed APK. Assert real foreground, rendered states, native controls and actual engine/audio events."""
+import json,os,pathlib,re,struct,subprocess,sys,time,xml.etree.ElementTree as ET
+sys.path.insert(0,str(pathlib.Path(__file__).parent/"recovery031"))
+from foreground import foreground_status,PACKAGE
 out=pathlib.Path("evidence");out.mkdir(exist_ok=True)
-package="com.wriggleblast.game.v2preview"
-def adb(*args, binary=False, timeout=60):
-    return subprocess.check_output(["adb",*args],timeout=timeout,stderr=subprocess.STDOUT, text=not binary)
+package=PACKAGE
+def adb(*args,binary=False,allow=False,timeout=60):
+    p=subprocess.run(["adb",*args],capture_output=True,timeout=timeout)
+    if p.returncode and not allow:raise RuntimeError(str(args)+": "+p.stderr.decode(errors="replace")+"\n"+p.stdout.decode(errors="replace"))
+    return p.stdout if binary else p.stdout.decode(errors="replace")
 def snap(name):
-    b=adb("exec-out","screencap","-p",binary=True)
-    assert b.startswith(b"\x89PNG"),"invalid screenshot"
-    (out/(name+".png")).write_bytes(b)
-    return struct.unpack(">II",b[16:24])
-def tap(x,y):
-    w,h=snap("_current")
-    scale=min(w/1000,h/560)
-    adb("shell","input","tap",str(round((w-1000*scale)/2+x*scale)),str(round((h-560*scale)/2+y*scale)))
-    time.sleep(.8)
-def ui():
-    for _ in range(3):
-        try:
-            adb("shell","uiautomator","dump","/sdcard/wriggle.xml")
-            data=adb("shell","cat","/sdcard/wriggle.xml")
-            return ET.fromstring(data)
-        except (subprocess.CalledProcessError,ET.ParseError):
-            time.sleep(.5)
-    raise AssertionError("Native UI hierarchy unavailable")
+    b=adb("exec-out","screencap","-p",binary=True);assert b.startswith(b"\x89PNG"),"Invalid screenshot"
+    (out/(name+".png")).write_bytes(b);return struct.unpack(">II",b[16:24])
+def capture_state(name):
+    a=adb("shell","dumpsys","activity","activities");w=adb("shell","dumpsys","window");t=adb("shell","dumpsys","activity","top");pid=adb("shell","pidof",package,allow=True)
+    for k,v in dict(activity=a,window=w,top=t,pid=pid).items():(out/(name+"-"+k+".txt")).write_text(v)
+    info=foreground_status(a,w,pid,t);(out/(name+"-foreground.json")).write_text(json.dumps(info,indent=2));return info
+def require_foreground(name):
+    for _ in range(12):
+        info=capture_state(name)
+        if info["ok"]:return
+        time.sleep(.5)
+    snap(name+"-failed");raise AssertionError(str(info))
+def coords(x,y):
+    # Physical dimensions from a real capture; aspect-preserving canvas matches production geometry.
+    w,h=snap("_current");scale=min(w/1000,h/560)
+    return [str(round((w-1000*scale)/2+x*scale)),str(round((h-560*scale)/2+y*scale))]
+def tap(x,y,wait=.3):
+    adb("shell","input","tap",*coords(x,y));time.sleep(wait)
 def swipe(x,y,X,Y,ms=550):
-    w,h=snap("_current")
-    scale=min(w/1000,h/560)
-    coords=[round((w-1000*scale)/2+x*scale),round((h-560*scale)/2+y*scale),round((w-1000*scale)/2+X*scale),round((h-560*scale)/2+Y*scale)]
-    adb("shell","input","swipe",*[str(v) for v in coords],str(ms))
-    time.sleep(.5)
-def require_log(pattern):
-    log=adb("logcat","-d","-s","WriggleAudio:I","*:S")
-    (out/"audio-dispatch.txt").write_text(log)
-    assert re.search(pattern,log), "Expected actual audio dispatch not observed: "+pattern
-def click(label, contains=False, optional=False, scroll=False):
-    for attempt in range(3):
+    a=coords(x,y);b=coords(X,Y);adb("shell","input","swipe",*a,*b,str(ms));time.sleep(.12)
+def ui():
+    for _ in range(4):
+        adb("shell","uiautomator","dump","/sdcard/wriggle.xml",allow=True)
+        data=adb("shell","cat","/sdcard/wriggle.xml",allow=True)
+        try:
+            root=ET.fromstring(data);return root
+        except ET.ParseError:time.sleep(.3)
+    raise AssertionError("Native UI hierarchy unavailable")
+def label_matches(n,label,contains):
+    return any(label.lower() in v.lower() if contains else label==v for v in (n.get("text",""),n.get("content-desc","")))
+def bounds(n):return list(map(int,re.findall(r"\d+",n.attrib.get("bounds",""))))
+def scroll_root(root,orientation):
+    clazz="android.widget.HorizontalScrollView" if orientation=="horizontal" else "android.widget.ScrollView"
+    nodes=[n for n in root.iter("node") if n.get("class")==clazz and len(bounds(n))==4]
+    if orientation!="horizontal" and not nodes:nodes=[n for n in root.iter("node") if n.get("class")=="android.widget.ListView"]
+    if not nodes:return False
+    x,y,X,Y=max((bounds(n) for n in nodes),key=lambda q:(q[2]-q[0])*(q[3]-q[1]))
+    if orientation=="horizontal":pts=[int(x+(X-x)*.85),(y+Y)//2,int(x+(X-x)*.22),(y+Y)//2]
+    elif orientation=="horizontal-back":pts=[int(x+(X-x)*.22),(y+Y)//2,int(x+(X-x)*.85),(y+Y)//2]
+    else:pts=[(x+X)//2,int(y+(Y-y)*.85),(x+X)//2,int(y+(Y-y)*.2)]
+    adb("shell","input","swipe",*[str(v) for v in pts],"400");time.sleep(.25);return True
+def click(label,contains=False,scroll=None):
+    for attempt in range(8 if scroll else 4):
         root=ui()
         for n in root.iter("node"):
-            vals=[n.get("text",""),n.get("content-desc","")]
-            if any((label.lower() in v.lower()) if contains else (v==label) for v in vals):
-                x,y,X,Y=map(int,re.findall(r"\d+",n.attrib["bounds"]))
-                if X<=x or Y<=y:continue
-                adb("shell","input","tap",str((x+X)//2),str((y+Y)//2))
-                time.sleep(.8)
-                return True
+            if not label_matches(n,label,contains) or n.get("enabled")=="false":continue
+            q=bounds(n)
+            if len(q)!=4:continue
+            x,y,X,Y=q
+            if X<=x or Y<=y:continue
+            adb("shell","input","tap",str((x+X)//2),str((y+Y)//2));time.sleep(.25);return
         if scroll:
-            w,h=snap("_current")
-            adb("shell","input","swipe",str(w//3),str(int(h*.8)),str(w//3),str(int(h*.3)),"420")
-        time.sleep(.5)
-    if optional:return False
-    (out/"ui-missing.xml").write_text(ET.tostring(root,encoding="unicode"))
+            if scroll=="horizontal-back":
+                nodes=[n for n in root.iter("node") if n.get("class")=="android.widget.HorizontalScrollView"]
+                if nodes:
+                    x,y,X,Y=bounds(nodes[0]);adb("shell","input","swipe",str(x+20),str((y+Y)//2),str(X-20),str((y+Y)//2),"400")
+            else:scroll_root(root,scroll)
+        time.sleep(.2)
+    (out/"ui-missing.xml").write_text(ET.tostring(root,encoding="unicode"));snap("ui-missing")
     raise AssertionError("UI control missing: "+label)
-def launch():
-    adb("shell","am","force-stop",package)
-    # Application ID differs from Kotlin namespace. Resolve the real launcher
-    # rather than treating the package suffix as a class name.
+def require_ui(label,contains=False):
+    for _ in range(4):
+        root=ui()
+        if any(label_matches(n,label,contains) for n in root.iter("node")):return
+        time.sleep(.3)
+    (out/"ui-missing.xml").write_text(ET.tostring(root,encoding="unicode"));snap("ui-missing")
+    raise AssertionError("Expected native UI state: "+label)
+def event_log():
+    return adb("logcat","-d","-v","brief","-s","WriggleRuntime:I","WriggleAudio:I","WrigglePerf:I","*:S")
+def mark():return len(event_log().splitlines())
+def wait_log(pattern,after=0,timeout=18):
+    until=time.monotonic()+timeout
+    while time.monotonic()<until:
+        log=event_log();lines=log.splitlines()
+        for line in lines[after:]:
+            m=re.search(pattern,line)
+            if m:
+                (out/"runtime-events.txt").write_text(log)
+                return m
+        time.sleep(.25)
+    (out/"runtime-events.txt").write_text(event_log());snap("event-missing");raise AssertionError("Expected runtime event: "+pattern)
+def launch(name,reset=True):
+    if reset:adb("shell","am","force-stop",package)
     resolved=adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",package)
-    (out/"launcher-component.txt").write_text(resolved)
-    components=[line.strip() for line in resolved.splitlines() if line.strip().startswith(package+"/")]
-    assert len(components)==1,"No unique launcher activity: "+resolved
-    component=components[0]
-    for attempt in range(3):
-        launched=adb("shell","am","start","-W","-n",component,timeout=90)
-        with (out/"activity-launch.txt").open("a") as log:log.write(launched+"\n")
-        assert "Error type" not in launched and "does not exist" not in launched,launched
-        for _ in range(20):
-            focus=adb("shell","dumpsys","window","windows")
-            if any(package in l for l in focus.splitlines() if "mCurrentFocus" in l or "mFocusedApp" in l):
-                time.sleep(1.0);return
-            time.sleep(.5)
-        adb("shell","input","keyevent","82")
-    (out/"activity-state.txt").write_text(adb("shell","dumpsys","activity","activities"))
-    snap("launch-failed")
-    raise AssertionError("Application did not become focused")
+    components=[l.strip() for l in resolved.splitlines() if l.strip().startswith(package+"/")]
+    assert len(components)==1,resolved
+    result=adb("shell","am","start","-W","-n",components[0],timeout=90)
+    (out/(name+"-launch.txt")).write_text(result);assert "Status: ok" in result,result
+    require_foreground(name)
+def metadata(name):
+    d=adb("shell","dumpsys","package",package);(out/(name+"-package.txt")).write_text(d)
+    return {k:re.search(r"(?m)^\s*"+k+r"=([^\r\n ]+(?: [^\r\n]+)?$)",d).group(1).strip() for k in ("userId","firstInstallTime","versionCode") if re.search(r"(?m)^\s*"+k+r"=",d)}
 def crash_check():
-    log=adb("logcat","-d","-t","3000")
-    (out/"logcat.txt").write_text(log)
-    assert not re.search(r"FATAL EXCEPTION[\s\S]{0,400}Process: "+re.escape(package),log),"App runtime exception"
+    log=adb("logcat","-d",allow=True);events=adb("logcat","-b","events","-d",allow=True)
+    (out/"logcat.txt").write_text(log);(out/"android-events.txt").write_text(events)
+    assert not re.search(r"(?:FATAL EXCEPTION[\s\S]{0,500}Process: |ANR in )"+re.escape(package),log),"App runtime exception/ANR"
+    assert not any(package in l and ("am_crash" in l or "am_anr" in l) for l in events.splitlines()),"Android recorded app crash/ANR"
+def menu(level=None):
+    a=mark();launch("031-menu");pattern=r"render menu roster=0 captain0=\d+ captain1=\d+ level="+(str(level) if level is not None else r"\d+");wait_log(pattern,a)
+def drill(name,id,group=None):
+    a=mark();tap(68,60);require_ui("Practice Harbor")
+    if group:click(group)
+    click(name,True,scroll="vertical")
+    wait_log(r"drill selected="+str(id)+r"\b",a)
+    wait_log(r"render arena mode=practice screen=play drill="+str(id)+r"\b.*ready=true",a)
+    return a
+def studio_category(name,scroll=None):
+    a=mark();click(name,scroll=scroll);m=wait_log(r"studio category="+re.escape(name)+r" count=(\d+) events=(.*)",a)
+    assert int(m.group(1))>0
+    return m.group(2).split(",")
+def choose_foley(name,key):
+    a=mark();click("Foley previews");require_ui("Recorded Foley · unreviewed");click(name,True,scroll="vertical")
+    m=wait_log(r"STUDIO031 preview started resource=(foley031_"+key+r"_\w+)",a);asset=m.group(1)
+    snap("031-"+key+"-audition");click("Stop",True);click("Like",True,scroll="vertical");click("Prefer",True,scroll="vertical")
+    a=mark();click("Use this sound",scroll="vertical");wait_log(r"studio event="+key+r" asset="+re.escape(asset)+r" committed="+re.escape(asset)+r" available=true",a)
+    snap("031-"+key+"-selected")
+    return asset
 try:
-    baseline=os.environ.get("WRIGGLE_BASELINE")
-    if baseline and pathlib.Path(baseline).exists():
-        adb("install",baseline)
-        launch();snap("030-menu");tap(858,319);snap("030-arena")
-        adb("shell","am","force-stop",package)
-    adb("install","-r","wriggle-blast-v2.apk")
-    adb("logcat","-c")
-    launch();snap("031-menu")
-    tap(295,458);snap("031-captains")
-    tap(129,195);tap(866,480)
-    tap(390,523);snap("031-studio")
-    click("Foley previews");snap("031-foley-category")
-    click("Bazooka — Fire",True,scroll=True);time.sleep(1);snap("031-foley-audition")
-    require_log(r"STUDIO031 preview started resource=foley031_cannon_fire_")
-    click("Stop",True);click("Like",True);click("Prefer",True)
-    click("Use this sound");snap("031-foley-selected")
-    click("Copy Feedback");snap("031-feedback")
-    click("Back")
-    launch();tap(390,523);click("Bazooka — Fire",True,scroll=True)
-    assert any("Current gameplay sound" in n.get("text","") for n in ui().iter("node")),"Foley gameplay selection did not persist"
-    snap("031-foley-persistence");click("Back")
-    tap(858,392);snap("031-music")
-    click("Play",True);time.sleep(1);snap("031-music-playing")
-    click("Pause",True);click("Back")
-    launch();tap(858,319);time.sleep(2);snap("031-arena")
-    swipe(880,522,880,420,620);time.sleep(2)
-    require_log(r"cannon_fire foley031_cannon_fire_.*PLAYED override")
-    snap("031-bazooka-fired")
-    tap(68,60);snap("031-practice")
-    click("Dynamite",True,scroll=True);snap("031-dynamite-drill")
-    swipe(880,522,880,420,620);time.sleep(.35);snap("031-dynamite-fuse")
-    time.sleep(2.4);snap("031-dynamite-impact")
-    tap(68,60);click("Falling objects");snap("031-falling-object-gallery")
-    click("Guitar",True,scroll=True);time.sleep(.4);snap("031-guitar-falling")
-    crash_check()
-    (out/"status.txt").write_text("PASS: signed APK installed; menu, captain roster, Studio Foley preview, explicit save, persistence and actual Bazooka dispatch, music play/pause, practice and Dynamite drill visited. No physical audio output or subjective acceptance tested.\n")
+    adb("logcat","-G","16M",allow=True);adb("logcat","-c")
+    baseline=os.environ["WRIGGLE_BASELINE"];assert pathlib.Path(baseline).is_file()
+    assert "Success" in adb("install",baseline)
+    launch("030-menu");old=metadata("030");assert old["versionCode"].split()[0]=="42"
+    snap("030-menu");tap(755,116);tap(858,319);time.sleep(2);snap("030-arena")
+    tap(68,60);require_ui("Back to Practice");snap("030-practice-dialog")
+    adb("shell","am","force-stop",package)
+    assert "Success" in adb("install","-r","wriggle-blast-v2.apk")
+    new=metadata("031");assert new["versionCode"].split()[0]=="43";assert old["userId"]==new["userId"] and old["firstInstallTime"]==new["firstInstallTime"],"Upgrade did not preserve package identity/data"
+    menu(1);snap("031-menu") # Difficulty preference set in v0.30 survives the actual upgrade.
+    a=mark();tap(295,458);wait_log(r"render menu roster=1 .*editing=0",a);snap("031-captains")
+    a=mark();tap(273,195);wait_log(r"render menu roster=1 captain0=6\b",a);snap("031-captain-chosen")
+    a=mark();tap(866,480);wait_log(r"render menu roster=0",a)
+    tap(390,523);require_ui("Sound Studio");snap("031-studio")
+    assert "cannon_fire" in studio_category("Weapons")
+    cannon=choose_foley("Bazooka — Fire","cannon_fire")
+    events=studio_category("Gate",scroll="horizontal");assert "gate_close" in events and "cannon_fire" not in events
+    snap("031-studio-gate");gate=choose_foley("Gate — Close","gate_close")
+    click("Copy Feedback");require_ui("Feedback copied");snap("031-feedback");click("Back")
+    menu(1);tap(390,523);require_ui("Sound Studio");studio_category("Weapons");a=mark()
+    click("Bazooka — Fire",True,scroll="vertical");wait_log(r"studio event=cannon_fire asset="+re.escape(cannon)+r" committed="+re.escape(cannon)+r" available=true",a)
+    require_ui("Current gameplay sound",True);snap("031-foley-persistence");click("Back")
+    tap(858,392);require_ui("Music");snap("031-music");a=mark()
+    click("Pirate Ship Theme",True);wait_log(r"Playing: Pirate Ship Theme",a);snap("031-music-playing")
+    click("Pause",True);require_ui("Preview paused");snap("031-music-paused")
+    a=mark();click("Play",True);wait_log(r"Playing: Pirate Ship Theme",a);click("Pause",True);require_ui("Preview paused")
+    click("Use this track in game");require_ui("Saved for gameplay",True);click("Back")
+    menu(1);a=mark();tap(858,392);wait_log(r"music selected=Pirate Ship Theme",a)
+    click("Faster Does It",True);click("Use this track in game");click("Back")
+    menu(1);a=mark();tap(755,225);wait_log(r"render arena mode=cpu screen=play .*ready=true",a,30);snap("031-cpu-arena")
+    menu(1);a=mark();tap(858,319);wait_log(r"render arena mode=practice screen=play .*ready=true",a,30);snap("031-arena")
+    a=mark();swipe(880,522,880,420,620);wait_log(r"launch side=0 .*kind=14",a);wait_log(r"cannon_fire "+re.escape(cannon)+r".*PLAYED override",a);snap("031-bazooka-fired")
+    wait_log(r"impact side=0 ",a)
+    a=drill("Dynamite",12);snap("031-dynamite-drill")
+    a=mark();swipe(880,522,880,420,620);wait_log(r"launch side=0 .*kind=12",a);snap("031-dynamite-fuse")
+    wait_log(r"item actor=0 target=\d+ kind=12 stage=EXPLODED amount=",a);snap("031-dynamite-impact")
+    a=drill("Meteor shower",13);snap("031-meteor-drill")
+    a=mark();tap(500,451);wait_log(r"item actor=0 target=1 kind=13 stage=ACTIVATED",a);snap("031-meteor-warning")
+    wait_log(r"item actor=0 target=1 kind=13 stage=EXPLODED",a);snap("031-meteor-impact")
+    a=mark();tap(68,60);require_ui("Practice Harbor");click("Arena");snap("031-practice-arena")
+    click("Gate close-up",True);wait_log(r"drill selected=17 x=470.0",a);wait_log(r"render arena mode=practice screen=play drill=17 .*ready=true",a);snap("031-gate-close-up")
+    a=mark();swipe(740,520,840,497,420);m=wait_log(r"launch side=0 .*kind=14 origin=470.0 .*dividerHits=(\d+) drill=17",a)
+    assert int(m.group(1))>=1,"Point-blank launch was not blocked by solid divider"
+    snap("031-gate-rebound");wait_log(r"impact side=0 .*drill=17",a)
+    a=mark();tap(68,60);require_ui("Practice Harbor");click("Arena");click("Gate cycle",True);wait_log(r"drill selected=14",a)
+    wait_log(r"gate phase=1 .*drill=14",a,35);wait_log(r"gate_close "+re.escape(gate)+r".*PLAYED override",a);snap("031-gate-closing")
+    wait_log(r"gate phase=3 .*drill=14",a,25);snap("031-gate-opening")
+    a=mark();tap(68,60);require_ui("Practice Harbor");click("Falling objects");snap("031-falling-object-gallery")
+    click("Guitar",True,scroll="vertical");wait_log(r"drill selected=23 .*hazards=1",a);wait_log(r"render guitar id=\d+ y=",a);snap("031-guitar-falling")
+    # Actual sink animation frames from production renderer, not recreated images.
+    a=mark();tap(857+31,60);time.sleep(.30);snap("031-sink-reaction");time.sleep(.85);snap("031-sink-struggle");time.sleep(1.0);snap("031-sink-submerged")
+    crash_check();require_foreground("031-final")
+    (out/"status.txt").write_text("PASS: verified upgrade, menu/captain selection, actual CPU/practice arena, category filtering, two Foley audition/save/persist/playback paths, music preview/pause/restore, Dynamite and Meteor lifecycle, point-blank Gate bounce and movement/audio, Guitar render, and no captured app crashes/ANRs. Emulator software audio dispatch only; no physical listening/subjective approval.\n")
     print("RUNTIME031 PASS")
 except Exception:
-    crash_check()
-    (out/"status.txt").write_text("FAIL: runtime smoke failed; see job log and captured frames.\n")
-    raise
+    snap("failure-screen");(out/"status.txt").write_text("FAIL: runtime assertion failed; inspect event log and captured frames.\n")
+    crash_check();raise

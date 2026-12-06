@@ -4,7 +4,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 enum class BotDifficulty(val pause:Float,val aimRate:Float,val error:Float,val greed:Float) {
-    EASY(2.4f,65f,10f,.25f), NORMAL(.65f,110f,5f,.8f), HARD(.24f,160f,1.8f,1.25f)
+    EASY(2.4f,65f,10f,.25f), NORMAL(.65f,110f,5f,.8f), HARD(.32f,145f,2.4f,1.25f)
 }
 internal enum class HitKind { CELL, BOAT, WATER, LOST, ESCAPED, DETONATED }
 internal data class Forecast(val kind:HitKind,val side:Int,val x:Float,val y:Float,val seconds:Float,val cell:Cell?=null,val lightningPath:List<Cell> = emptyList())
@@ -176,15 +176,15 @@ internal class TacticalBot(private val rng:Random) {
     private var easyOffenseAt=14f
     private fun easyChoice(state:State):ShotPlan? {
         val b=state.boats[1];var best:ShotPlan?=null
-        val attack=state.time>=easyOffenseAt&&state.gateOpen&&rng.nextFloat()<.38f
-        for(angle in floatArrayOf(24f,46f,68f,90f,112f,134f,156f))for(power in floatArrayOf(.42f,.62f,.80f,.98f)){
+        val attack=state.time>=easyOffenseAt && rng.nextFloat()<.55f
+        for(angle in (if(attack)floatArrayOf(24f,46f,68f,90f,112f,124f,134f,145f,156f,166f)else floatArrayOf(24f,46f,68f,90f,112f,134f,156f)))for(power in floatArrayOf(.42f,.62f,.80f,.98f)){
             val f=Ballistics.trace(state,1,angle,power,delay=.65f+abs(angle-aim)/82f)
             val c=f.cell
             val value=when{
                 f.side==1&&c!=null&&c.color==b.ammo->12f+state.cells.count{it.side==1&&it.color==c.color&&abs(it.x-c.x)<55f&&abs(it.y-c.y)<55f}*1.1f+(if(c.supply>=0&&b.mysteryRoom())7f else 0f)
                 f.side==1&&c!=null->4f
-                attack&&f.side==0&&f.kind==HitKind.BOAT->23f
-                attack&&f.side==0&&c!=null&&c.color!=b.ammo->20f
+                attack&&f.side==0&&f.kind==HitKind.BOAT&&state.boats[0].invuln<=f.seconds->34f
+                attack&&f.side==0&&c!=null&&c.color!=b.ammo->16f
                 else->-20f
             }+rng.nextFloat()*5f-f.seconds
             if(value>0f&&(best==null||value>best.score))best=ShotPlan(angle,power,value,f)
@@ -233,11 +233,11 @@ internal class TacticalBot(private val rng:Random) {
         }
         if(plan==null&&state.time>=easyNext&&canFire(state,1)){
             val enemy=state.boats[0]
-            if(b.hp<=65&&canUseItem(state,1,2)&&rng.nextFloat()<.65f){special++;weapon=2;easyNext=state.time+2.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            if(b.water<320f&&canUseItem(state,1,3)){special++;weapon=3;easyNext=state.time+2.4f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            if(b.hp<=45&&canUseItem(state,1,2)&&rng.nextFloat()<.65f){special++;weapon=2;easyNext=state.time+2.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            if(b.water<275f&&canUseItem(state,1,3)){special++;weapon=3;easyNext=state.time+2.4f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(canUseItem(state,1,4)&&state.hazards.any{it.side==1&&it.kind.damage>0&&it.waterAge<0f&&abs(it.x-b.x)<65f&&it.y>b.water-200f}){special++;weapon=4;easyNext=state.time+1.6f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            if(enemy.water<405f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.32f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
-            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,13)&&rng.nextFloat()<.10f->13;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
+            if(enemy.water<430f&&canUseItem(state,1,1)&&state.time>=easyOffenseAt&&rng.nextFloat()<.58f){special++;weapon=1;easyOffenseAt=state.time+10f;easyNext=state.time+2f;return Input(0,aim,false,fire,.5f,special,weapon)}
+            val utility=when{canUseItem(state,1,10)&&state.time>=easyOffenseAt&&rng.nextFloat()<.12f->10;canUseItem(state,1,13)&&state.time>=easyOffenseAt&&rng.nextFloat()<.22f->13;state.time>=easyOffenseAt&&rng.nextFloat()<.12f->listOf(7,8,9).firstOrNull{canUseItem(state,1,it)}?:-1;else->-1}
             if(utility>=0){special++;weapon=utility;easyNext=state.time+2.5f;easyOffenseAt=state.time+12f;return Input(0,aim,false,fire,.5f,special,weapon)}
             if(rng.nextFloat()<.08f){easyNext=state.time+.8f;return Input(0,aim,false,fire,.5f,special,weapon)}
             plan=easyChoice(state);aimWait=.22f+rng.nextFloat()*.32f;charge=0f
