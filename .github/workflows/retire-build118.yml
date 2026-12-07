@@ -1,0 +1,82 @@
+name: Retire rejected Build 118 (no Android build)
+on:
+  push:
+    branches: [archive/ci-upgrade-fixture-44]
+    paths: ['.github/workflows/retire-build118.yml']
+permissions:
+  contents: write
+concurrency:
+  group: retire-build118-once
+  cancel-in-progress: false
+jobs:
+  retire:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: archive/ci-upgrade-fixture-44
+      - name: Verify preserved releases and archive exact signed migration fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=SaraPrz/wriggle-blast
+          rejected=v0.32.0-playtest-build-118
+          retained=v0.31.1-rollback-build-121
+          original=v0.31.0-playtest-build-117
+          mkdir -p "$RUNNER_TEMP/118" "$RUNNER_TEMP/117" "$RUNNER_TEMP/121"
+          test "$(git ls-remote origin refs/heads/feat/v2-redesign | cut -f1)" = 362b12322757a838edca88298742e07c101537c5
+          test "$(git ls-remote origin refs/heads/backup/rejected-v0.32-build-118 | cut -f1)" = 8a17644e16f0338221c7df839764ca9f043b2b56
+          git fetch --no-tags --depth=1 origin refs/heads/feat/v2-redesign
+          git show FETCH_HEAD:tools/ci/rollback-emulator.sh > "$RUNNER_TEMP/current-ci.sh"
+          bash -n "$RUNNER_TEMP/current-ci.sh"
+          grep -Fq 'git show FETCH_HEAD:ci-fixtures/build-118-signed.apk' "$RUNNER_TEMP/current-ci.sh"
+          if grep -Fq 'gh release download v0.32.0-playtest-build-118' "$RUNNER_TEMP/current-ci.sh"; then exit 1; fi
+          test "$(gh api "repos/$repo/releases/tags/$rejected" --jq .id)" = 471409980
+          test "$(gh api "repos/$repo/releases/tags/$retained" --jq .id)" = 471599388
+          test "$(gh api "repos/$repo/releases/tags/$original" --jq .id)" = 471259786
+          gh release download "$rejected" --repo "$repo" --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/118"
+          gh release download "$original" --repo "$repo" --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/117"
+          gh release download "$retained" --repo "$repo" --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/121"
+          printf '%s  %s\n' fb6fa4c4627fcc054574e495988172cad54346a050ca24a5bab190a1cb2e5674 "$RUNNER_TEMP/118/wriggle-blast-v2.apk" | sha256sum --check
+          printf '%s  %s\n' 49be5dfcb7ecd98c606b0f790cb626d5ad0b9bb579028a48f44895cccfa9ebea "$RUNNER_TEMP/117/wriggle-blast-v2.apk" | sha256sum --check
+          printf '%s  %s\n' c9da6938b143ca5223f5765f99fcb396915c13e62d5e7a46d105755469b3d7f6 "$RUNNER_TEMP/121/wriggle-blast-v2.apk" | sha256sum --check
+          mkdir -p ci-fixtures
+          cp "$RUNNER_TEMP/118/wriggle-blast-v2.apk" ci-fixtures/build-118-signed.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f -- ci-fixtures/build-118-signed.apk
+          git commit -m "Archive exact signed Build 118 for upgrade regression only [skip ci]"
+          git push origin HEAD:refs/heads/archive/ci-upgrade-fixture-44
+          git fetch --no-tags --depth=1 origin refs/heads/archive/ci-upgrade-fixture-44
+          git show FETCH_HEAD:ci-fixtures/build-118-signed.apk > "$RUNNER_TEMP/archived.apk"
+          printf '%s  %s\n' fb6fa4c4627fcc054574e495988172cad54346a050ca24a5bab190a1cb2e5674 "$RUNNER_TEMP/archived.apk" | sha256sum --check
+          echo "Archive verified from remote Git; retained APKs downloaded and matched original hashes."
+      - name: Remove only rejected release, preserve tag, verify retained releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=SaraPrz/wriggle-blast
+          rejected=v0.32.0-playtest-build-118
+          retained=v0.31.1-rollback-build-121
+          original=v0.31.0-playtest-build-117
+          test "$(git ls-remote origin refs/heads/feat/v2-redesign | cut -f1)" = 362b12322757a838edca88298742e07c101537c5
+          test "$(gh api "repos/$repo/releases/tags/$rejected" --jq .id)" = 471409980
+          git fetch --no-tags --depth=1 origin refs/heads/archive/ci-upgrade-fixture-44
+          git show FETCH_HEAD:ci-fixtures/build-118-signed.apk > "$RUNNER_TEMP/archived-final.apk"
+          printf '%s  %s\n' fb6fa4c4627fcc054574e495988172cad54346a050ca24a5bab190a1cb2e5674 "$RUNNER_TEMP/archived-final.apk" | sha256sum --check
+          tag_before="$(git ls-remote origin "refs/tags/$rejected")"
+          test -n "$tag_before"
+          gh release delete "$rejected" --repo "$repo" --yes
+          gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/remaining-releases.txt"
+          if grep -Fxq "$rejected" "$RUNNER_TEMP/remaining-releases.txt"; then exit 1; fi
+          grep -Fxq "$retained" "$RUNNER_TEMP/remaining-releases.txt"
+          grep -Fxq "$original" "$RUNNER_TEMP/remaining-releases.txt"
+          test "$(git ls-remote origin "refs/tags/$rejected")" = "$tag_before"
+          test "$(git ls-remote origin refs/heads/backup/rejected-v0.32-build-118 | cut -f1)" = 8a17644e16f0338221c7df839764ca9f043b2b56
+          mkdir -p "$RUNNER_TEMP/121-after"
+          gh release download "$retained" --repo "$repo" --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/121-after"
+          printf '%s  %s\n' c9da6938b143ca5223f5765f99fcb396915c13e62d5e7a46d105755469b3d7f6 "$RUNNER_TEMP/121-after/wriggle-blast-v2.apk" | sha256sum --check
+          echo "PASS: Build 118 release removed; tag and source backup preserved; Build 117 and Build 121 releases retained; Build 121 APK downloaded and verified after retirement."
