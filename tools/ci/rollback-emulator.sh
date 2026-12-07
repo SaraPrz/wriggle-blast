@@ -62,7 +62,9 @@ baseline="$RUNNER_TEMP/baseline/wriggle-blast-v2.apk"
 candidate="$PWD/wriggle-blast-v2.apk"
 case "$mode" in
   migration|integrated)
-    gh release download v0.32.0-playtest-build-118 --pattern wriggle-blast-v2.apk --dir "$RUNNER_TEMP/baseline"
+    # The rejected release is retired; use the exact signed CI-only archive.
+    git fetch --no-tags --depth=1 origin refs/heads/archive/ci-upgrade-fixture-44
+    git show FETCH_HEAD:ci-fixtures/build-118-signed.apk > "$baseline"
     printf '%s  %s\n' fb6fa4c4627fcc054574e495988172cad54346a050ca24a5bab190a1cb2e5674 "$baseline" | sha256sum --check
     ;;
   smoke)
