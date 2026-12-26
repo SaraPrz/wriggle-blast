@@ -66,6 +66,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Isolated Gradle cache integrity regressions
         run: python3 tools/ci/test_gradle_cache.py
+      - name: Isolated Gradle release recovery regressions
+        run: python3 tools/ci/test_gradle_release.py
       - name: Require complete game source
         run: |
           for f in Engine Lan MainActivity HarborArt TacticalBot DuelAudio HarborDiscovery GameGuide FlightPhysics TouchRoles LanMotion FrameMonitor DragShot ArcadeMotion OriginalAudioPack SoundStudio StudioRules; do
