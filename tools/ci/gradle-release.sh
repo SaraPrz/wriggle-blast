@@ -13,15 +13,22 @@ run_gradle() {
   timeout --kill-after=15s 210s gradle :app:assembleRelease --no-daemon --max-workers=2 "$@" 2>&1 | tee "$evidence/$name.log"
 }
 check_cache before
-if run_gradle offline --offline; then
-  check_cache after
-  echo "PASS: full release assembly from checked cache" | tee "$evidence/status.txt"
-  exit 0
-fi
-# Only a genuinely missing offline dependency justifies using the network.
-if ! grep -Eiq 'No cached (version|resource|listing|artifact).*offline mode|not available for offline mode|available for offline mode' "$evidence/offline.log"; then
-  echo "::error::Offline build failed for a reason other than missing cached dependencies."
-  exit 1
+cache_files=$(sed -n 's/^Gradle cache SHA-1 content-address checks: \([0-9][0-9]*\) files OK$/\1/p' "$evidence/cache-before.txt")
+test -n "$cache_files"
+if [ "$cache_files" = "0" ]; then
+  echo "Gradle dependency cache is empty; using bounded online dependency resolution."
+else
+  if run_gradle offline --offline; then
+    check_cache after
+    echo "PASS: full release assembly from checked cache" | tee "$evidence/status.txt"
+    exit 0
+  fi
+  # Only a genuinely missing offline dependency justifies using the network.
+  if ! grep -Eiq 'No cached (version|resource|listing|artifact).*offline mode|not available for offline mode|available for offline mode|Plugin \[id:[^]]+\] was not found|could not resolve plugin artifact' "$evidence/offline.log"; then
+    echo "::error::Offline build failed for a reason other than missing cached dependencies."
+    exit 1
+  fi
+  echo "Offline dependency cache incomplete; using bounded online dependency resolution."
 fi
 # No --refresh-dependencies: preserve existing repository metadata and artifacts.
 # Retry only demonstrated transient dependency transport failures, at most 3 times.
