@@ -424,7 +424,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             "meteor_uncovered"->{meteor(610f,600f,-24f);meteor(750f,600f,-24f);meteor(890f,600f,-24f)}
             "meteor_covered"->{s.cells+=coverA;s.cells+=coverB;s.cells+=coverC;meteor(610f,600f,-24f);meteor(750f,600f,-24f);meteor(890f,600f,-24f)}
             "meteor_multiple"->{s.cells+=coverB;s.cells+=coverC;meteor(610f,600f,-24f);meteor(750f,600f,-24f);meteor(890f,600f,-24f)}
-            "meteor_dynamic"->{s.cells+=coverB;meteor(748f,20f,coverB.y-40f);meteor(758f,300f,-24f)}
+            "meteor_dynamic"->{s.cells+=coverB;meteor(748f,16f,coverB.y-40f);meteor(758f,300f,-24f)}
         }
     }
     private fun advanceFrame(now:Long){

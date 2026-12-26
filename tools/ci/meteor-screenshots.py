@@ -90,14 +90,13 @@ def activity_component():
 def launch_scene(scene):
     before = mark()
     result = adb(
-        "shell", "am", "start", "-W", "--activity-clear-top", "-n", activity_component(),
+        "shell", "am", "start", "-W", "--activity-single-top", "-n", activity_component(),
         "--es", "wriggle_screenshot_scene", scene,
         timeout=90,
     )
     (OUT / (scene + "-launch.txt")).write_text(result)
     wait_log("screenshot scene=" + re.escape(scene), before, 45)
     wait_log(r"render arena mode=practice screen=play", before, 45)
-    require_foreground(scene)
     return before
 
 
@@ -110,6 +109,7 @@ def capture(scene, name):
 
 def main():
     assert adb("get-serialno").strip() == "emulator-5554", "CI emulator only"
+    require_foreground("meteor-initial")
     capture("meteor_uncovered", "meteor-uncovered")
     capture("meteor_covered", "meteor-covered")
     capture("meteor_multiple", "meteor-multiple")
