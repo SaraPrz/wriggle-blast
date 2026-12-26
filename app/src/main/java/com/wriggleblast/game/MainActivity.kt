@@ -19,6 +19,7 @@ class MainActivity:Activity() {
     private var frameMonitor:FrameMonitor?=null
     override fun onCreate(savedInstanceState:Bundle?) {super.onCreate(savedInstanceState);volumeControlStream=android.media.AudioManager.STREAM_MUSIC;audio=try{DuelAudio(this)}catch(_:Exception){null};immersive();frameMonitor=FrameMonitor(window);val scene=intent?.getStringExtra("wriggle_screenshot_scene");if(scene!=null&&scene in SCREENSHOT_SCENES)start("practice",screenshotScene=scene)else menu()}
     @Suppress("DEPRECATION") private fun immersive(){window.decorView.systemUiVisibility=5894 or 1024 or 512}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);val scene=intent.getStringExtra("wriggle_screenshot_scene");if(scene!=null&&scene in SCREENSHOT_SCENES){setIntent(intent);start("practice",screenshotScene=scene)}}
     private fun menu(){
         game?.shutdown();game=null;frameMonitor?.active=false;audio?.setMatch(false)
         setContentView(HarborMenu(this,audio,{mode->if(mode=="guest")join()else if(mode=="cpu")start(mode,difficulty=BotDifficulty.values()[getSharedPreferences("harbor",Context.MODE_PRIVATE).getInt("cpuDifficulty025",0).coerceIn(0,2)])else if(mode=="multi")multiplayer()else start(mode)},{

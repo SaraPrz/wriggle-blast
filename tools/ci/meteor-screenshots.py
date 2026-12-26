@@ -88,10 +88,10 @@ def activity_component():
 
 
 def launch_scene(scene):
-    adb("shell", "am", "force-stop", PACKAGE)
     before = mark()
     result = adb(
-        "shell", "am", "start", "-W", "-n", activity_component(), "--es", "wriggle_screenshot_scene", scene,
+        "shell", "am", "start", "-W", "--activity-clear-top", "-n", activity_component(),
+        "--es", "wriggle_screenshot_scene", scene,
         timeout=90,
     )
     (OUT / (scene + "-launch.txt")).write_text(result)
