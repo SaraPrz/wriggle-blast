@@ -247,6 +247,52 @@ jobs:
           name: v031-runtime-evidence-${{ github.run_number }}
           path: evidence/
           if-no-files-found: ignore
+      - name: Prepare signed test APK artifact
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.publish_release == false }}
+        env:
+          EXPECTED_SIGNER: 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555
+        run: |
+          set -euo pipefail
+          artifact="$RUNNER_TEMP/wriggle-test-apk"
+          rm -rf "$artifact"
+          mkdir -p "$artifact"
+          cp wriggle-blast-v2.apk "$artifact/wriggle-blast-v2.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$artifact/wriggle-blast-v2.apk" > "$artifact/apksigner-verify.txt"
+          signer=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$artifact/apksigner-verify.txt")
+          test "$signer" = "$EXPECTED_SIGNER"
+          sha=$(sha256sum "$artifact/wriggle-blast-v2.apk" | awk '{print $1}')
+          badging=$("$tools/aapt" dump badging "$artifact/wriggle-blast-v2.apk")
+          package_line=$(printf '%s\n' "$badging" | sed -n '1p')
+          name=$(printf '%s\n' "$package_line" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          code=$(printf '%s\n' "$package_line" | sed -n "s/^.*versionCode='\([^']*\)'.*/\1/p")
+          version=$(printf '%s\n' "$package_line" | sed -n "s/^.*versionName='\([^']*\)'.*/\1/p")
+          test "$name" = "com.wriggleblast.game.v2preview"
+          test "$code" = "45"
+          size=$(stat -c%s "$artifact/wriggle-blast-v2.apk")
+          cat > "$artifact/artifact-info.txt" <<EOF
+          applicationId=$name
+          versionName=$version
+          versionCode=$code
+          apkSha256=$sha
+          apkSizeBytes=$size
+          signerCertificateSha256=$signer
+          workflow=$GITHUB_WORKFLOW
+          runId=$GITHUB_RUN_ID
+          runAttempt=$GITHUB_RUN_ATTEMPT
+          runUrl=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          commit=$GITHUB_SHA
+          EOF
+          printf '%s  %s\n' "$sha" "wriggle-blast-v2.apk" > "$artifact/SHA256SUMS"
+          cat "$artifact/artifact-info.txt"
+      - name: Upload signed test APK artifact
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.publish_release == false }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: wriggle-blast-test-apk-${{ github.run_number }}
+          path: ${{ runner.temp }}/wriggle-test-apk/
+          retention-days: 7
+          if-no-files-found: error
       - name: Publish stable-signature release
         if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
         env:
