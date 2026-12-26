@@ -11,12 +11,13 @@ import kotlin.math.*
 
 /** Read-only accessibility state; emitted only after the actual canvas has been drawn. */
 private fun View.markRendered(description:String){if(contentDescription?.toString()!=description){contentDescription=description;android.util.Log.i("WriggleRuntime",description)}}
+private val SCREENSHOT_SCENES=setOf("meteor_uncovered","meteor_covered","meteor_multiple","meteor_dynamic")
 
 class MainActivity:Activity() {
     private var game:GameView?=null
     private var audio:DuelAudio?=null
     private var frameMonitor:FrameMonitor?=null
-    override fun onCreate(savedInstanceState:Bundle?) {super.onCreate(savedInstanceState);volumeControlStream=android.media.AudioManager.STREAM_MUSIC;audio=try{DuelAudio(this)}catch(_:Exception){null};immersive();frameMonitor=FrameMonitor(window);menu()}
+    override fun onCreate(savedInstanceState:Bundle?) {super.onCreate(savedInstanceState);volumeControlStream=android.media.AudioManager.STREAM_MUSIC;audio=try{DuelAudio(this)}catch(_:Exception){null};immersive();frameMonitor=FrameMonitor(window);val scene=intent?.getStringExtra("wriggle_screenshot_scene");if(scene!=null&&scene in SCREENSHOT_SCENES)start("practice",screenshotScene=scene)else menu()}
     @Suppress("DEPRECATION") private fun immersive(){window.decorView.systemUiVisibility=5894 or 1024 or 512}
     private fun menu(){
         game?.shutdown();game=null;frameMonitor?.active=false;audio?.setMatch(false)
@@ -42,7 +43,7 @@ class MainActivity:Activity() {
     private fun multiplayer(){
         AlertDialog.Builder(this).setTitle("Play together").setItems(arrayOf("Local duel · one device","Host LAN · start a room","Join LAN · find a captain")){_,i->when(i){0->start("split");1->start("host");else->join()}}.setNegativeButton("Back",null).show()
     }
-    private fun start(mode:String,address:String="",difficulty:BotDifficulty=BotDifficulty.NORMAL,board:Int?=null){game?.shutdown();frameMonitor?.active=true;audio?.setMatch(true);game=GameView(this,mode,address,{menu()},{start(mode,address,difficulty,board)},difficulty,audio,frameMonitor,board);setContentView(game);immersive()}
+    private fun start(mode:String,address:String="",difficulty:BotDifficulty=BotDifficulty.NORMAL,board:Int?=null,screenshotScene:String?=null){game?.shutdown();frameMonitor?.active=true;audio?.setMatch(true);game=GameView(this,mode,address,{menu()},{start(mode,address,difficulty,board)},difficulty,audio,frameMonitor,board,screenshotScene);setContentView(game);immersive()}
     override fun onPause(){super.onPause();frameMonitor?.active=false;audio?.pause();game?.pause()}
     override fun onResume(){super.onResume();frameMonitor?.active=game!=null;audio?.resume();game?.resume();immersive()}
     override fun onDestroy(){game?.shutdown();frameMonitor?.close();frameMonitor=null;audio?.release();audio=null;super.onDestroy()}
@@ -123,13 +124,14 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
     override fun performClick():Boolean{super.performClick();return true}
 }
 
-internal class GameView(context:Context,private val mode:String,address:String,private val exit:()->Unit,private val restart:()->Unit,private val difficulty:BotDifficulty=BotDifficulty.NORMAL,private val sound:DuelAudio?=null,private val monitor:FrameMonitor?=null,board:Int?=null):View(context) {
+internal class GameView(context:Context,private val mode:String,address:String,private val exit:()->Unit,private val restart:()->Unit,private val difficulty:BotDifficulty=BotDifficulty.NORMAL,private val sound:DuelAudio?=null,private val monitor:FrameMonitor?=null,board:Int?=null,private val screenshotScene:String?=null):View(context) {
     private val chosen= context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private val localCaptain=Captains.saved(chosen.getInt("captain0",0),0)
     private val otherCaptain=if(mode=="cpu")Captains.recommended.filter{it!=localCaptain}.random() else Captains.saved(chosen.getInt("captain1",1),1)
     private val engine=Engine(characters=if(mode=="guest")listOf(0,localCaptain)else listOf(localCaptain,otherCaptain),seed=if(mode=="practice")42 else kotlin.random.Random.nextInt(),bestOf=3,practice=mode=="practice",pacing=if(mode=="cpu")MatchPacing.cpu(difficulty)else MatchPacing.DUEL,practiceBoard=board,avoidBoard=chosen.getInt("lastBoard024",-1)); private val lan=if(mode=="host"||mode=="guest")Lan(mode=="host",address) else null
     init{if(mode!="practice"&&mode!="guest")chosen.edit().putInt("lastBoard024",engine.layoutIndex).apply()}
     private var state=engine.state; private var active=true;private var paused=false;private val clock=FixedClock();private val previousFlight=arrayOfNulls<Shot>(2);private var lastSend=0L
+    private var screenshotApplied=false
     private var menuPaused=false
     private var confirmAction=""
     private var menuTouch=""
@@ -406,9 +408,27 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(active&&!paused&&isAttachedToWindow&&!frameScheduled){frameScheduled=true;choreographer.postFrameCallback(frameCallback)}
     }
     private fun stopFrames(){if(frameScheduled){choreographer.removeFrameCallback(frameCallback);frameScheduled=false}}
+    private fun applyScreenshotScene(scene:String){
+        android.util.Log.i("WriggleRuntime","screenshot scene=$scene")
+        val s=state
+        s.cells.clear();s.shots.clear();s.debris.clear();s.hazards.clear();s.pendingPunishments.clear();s.bursts.clear();s.lightningArcs.clear();s.waterNotices.clear();s.rewards.clear();s.meteors.clear();s.itemEvents.clear();s.fallEvents.clear()
+        s.time=0f;s.countdown=0f;s.winner=-1;s.roundWinner=-1;s.round=1;s.labCeiling=false
+        for(side in 0..1){val b=s.boats[side];b.x=side*500f+250f;b.water=440f;b.waterSurge=0f;b.hp=100;b.invuln=0f;b.reload=0f;b.charge=0f;b.lives=2;b.phase=LifePhase.ALIVE;b.lifeTime=0f;b.shieldTime=0f;b.shieldHits=0;b.velocityX=0f;b.clearItems();b.tricks.clearEffects()}
+        engine.arenaEventsEnabled=false
+        var nextId=900
+        fun meteor(x:Float,wait:Float,y:Float){val id=nextId++;s.meteors+=Meteor(id,1,x,id,wait,y)}
+        val coverA=Cell(1,4,2,0);val coverB=Cell(1,3,5,1);val coverC=Cell(1,2,9,2)
+        when(scene){
+            "meteor_uncovered"->{meteor(610f,600f,-24f);meteor(750f,600f,-24f);meteor(890f,600f,-24f)}
+            "meteor_covered"->{s.cells+=coverA;s.cells+=coverB;s.cells+=coverC;meteor(610f,600f,-24f);meteor(750f,600f,-24f);meteor(890f,600f,-24f)}
+            "meteor_multiple"->{s.cells+=coverB;s.cells+=coverC;meteor(610f,600f,-24f);meteor(750f,600f,-24f);meteor(890f,600f,-24f)}
+            "meteor_dynamic"->{s.cells+=coverB;meteor(748f,20f,coverB.y-40f);meteor(758f,300f,-24f)}
+        }
+    }
     private fun advanceFrame(now:Long){
         frameScheduled=false
         if(!active||paused||!isAttachedToWindow)return
+        if(!screenshotApplied&&screenshotScene!=null){screenshotApplied=true;applyScreenshotScene(screenshotScene)}
         monitor?.active=screen()=="play"&&state.countdown<=0f&&state.roundWinner==-1
         val start=System.nanoTime()
         android.os.Trace.beginSection("Wriggle.sim")
