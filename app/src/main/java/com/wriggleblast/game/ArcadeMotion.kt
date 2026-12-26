@@ -283,6 +283,30 @@ internal object HazardMotion {
     fun expired(h:Hazard)=h.waterAge>=h.kind.floatTime+1.25f||h.y>HEIGHT+40f
 }
 
+/** Read-only Meteor presentation helper. Mirrors Engine.advanceMeteors' sweep with the
+ * shared constants, excludes cells already passed by the falling meteor, and predicts the
+ * currently expected collision surface. It never mutates state and is not a safety guarantee. */
+internal object MeteorTelegraph {
+    /** Ticks until the engine's next descending step reaches [target] from [y]. */
+    private fun ticksToReach(y:Float,target:Float):Int{
+        val step=METEOR_FALL_SPEED*FlightPhysics.DT
+        var at=y;var ticks=0
+        while(at<target&&ticks<1024){at+=step;ticks++}
+        return ticks.coerceAtLeast(1)
+    }
+    fun impactedCell(cells:List<Cell>,side:Int,x:Float,meteorY:Float,water:Float):Cell?{
+        var next:Cell?=null
+        for(c in cells)if(c.side==side&&abs(c.x-x)<=METEOR_LANE_HALF&&c.y-METEOR_CELL_OFFSET>=meteorY-METEOR_SWEEP_SLACK&&(next==null||c.y<next.y))next=c
+        val hit=next?:return null
+        // Compare the first tick each surface enters the engine's sweep, including the
+        // water check's shared tick and the engine's cell-before-water priority.
+        val cellTick=ticksToReach(meteorY,hit.y-METEOR_CELL_OFFSET-METEOR_SWEEP_SLACK)
+        val waterTick=ticksToReach(meteorY,water-METEOR_WATER_OFFSET)
+        return hit.takeIf{cellTick<=waterTick}
+    }
+    fun impactY(cells:List<Cell>,side:Int,x:Float,meteorY:Float,water:Float):Float=impactedCell(cells,side,x,meteorY,water)?.y?:(water-METEOR_WATER_OFFSET)
+}
+
 /** Authored color islands, top-supported hanging formations and intentional gaps.
  * Both sides use exactly the same local geometry. */
 internal object BoardLayouts {

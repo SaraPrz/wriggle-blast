@@ -642,7 +642,32 @@ internal class HarborArt(private val context:android.content.Context) {
         solid(col);p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawCircle(x,y,10f,p);p.style=Paint.Style.FILL
         for(i in 0..3){val a=i*PI/2;val dx=cos(a).toFloat();val dy=sin(a).toFloat();line(c,x+dx*13,y+dy*13,x+dx*17,y+dy*17,col,1.8f)}
     }
-    fun meteor(c:Canvas,m:Meteor,water:Float){oval(c,m.x-METEOR_RADIUS,water-8f,METEOR_RADIUS*2f,12f,0x65ef8156);target(c,m.x,water-10f,0xffffc269.toInt());if(m.wait>0f){label(c,"METEOR",m.x,water-32f,11f,0xffffd09a.toInt(),true,true);return};for(i in 1..5)dot(c,m.x,m.y-i*10f,11f-i*1.6f,alpha(0xffffa64b.toInt(),.8f-i*.12f));c.save();c.translate(m.x,m.y);c.scale(1.35f,1.35f);image(c,art031("item_13"),-17f,-17f,17f,17f);c.restore()}
+    fun meteor(c:Canvas,m:Meteor,water:Float,cells:List<Cell>){
+        val hazardY=water-METEOR_WATER_OFFSET
+        val cover=MeteorTelegraph.impactedCell(cells,m.side,m.x,m.y,water)
+        // A faint lane ribbon makes the threatened horizontal zone readable from the rail down to the water.
+        val laneTop=50f
+        if(hazardY>laneTop){
+            rect(c,m.x-METEOR_RADIUS,laneTop,METEOR_RADIUS*2f,hazardY-laneTop,alpha(0xffffc269.toInt(),.065f))
+            val edge=alpha(0xffffc269.toInt(),.24f)
+            line(c,m.x-METEOR_RADIUS,laneTop,m.x-METEOR_RADIUS,hazardY,edge,1.1f)
+            line(c,m.x+METEOR_RADIUS,laneTop,m.x+METEOR_RADIUS,hazardY,edge,1.1f)
+        }
+        // Keep the water-level danger zone visible; predicted cover is not a guarantee of safety.
+        oval(c,m.x-METEOR_RADIUS,hazardY,METEOR_RADIUS*2f,12f,0x65ef8156)
+        if(cover!=null)meteorBracket(c,cover.x,cover.y,0xffffc269.toInt())else target(c,m.x,water-10f,0xffffc269.toInt())
+        if(m.wait>0f){label(c,"METEOR",m.x,water-32f,11f,0xffffd09a.toInt(),true,true);return}
+        for(i in 1..5)dot(c,m.x,m.y-i*10f,11f-i*1.6f,alpha(0xffffa64b.toInt(),.8f-i*.12f))
+        c.save();c.translate(m.x,m.y);c.scale(1.35f,1.35f);image(c,art031("item_13"),-17f,-17f,17f,17f);c.restore()
+    }
+    private fun meteorBracket(c:Canvas,x:Float,y:Float,col:Int){
+        val r=22f;val l=7f;val shade=0xcc102034.toInt()
+        for(sx in -1..1 step 2)for(sy in -1..1 step 2){
+            val cx=x+sx*r;val cy=y+sy*r
+            line(c,cx,cy-sy*l,cx,cy,shade,5f);line(c,cx-sx*l,cy,cx,cy,shade,5f)
+            line(c,cx,cy-sy*l,cx,cy,col,2.4f);line(c,cx-sx*l,cy,cx,cy,col,2.4f)
+        }
+    }
     fun projectile(c:Canvas,s:Shot){
         if(s.dynamite){c.save();c.translate(s.x,s.y);c.rotate(if(s.resting)12f else s.age*190f);c.scale(.75f,.75f);image(c,art031("item_12"),-19f,-19f,19f,19f);c.restore();val left=(DYNAMITE_FUSE-s.age).coerceAtLeast(0f);label(c,"%.1f".format(java.util.Locale.US,left),s.x,s.y-19f,11f,0xffffd893.toInt(),true,true);dot(c,s.x+7f,s.y-7f,2f+1.4f*abs(sin(s.age*40f)),0xffffefac.toInt());return}
         val color=if(s.lightning)0xffa5f2ff.toInt()else if(s.bomb)0xffeec060.toInt()else gems[s.color.coerceIn(0,5)]

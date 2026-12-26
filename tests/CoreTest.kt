@@ -1192,6 +1192,60 @@ fun main() {
             check(st.meteors.isEmpty()&&b.water==water&&b.hp==(if(dodge)100 else 100-METEOR_DAMAGE))
         }
     }
+    test("meteor telegraph tracks cover, water, passed cells and live board changes"){
+        val water=440f
+        val cover=Cell(1,3,6,0)
+        val future=Cell(1,5,6,0)
+        val passed=Cell(1,0,6,0)
+        check(abs(cover.x-790.5f)<.001f&&passed.y<100f&&future.y>cover.y)
+        check(MeteorTelegraph.impactedCell(listOf(passed,cover,future),1,cover.x,cover.y-40f,water)==cover)
+        check(abs(MeteorTelegraph.impactY(listOf(passed,cover,future),1,cover.x,cover.y-40f,water)-cover.y)<.001f)
+        check(MeteorTelegraph.impactedCell(listOf(passed),1,cover.x,150f,water)==null)
+        check(abs(MeteorTelegraph.impactY(listOf(passed),1,cover.x,150f,water)-(water-METEOR_WATER_OFFSET))<.001f)
+        check(MeteorTelegraph.impactedCell(listOf(passed,future),1,cover.x,150f,water)==future)
+        check(MeteorTelegraph.impactedCell(listOf(cover.copy(col=0)),1,cover.x,0f,water)==null)
+        check(MeteorTelegraph.impactedCell(listOf(cover.copy(side=0)),1,cover.x,0f,water)==null)
+        val lowered=cover.copy(descent=25f)
+        check(abs(MeteorTelegraph.impactY(listOf(lowered),1,cover.x,0f,water)-(cover.y+25f))<.001f)
+        check(abs(MeteorTelegraph.impactY(emptyList(),1,cover.x,-24f,water)-(water-METEOR_WATER_OFFSET))<.001f)
+        val high=200f
+        val deep=Cell(1,7,6,0)
+        check(MeteorTelegraph.impactedCell(listOf(deep),1,cover.x,0f,high)==null)
+        check(abs(MeteorTelegraph.impactY(listOf(deep),1,cover.x,0f,high)-(high-METEOR_WATER_OFFSET))<.001f)
+        val laneA=Cell(1,3,4,0);val laneB=Cell(1,3,8,0)
+        check(MeteorTelegraph.impactedCell(listOf(laneA,laneB),1,laneA.x,0f,water)==laneA)
+        check(MeteorTelegraph.impactedCell(listOf(laneA,laneB),1,laneB.x,0f,water)==laneB)
+        val covered=Engine(314);val cs=covered.state;cs.cells.clear();cs.meteors.clear();cs.cells+=Cell(0,0,0,0);cs.cells+=cover
+        cs.boats[1].x=cover.x
+        val hitMeteor=Meteor(900,1,cover.x,1,wait=0f,y=cover.y-40f);cs.meteors+=hitMeteor
+        val predicted=MeteorTelegraph.impactY(cs.cells,1,hitMeteor.x,hitMeteor.y,cs.boats[1].water)
+        covered.step(FlightPhysics.DT,listOf(Input(),Input()))
+        val blockBurst=cs.bursts.last{it.kind==28}
+        check(abs(blockBurst.y-predicted)<=.1f&&cs.boats[1].hp==100&&cs.meteors.isEmpty())
+        val open=Engine(315);val os=open.state;os.cells.clear();os.meteors.clear();os.cells+=Cell(0,0,0,0);os.cells+=Cell(1,0,0,0)
+        os.boats[1].x=600f;os.boats[1].water=440f
+        val waterMeteor=Meteor(901,1,600f,1,wait=0f,y=428f);os.meteors+=waterMeteor
+        val waterPrediction=MeteorTelegraph.impactY(os.cells,1,waterMeteor.x,waterMeteor.y,os.boats[1].water)
+        check(abs(waterPrediction-432f)<.001f)
+        open.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(abs(os.bursts.last{it.kind==28}.y-waterPrediction)<=.01f&&os.boats[1].hp==100-METEOR_DAMAGE)
+        val flooded=Engine(316);val fs=flooded.state;fs.cells.clear();fs.meteors.clear();fs.cells+=Cell(0,0,0,0);fs.cells+=Cell(1,0,0,0);fs.cells+=deep
+        fs.boats[1].x=600f;fs.boats[1].water=high
+        val deepMeteor=Meteor(902,1,cover.x,1,wait=0f,y=high-METEOR_WATER_OFFSET-4f);fs.meteors+=deepMeteor
+        val floodedPrediction=MeteorTelegraph.impactY(fs.cells,1,deepMeteor.x,deepMeteor.y,fs.boats[1].water)
+        check(abs(floodedPrediction-(high-METEOR_WATER_OFFSET))<.001f)
+        flooded.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(abs(fs.bursts.last{it.kind==28}.y-floodedPrediction)<=.01f&&fs.boats[1].hp==100)
+        // A cell just beyond the continuous water threshold is still hit when the next tick's
+        // shared sweep reaches it on the same tick the waterline is crossed.
+        val boundary=Engine(317);val bs=boundary.state;bs.cells.clear();bs.meteors.clear();bs.cells+=Cell(0,0,0,0);bs.cells+=Cell(1,5,6,0)
+        bs.boats[1].x=600f;bs.boats[1].water=194.5f
+        val edgeCell=bs.cells.first{it.side==1}
+        val edgeMeteor=Meteor(903,1,edgeCell.x,1,wait=0f,y=183f);bs.meteors+=edgeMeteor
+        check(MeteorTelegraph.impactedCell(bs.cells,1,edgeMeteor.x,edgeMeteor.y,bs.boats[1].water)==edgeCell)
+        boundary.step(FlightPhysics.DT,listOf(Input(),Input()))
+        check(abs(bs.bursts.last{it.kind==28}.y-edgeCell.y)<=.01f&&bs.boats[1].hp==100)
+    }
     test("Medium incoming-shot comparison against exact v0.25 policy and paired v0.26 speed"){
         data class Scenario(val kind:Int,val time:Float,val x:Float,val rivalX:Float,val water:Float,val rivalWater:Float,val aim:Float,val power:Float,val crate:Boolean,val protection:Int)
         data class Metrics(var trials:Int=0,var cross:Int=0,var hits:Int=0,var dodges:Int=0,var blocked:Int=0,var stationary:Int=0,var ticks:Int=0,var latency:Float=0f,var responses:Int=0,var damaging:Int=0,var hpLoss:Int=0,var flight:Float=0f,var resolved:Int=0,var potential:Int=0)

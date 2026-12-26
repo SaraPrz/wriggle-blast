@@ -27,6 +27,13 @@ const val DYNAMITE_FUSE=2.15f
 const val DYNAMITE_RADIUS=96f
 const val METEOR_DAMAGE=14
 const val METEOR_RADIUS=48f
+const val METEOR_LANE_HALF=24f
+const val METEOR_FALL_SPEED=290f
+const val METEOR_WATER_OFFSET=8f
+const val METEOR_CELL_OFFSET=18f
+const val METEOR_SWEEP_SLACK=20f
+const val METEOR_CLEAR_RADIUS=52f
+const val METEOR_CLEAR_LIMIT=3
 const val SHIELD_SECONDS=11f
 const val LIGHTNING_LIMIT=12
 const val LIGHTNING_REACH=75f
@@ -533,12 +540,12 @@ class Engine(seed: Int = Random.nextInt(), private val bestOf:Int=1, private val
             val m=it.next();val b=state.boats[m.side]
             if(!b.active){it.remove();continue}
             if(m.wait>0f){m.wait=(m.wait-dt).coerceAtLeast(0f);if(m.wait==0f)itemEvent(1-m.side,m.side,13,ItemStage.ARMED);continue}
-            val oldY=m.y;m.y+=290f*dt
-            val cell=state.cells.filter{it.side==m.side&&abs(it.x-m.x)<=24f&&it.y-18f in (oldY-20f)..(m.y+20f)}.minByOrNull{it.y}
-            if(cell==null&&m.y<b.water-8f)continue
-            val y=cell?.y?:b.water-8f;val actor=1-m.side
+            val oldY=m.y;m.y+=METEOR_FALL_SPEED*dt
+            val cell=state.cells.filter{it.side==m.side&&abs(it.x-m.x)<=METEOR_LANE_HALF&&it.y-METEOR_CELL_OFFSET in (oldY-METEOR_SWEEP_SLACK)..(m.y+METEOR_SWEEP_SLACK)}.minByOrNull{it.y}
+            if(cell==null&&m.y<b.water-METEOR_WATER_OFFSET)continue
+            val y=cell?.y?:b.water-METEOR_WATER_OFFSET;val actor=1-m.side
             val source=Shot(actor,m.x,y,0f,0f,GRAY,id=m.id,launchTime=state.time)
-            explosiveClear(source,m.x,y,m.side,52f,3,m.group)
+            explosiveClear(source,m.x,y,m.side,METEOR_CLEAR_RADIUS,METEOR_CLEAR_LIMIT,m.group)
             if(cell==null&&abs(b.x-m.x)<=METEOR_RADIUS)damage(m.side,METEOR_DAMAGE)
             burst(m.x,y,0,28);itemEvent(actor,m.side,13,ItemStage.EXPLODED);it.remove()
         }

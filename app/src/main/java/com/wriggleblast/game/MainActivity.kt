@@ -517,7 +517,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(d in state.debris){val water=state.boats[d.side].water
             if(interpolate){c.save();c.translate(lanMotion.debrisX(d,now)-d.x,lanMotion.debrisY(d,now)-d.y);art.floatingItem(c,d,water-(lanMotion.debrisY(d,now)-d.y),visualTime,lanMotion.debrisAngle(d,now));c.restore()}else art.floatingItem(c,d,water,visualTime)}
         
-        for(m in state.meteors)art.meteor(c,m,state.boats[m.side].water)
+        for(m in state.meteors)art.meteor(c,m,state.boats[m.side].water,state.cells)
         for(arc in state.lightningArcs)if(arc.age>=0f)art.lightningArc(c,arc)
         for(h in state.hazards)art.hazard(c,h,state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
         for(h in state.pendingPunishments){val w=state.boats[h.side].water;art.target(c,h.x,w-12f,0xffffa66d.toInt());art.label(c,"MISFIRE QUEUED",h.x,w-35f,12f,0xffffb16e.toInt(),true,true)}
