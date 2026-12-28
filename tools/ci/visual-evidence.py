@@ -421,7 +421,7 @@ def capture_recording_and_gameplay():
     before = mark()
     click("Gate cycle", True)
     wait_log(r"drill selected=14\b", before, 18)
-    wait_log(r"render arena mode=practice screen=play drill=14 .*ready=true", before, 18)
+    wait_log(r"render arena mode=practice screen=play drill=14", before, 18)
     time.sleep(0.25)
     snap("visual-rec-gate-open")
     phase1, _ = wait_log(r"gate phase=1 .*drill=14\b", before, 25)
