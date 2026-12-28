@@ -5,7 +5,7 @@ In priority order. Take the first item that is not blocked. "Done when" is the a
 | # | Task | Blocked by |
 |---|---|---|
 | 1 | CI: faster log reading, separate visual evidence | Sara's review of [the proposal](proposals/ci-split/README.md) |
-| 2 | Phone play-test of the next signed test APK | 1 or a passing build; a phone |
+| 2 | Phone play-test of Build 136 | A phone |
 | 3 | One captain as a moving rig, in the game | Sara's choice of direction; an illustrator |
 | 4 | The other nine captains | 3 approved |
 | 5 | 13 painted item icons | Illustrator |
@@ -57,8 +57,9 @@ In priority order. Take the first item that is not blocked. "Done when" is the a
 
 ## 12. Frame spikes
 
-- Seen on emulators: about one frame in 50 over 16 ms, worst 114 ms in Build 135. Some are in drawing, some in the CPU opponent's planning, which is frozen code.
-- Start from the phase split in `WrigglePerf`. Candidates: new `Path` and gradient objects each frame in water, HUD and portraits.
+- Seen on emulators: about one frame in 50 over 16 ms, worst 152 ms in Build 136. The four worst frames there: one mostly audio (117 ms), three mostly the CPU opponent or simulation step (61 to 97 ms), which is frozen code.
+- The remaining audio cost is not `SoundPool`, which already runs in the background. Check `MediaPlayer` start and pause in `DuelAudio.kt` first; not yet confirmed.
+- Start from the phase split in `WrigglePerf`. Drawing candidates: new `Path` and gradient objects each frame in water, HUD and portraits.
 
 ## 13. Fallback drawing
 

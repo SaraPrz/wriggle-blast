@@ -4,22 +4,35 @@ Status: waiting for Sara's review. Nothing here is active. `1-workflow.patch` ne
 
 ## Problem
 
-One emulator step does the upgrade test, the gameplay smoke test and 35 screenshots, with a 50-minute limit. The APK is uploaded only after all three.
+One emulator step does the upgrade test, the gameplay smoke test and 35 screenshots, with a 50-minute limit. The APK is uploaded only after all three, so a slow screenshot run hides an APK that has passed every runtime check.
 
-| Build | Upgrade and smoke | Screenshots | Emulator step |
-|---|---|---|---|
-| 134, second attempt | 30 min | 17 min | 47 min, passed |
-| 135 | 35 min | cut off at 24 of 35 | 50 min, timed out |
+| Build | Emulator step | Result |
+|---|---|---|
+| 134, first attempt | 15 min | Failed: a log line was missing |
+| 134, second attempt | 47 min | Passed |
+| 135 | 50 min | Timed out after 24 of 35 screenshots |
+| 136, same commit as 135 | 38 min | Passed |
 
-So a slow screenshot run hides an APK that has passed every runtime check.
+## What was measured
 
-## Why it is slow
+- **CI machines vary a lot.** Builds 135 and 136 are the same commit: over 50 minutes against 38. The smoke test of the already published Build 117 took 8 minutes in one run and about 23 in another. Any limit close to the normal time will fail at random.
+- **Android sometimes drops an app log line when busy.** Build 134's first attempt failed waiting for `render menu roster=0`. The same failure happened locally, with the menu correctly on screen. In ten repeated launches the line was missing three times: once in five with a live log reader, twice in five without.
+- **Checks are slow.** Each one re-reads Android's log, about 3 seconds locally even when the log is short. Cutting the log's size alone would not help much.
 
-- Every "has this happened yet?" check reads Android's whole log again. That log reaches about 250,000 lines, 34 MB. About 60% is one repeated kernel warning; most of the rest is audio-decoder chatter.
-- Checks remember their place by line number. When the log is full, Android drops old lines and that place shifts. This may be what failed Build 134's first attempt; it is not proven.
-- The final art check reads the same log, so an early "Art asset" warning could already have been dropped.
+Harness, old against new, same computer and emulator:
 
-Measurements are at the end.
+| Part | Old | New |
+|---|---|---|
+| Upgrade and smoke | 585 s, passed | 518 s, passed |
+| Screenshots | 378 s, passed; earlier run failed on the missing line | 305 s and 249 s, passed |
+
+The first new screenshot run, 327 s, passed before the on-screen check below was added. These are few runs on one computer: expect a modest saving, perhaps 10 to 30%. The larger gain is reliability and running the two parts side by side.
+
+## What the harness patch does
+
+- Follows the app's log once instead of re-reading it for every check.
+- When a `render ...` line is missing for 5 seconds, looks for the same state in the accessibility label the app publishes. The upgrade test already trusts that label. The expected values are unchanged, and each use is printed. It was needed three times in two local runs.
+- Other missing lines (shots, impacts, items) still fail the run.
 
 ## Proposed structure
 
@@ -57,10 +70,10 @@ Also changed: only the publish job may write to the repository. Today every step
 | Job | Limit | Why |
 |---|---|---|
 | build | 30 min | 6 min today |
-| runtime-gate | 50 min for the emulator step | 30 to 35 min today |
+| runtime-gate | 50 min for the emulator step | 23 to 35 min today |
 | visual-evidence | 40 min for the emulator step | About 17 min plus start-up |
 
-No limit for existing work goes up.
+No limit for existing work goes up; the two halves stop sharing one.
 
 ## Try it
 

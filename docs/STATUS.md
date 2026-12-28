@@ -1,6 +1,6 @@
 # Status
 
-Updated 28 December 2026. Update this file in every branch that changes the state of the project.
+Updated 29 December 2026. Update this file in every branch that changes the state of the project.
 
 ## Where things are
 
@@ -8,16 +8,19 @@ Updated 28 December 2026. Update this file in every branch that changes the stat
 |---|---|---|
 | Gameplay baseline, Build 121 | `a763ca2` | Accepted |
 | Last play-tested visuals, Build 134 | `cc6865f`, `review/visual-quality-133` | Better, but captains not liked |
-| Current work | `feat/arcade-foundation` | Same gameplay. No validated APK yet, see below |
+| Current work, Build 136 | `96df2d3`, `feat/arcade-foundation` | Same gameplay. CI passed; awaiting Sara's phone play-test |
 
-CI on commit `96df2d3`, publishing off:
+Later commits on the branch change documents only. Build 136 is [this run](https://github.com/SaraPrz/wriggle-blast/actions/runs/52382294556), publishing off. Its test APK expires on GitHub after 7 days; SHA-256 `71ea21dbac92730c4f31ea459394bc993ebd5e9b9b758054dde2539c8ae8183e`. Build 135 was the same commit and ran out of time; ignore it.
 
-| Run | Result |
-|---|---|
-| [135](https://github.com/SaraPrz/wriggle-blast/actions/runs/52370295130) | Failed: out of time. Core tests, signing, upgrade and runtime smoke passed; 24 of 35 screenshots taken. No APK |
-| [136](https://github.com/SaraPrz/wriggle-blast/actions/runs/52382294556) | Same commit. In progress when this was written; check the link |
+Do not start more runs before Sara has reviewed the [CI proposal](proposals/ci-split/README.md).
 
-Until a run passes, the validated build is 134. Do not start more runs before Sara has reviewed the [CI proposal](proposals/ci-split/README.md).
+Frame work on CI emulators (relative only, runs vary):
+
+| Build | Worst frame, two parts | Average | Over 16 ms |
+|---|---|---|---|
+| 132 | 382 / 267 ms | 3.2 / 2.9 ms | 3.1 / 2.6% |
+| 134 | 256 / 140 ms | 2.5 / 2.7 ms | 2.6 / 2.7% |
+| 136 | 134 / 152 ms | 2.2 / 2.4 ms | 1.9 / 2.2% |
 
 Next decision, Sara's: which captain direction to commission. See [ART-GUIDE.md](ART-GUIDE.md) and `docs/concepts/`.
 

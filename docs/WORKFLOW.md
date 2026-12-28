@@ -81,7 +81,8 @@ CI signs with the repository secret `WRIGGLE_SIGNING_BUNDLE`. Never print, copy 
 | Symptom | Cause and fix |
 |---|---|
 | Missing `raw` resources, or a silent game | Audio not generated in this worktree. Run the three audio scripts |
-| CI capture step fails with missing log lines, screenshots fine | Emulator dropped its log. `gh run rerun <id> --failed` once on the same commit; investigate if it repeats |
+| CI capture step fails with missing log lines, screenshots fine | Android dropped a log line. The [CI proposal](proposals/ci-split/README.md) fixes this. Until then rerun once on the same commit, if Sara agrees |
+| CI emulator step times out | CI machines vary: the same commit took 38 and over 50 minutes. Check `status.txt` files to see what had passed; no APK is uploaded |
 | CI run waits | Another signed run is active; they queue |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Different signing key. Use the CI APK or uninstall |
 | New art does not appear | Wrong size or path. `adb logcat -s HarborAssets`, then `validate-art.py` |

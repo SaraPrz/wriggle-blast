@@ -135,7 +135,7 @@
      except Exception:
          snap("rollback-failure")
 --- a/tools/ci/visual-evidence.py	2026-12-29 00:27:33.436164025 +0330
-+++ b/tools/ci/visual-evidence.py	2026-12-29 00:27:33.465300412 +0330
++++ b/tools/ci/visual-evidence.py	2026-12-29 00:47:13.728895203 +0330
 @@ -19,6 +19,8 @@
  
  ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -153,7 +153,7 @@
  
  
  def adb(*args, binary=False, allow=False, timeout=90):
-@@ -77,15 +80,11 @@
+@@ -77,20 +80,33 @@
  
  
  def event_log():
@@ -168,10 +168,33 @@
  def mark():
 -    return len(event_log().splitlines())
 +    return LIVE.mark()
++
++
++def on_screen(pattern):
++    """The app also publishes each 'render ...' state as its accessibility label, which cannot be lost."""
++    adb("shell", "rm", "-f", "/sdcard/wriggle-visual.xml", allow=True)
++    return any(
++        node.get("package") == PACKAGE and re.search(pattern, node.get("content-desc", ""))
++        for node in ui().iter("node")
++    )
  
  
  def wait_log(pattern, after=0, timeout=18):
-@@ -492,7 +491,8 @@
+-    until = time.monotonic() + timeout
++    # Android drops log lines when it is busy. A missing "render" line is then checked on the live screen.
++    began = time.monotonic()
++    until = began + timeout
++    label_check = began + 5
+     while time.monotonic() < until:
++        if pattern.startswith("render ") and time.monotonic() > label_check:
++            if on_screen(pattern):
++                print("log line missing, state confirmed on screen: " + pattern, flush=True)
++                return len(event_log().splitlines()), pattern
++            label_check = time.monotonic() + 5
+         lines = event_log().splitlines()
+         for index in range(after, len(lines)):
+             if re.search(pattern, lines[index]):
+@@ -492,7 +508,8 @@
  
  
  def collect_performance_and_status():
@@ -181,7 +204,7 @@
      (OUT / "wriggle-perf.log").write_text(perf)
      records = []
      for line in perf.splitlines():
-@@ -512,7 +512,7 @@
+@@ -512,7 +529,7 @@
      (OUT / "performance.txt").write_text("\n".join(summary) + "\n\n" + perf)
      mem = adb("shell", "dumpsys", "meminfo", PACKAGE, allow=True)
      (OUT / "meminfo.txt").write_text(mem)
@@ -190,7 +213,7 @@
      (OUT / "harbor-assets.log").write_text(asset_log)
      assert "Art asset" not in asset_log, "An imported art asset failed to decode at runtime: " + asset_log
      crash_check()
-@@ -530,7 +530,9 @@
+@@ -530,7 +547,9 @@
  
  def main():
      assert adb("get-serialno").strip() == "emulator-5554", "CI emulator only"
