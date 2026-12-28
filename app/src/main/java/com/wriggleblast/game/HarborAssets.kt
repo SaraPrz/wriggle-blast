@@ -7,8 +7,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Process
 import android.util.Log
 import android.util.LruCache
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Read-only loader and bounded cache for the optional painted art pack in assets/art.
@@ -17,13 +19,30 @@ import android.util.LruCache
  */
 internal class HarborAssets(context: Context) {
     private val assets = context.applicationContext.assets
-    private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-    }
-    private val lock = Any()
-    private val missing = HashSet<String>()
+    // Drawing scratch belongs to one view; decoded bitmaps are shared by the whole process.
     private val src = Rect()
     private val dst = RectF()
+    private val sliceSrcX = IntArray(4)
+    private val sliceSrcY = IntArray(4)
+    private val sliceDstX = FloatArray(4)
+    private val sliceDstY = FloatArray(4)
+
+    init { preload() }
+
+    /**
+     * Decodes the pack once per process, away from the UI thread. A frame that needs an asset
+     * first still decodes it itself (or waits for that single decode), so nothing pops in.
+     */
+    private fun preload() {
+        if (!preloadStarted.compareAndSet(false, true)) return
+        Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            for (folder in PRELOAD_ORDER) {
+                val names = try { assets.list("art/$folder") } catch (e: Exception) { null } ?: continue
+                for (name in names) if (name.endsWith(".png")) get("$folder/$name")
+            }
+        }, "harbor-art-preload").start()
+    }
 
     /** Returns a cached bitmap or null (logging once) when absent or undecodable. */
     fun get(path: String): Bitmap? {
@@ -37,6 +56,7 @@ internal class HarborAssets(context: Context) {
                 Log.w(TAG, "Art asset unavailable: $path; keeping original fallback")
                 return null
             }
+            bitmap.prepareToDraw()
             cache.put(path, bitmap)
             return bitmap
         }
@@ -88,27 +108,25 @@ internal class HarborAssets(context: Context) {
         val w = right - left
         val h = bottom - top
         if (w <= 0f || h <= 0f || insetsPx.size != 4) return
-        val sw = bitmap.width.toFloat()
-        val sh = bitmap.height.toFloat()
-        val sl = insetsPx[0].toFloat().coerceIn(0f, sw * 0.5f)
-        val st = insetsPx[1].toFloat().coerceIn(0f, sh * 0.5f)
-        val sr = insetsPx[2].toFloat().coerceIn(0f, sw - sl)
-        val sb = insetsPx[3].toFloat().coerceIn(0f, sh - st)
+        val sw = bitmap.width
+        val sh = bitmap.height
+        val sl = insetsPx[0].coerceIn(0, sw / 2)
+        val st = insetsPx[1].coerceIn(0, sh / 2)
+        val sr = insetsPx[2].coerceIn(0, sw - sl)
+        val sb = insetsPx[3].coerceIn(0, sh - st)
         val dl = (sl * 0.5f).coerceAtMost(w * 0.5f)
         val dt = (st * 0.5f).coerceAtMost(h * 0.5f)
         val dr = (sr * 0.5f).coerceAtMost(w - dl)
         val db = (sb * 0.5f).coerceAtMost(h - dt)
-        val xs = floatArrayOf(0f, sl, sw - sr, sw)
-        val ys = floatArrayOf(0f, st, sh - sb, sh)
-        val xd = floatArrayOf(left, left + dl, right - dr, right)
-        val yd = floatArrayOf(top, top + dt, bottom - db, bottom)
+        val xs = sliceSrcX; xs[0] = 0; xs[1] = sl; xs[2] = sw - sr; xs[3] = sw
+        val ys = sliceSrcY; ys[0] = 0; ys[1] = st; ys[2] = sh - sb; ys[3] = sh
+        val xd = sliceDstX; xd[0] = left; xd[1] = left + dl; xd[2] = right - dr; xd[3] = right
+        val yd = sliceDstY; yd[0] = top; yd[1] = top + dt; yd[2] = bottom - db; yd[3] = bottom
         val oldAlpha = paint.alpha
         paint.alpha = alpha
         for (ix in 0..2) for (iy in 0..2) {
-            val x0 = xs[ix]; val x1 = xs[ix + 1]
-            val y0 = ys[iy]; val y1 = ys[iy + 1]
-            if (x1 <= x0 || y1 <= y0) continue
-            src.set(x0.toInt(), y0.toInt(), x1.toInt(), y1.toInt())
+            if (xs[ix + 1] <= xs[ix] || ys[iy + 1] <= ys[iy]) continue
+            src.set(xs[ix], ys[iy], xs[ix + 1], ys[iy + 1])
             dst.set(xd[ix], yd[iy], xd[ix + 1], yd[iy + 1])
             c.drawBitmap(bitmap, src, dst, paint)
         }
@@ -124,10 +142,20 @@ internal class HarborAssets(context: Context) {
             assets.open("art/$path").use { input -> BitmapFactory.decodeStream(input, null, options) }
         } catch (e: Exception) {
             null
+        } catch (e: OutOfMemoryError) {
+            null
         }
     }
 
     private companion object {
+        val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) {
+            override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+        }
+        val lock = Any()
+        val missing = HashSet<String>()
+        val preloadStarted = AtomicBoolean(false)
+        // First-frame needs first: menu backdrop and widgets, then the match, then effects.
+        val PRELOAD_ORDER = arrayOf("arena", "water", "ui", "characters", "boats", "weapons", "blocks", "gate", "fx")
         const val TAG = "HarborAssets"
         const val CACHE_BYTES = 28 * 1024 * 1024
     }
