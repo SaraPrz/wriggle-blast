@@ -1,0 +1,202 @@
+--- a/tools/ci/livelog.py	1970-01-01 03:30:00.000000000 +0330
++++ b/tools/ci/livelog.py	2026-12-29 00:27:13.485672415 +0330
+@@ -0,0 +1,57 @@
++"""Follow the app's log once instead of re-reading Android's whole log for every check.
++
++CI emulators write about 250,000 lines per run, mostly kernel and codec noise. Reading them back for each
++check is slow, and once the buffer wraps, old lines vanish and line positions shift. This keeps one
++filtered `logcat` running into an append-only file, so positions never move.
++"""
++import pathlib
++import subprocess
++import tempfile
++import time
++
++SYNC = "WriggleHarness"
++
++
++class LiveLog:
++    def __init__(self, *tags):
++        self.path = pathlib.Path(tempfile.mkdtemp(prefix="wriggle-log-")) / "app.log"
++        self.args = ["adb", "logcat", "-v", "brief", "-s", *tags, SYNC + ":I", "*:S"]
++        self.count = 0
++        self.start = 0
++        self.proc = None
++        self._open()
++        self.sync()
++
++    def _open(self):
++        self.file = open(self.path, "ab", buffering=0)
++        self.proc = subprocess.Popen(self.args, stdout=self.file, stderr=subprocess.STDOUT)
++
++    def _all(self):
++        return self.path.read_text(errors="replace")
++
++    def read(self):
++        if self.proc.poll() is not None:
++            raise RuntimeError("logcat stream ended: evidence would be incomplete")
++        return "\n".join(l for l in self._all()[self.start:].split("\n") if SYNC not in l)
++
++    def sync(self, timeout=30):
++        """Return once everything logged before this call has arrived."""
++        self.count += 1
++        token = "sync-%d-end" % self.count
++        subprocess.run(["adb", "shell", "log", "-p", "i", "-t", SYNC, token], check=True, timeout=timeout)
++        until = time.monotonic() + timeout
++        while token not in self._all()[-20000:]:
++            if time.monotonic() > until or self.proc.poll() is not None:
++                raise RuntimeError("logcat stream did not deliver " + token)
++            time.sleep(0.02)
++
++    def mark(self):
++        self.sync()
++        return len(self.read().splitlines())
++
++    def reset(self):
++        self.sync()
++        self.start = len(self._all())
++
++    def close(self):
++        self.proc.terminate()
+--- a/tools/ci/rollback-emulator.sh	2026-12-29 00:27:33.435958601 +0330
++++ b/tools/ci/rollback-emulator.sh	2026-12-29 00:27:59.109367385 +0330
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env bash
+ set -euo pipefail
+-mode="${1:?specify migration, smoke or integrated}"
+-case "$mode" in migration|smoke|integrated) ;; *) exit 1;; esac
++mode="${1:?specify migration, smoke, integrated or visual}"
++case "$mode" in migration|smoke|integrated|visual) ;; *) exit 1;; esac
+ python3 tools/ci/rollback-runtime.py --selftest
+ set -euo pipefail
+ mkdir -p evidence
+@@ -72,6 +72,7 @@
+     candidate="$RUNNER_TEMP/published117/wriggle-blast-v2.apk"
+     printf '%s  %s\n' 49be5dfcb7ecd98c606b0f790cb626d5ad0b9bb579028a48f44895cccfa9ebea "$candidate" | sha256sum --check
+     ;;
++  visual) ;;
+   *) exit 1 ;;
+ esac
+ verify_runtime_apk() {
+@@ -82,11 +83,14 @@
+   "$tools/aapt" dump badging "$apk" > "evidence/badging-$code.txt"
+   grep -Fq "package: name='com.wriggleblast.game.v2preview' versionCode='$code'" "evidence/badging-$code.txt"
+ }
+-if [[ "$mode" != smoke ]]; then verify_runtime_apk "$baseline" 44; fi
++if [[ "$mode" == migration || "$mode" == integrated ]]; then verify_runtime_apk "$baseline" 44; fi
+ if [[ "$mode" == smoke ]]; then verify_runtime_apk "$candidate" 43; fi
+-if [[ "$mode" == integrated ]]; then verify_runtime_apk "$candidate" 45; fi
+-python3 tools/ci/rollback-runtime.py "$mode" "$baseline" "$candidate"
+-grep -Fxq "PASS: $mode validation completed" evidence/status.txt
+-if [[ "$mode" == integrated ]]; then
++if [[ "$mode" == integrated || "$mode" == visual ]]; then verify_runtime_apk "$candidate" 45; fi
++if [[ "$mode" == visual ]]; then
++  adb install -g "$candidate"
++  adb shell am start -W -n com.wriggleblast.game.v2preview/com.wriggleblast.game.MainActivity
+   python3 tools/ci/visual-evidence.py
++  exit 0
+ fi
++python3 tools/ci/rollback-runtime.py "$mode" "$baseline" "$candidate"
++grep -Fxq "PASS: $mode validation completed" evidence/status.txt
+--- a/tools/ci/rollback-runtime.py	2026-12-29 00:27:33.436001876 +0330
++++ b/tools/ci/rollback-runtime.py	2026-12-29 00:27:33.465704905 +0330
+@@ -8,6 +8,8 @@
+ import xml.etree.ElementTree as ET
+ 
+ ROOT = pathlib.Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "tools/ci"))
++from livelog import LiveLog
+ ORIGINAL = ROOT / "tools/runtime-031.py"
+ PACKAGE = "com.wriggleblast.game.v2preview"
+ MENU = re.compile(r"render menu roster=([01]) captain0=(\d+) captain1=(\d+) level=([012])(?: editing=([01]))?")
+@@ -72,7 +74,8 @@
+     env = {"__file__":str(ORIGINAL), "__name__":"rollback_helpers"}
+     exec(compile(helpers,str(ORIGINAL),"exec"),env)
+     adb, snap, launch, metadata = (env[k] for k in ("adb","snap","launch","metadata"))
+-    tap, mark, wait_log, require_ui, click = (env[k] for k in ("tap","mark","wait_log","require_ui","click"))
++    tap, wait_log, require_ui, click = (env[k] for k in ("tap","wait_log","require_ui","click"))
++    mark = lambda: env["mark"]()
+     studio_category, choose_foley = env["studio_category"],env["choose_foley"]
+     top = ROOT/"evidence"
+     top.mkdir(exist_ok=True)
+@@ -209,10 +212,13 @@
+     try:
+         assert adb("get-serialno").strip()=="emulator-5554", "CI emulator only"
+         adb("logcat","-G","16M",allow=True);adb("logcat","-c")
++        live=LiveLog("WriggleRuntime:I","WriggleAudio:I","WrigglePerf:I","HarborAssets:W")
++        env["event_log"]=live.read;env["mark"]=live.mark
+         if mode in ("migration","integrated"): migration()
+         if mode in ("smoke","integrated"):
+-            adb("logcat","-c")
++            adb("logcat","-c");live.reset()
+             smoke()
++            live.sync();assert "Art asset" not in live.read(),"An art asset failed to load"
+         (top/"status.txt").write_text("PASS: "+mode+" validation completed\n")
+     except Exception:
+         snap("rollback-failure")
+--- a/tools/ci/visual-evidence.py	2026-12-29 00:27:33.436164025 +0330
++++ b/tools/ci/visual-evidence.py	2026-12-29 00:27:33.465300412 +0330
+@@ -19,6 +19,8 @@
+ 
+ ROOT = pathlib.Path(__file__).resolve().parents[2]
+ sys.path.insert(0, str(ROOT / "tools" / "recovery031"))
++sys.path.insert(0, str(ROOT / "tools" / "ci"))
++from livelog import LiveLog  # noqa: E402
+ from foreground import foreground_status, PACKAGE, launch_report_valid, displayed_component  # noqa: E402
+ 
+ OUT = ROOT / "evidence" / "visual"
+@@ -26,6 +28,7 @@
+ NAMES = ["pip", "boo", "mochi", "dizzy", "puck", "luna", "inky", "puddle", "tenta", "pebble"]
+ REC_REMOTE = "/sdcard/wriggle-visual-gameplay.mp4"
+ SCREEN = None
++LIVE = None
+ 
+ 
+ def adb(*args, binary=False, allow=False, timeout=90):
+@@ -77,15 +80,11 @@
+ 
+ 
+ def event_log():
+-    return adb(
+-        "logcat", "-d", "-v", "brief", "-s",
+-        "WriggleRuntime:I", "WriggleAudio:I", "WrigglePerf:I", "HarborAssets:W", "*:S",
+-        allow=True,
+-    )
++    return LIVE.read()
+ 
+ 
+ def mark():
+-    return len(event_log().splitlines())
++    return LIVE.mark()
+ 
+ 
+ def wait_log(pattern, after=0, timeout=18):
+@@ -492,7 +491,8 @@
+ 
+ 
+ def collect_performance_and_status():
+-    perf = adb("logcat", "-d", "-v", "brief", "-s", "WrigglePerf:I", allow=True)
++    LIVE.sync()
++    perf = "\n".join(line for line in event_log().splitlines() if "WrigglePerf" in line) + "\n"
+     (OUT / "wriggle-perf.log").write_text(perf)
+     records = []
+     for line in perf.splitlines():
+@@ -512,7 +512,7 @@
+     (OUT / "performance.txt").write_text("\n".join(summary) + "\n\n" + perf)
+     mem = adb("shell", "dumpsys", "meminfo", PACKAGE, allow=True)
+     (OUT / "meminfo.txt").write_text(mem)
+-    asset_log = adb("logcat", "-d", "-v", "brief", "-s", "HarborAssets:W", allow=True)
++    asset_log = "\n".join(line for line in event_log().splitlines() if "HarborAssets" in line)
+     (OUT / "harbor-assets.log").write_text(asset_log)
+     assert "Art asset" not in asset_log, "An imported art asset failed to decode at runtime: " + asset_log
+     crash_check()
+@@ -530,7 +530,9 @@
+ 
+ def main():
+     assert adb("get-serialno").strip() == "emulator-5554", "CI emulator only"
++    global LIVE
+     adb("logcat", "-c", allow=True)
++    LIVE = LiveLog("WriggleRuntime:I", "WriggleAudio:I", "WrigglePerf:I", "HarborAssets:W")
+     require_foreground("visual-initial")
+     launch_menu()
+     capture_menu_and_captains()

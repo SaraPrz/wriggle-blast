@@ -8,7 +8,16 @@ Updated 28 December 2026. Update this file in every branch that changes the stat
 |---|---|---|
 | Gameplay baseline, Build 121 | `a763ca2` | Accepted |
 | Last play-tested visuals, Build 134 | `cc6865f`, `review/visual-quality-133` | Better, but captains not liked |
-| Current work | `feat/arcade-foundation` | Same gameplay. Awaiting signed CI build and play-test |
+| Current work | `feat/arcade-foundation` | Same gameplay. No validated APK yet, see below |
+
+CI on commit `96df2d3`, publishing off:
+
+| Run | Result |
+|---|---|
+| [135](https://github.com/SaraPrz/wriggle-blast/actions/runs/52370295130) | Failed: out of time. Core tests, signing, upgrade and runtime smoke passed; 24 of 35 screenshots taken. No APK |
+| [136](https://github.com/SaraPrz/wriggle-blast/actions/runs/52382294556) | Same commit. In progress when this was written; check the link |
+
+Until a run passes, the validated build is 134. Do not start more runs before Sara has reviewed the [CI proposal](proposals/ci-split/README.md).
 
 Next decision, Sara's: which captain direction to commission. See [ART-GUIDE.md](ART-GUIDE.md) and `docs/concepts/`.
 
@@ -33,32 +42,17 @@ Strong: controls, aiming, rules, the painted harbour and the blocks. Weakest fir
 - Captains breathe, wind up, recoil, dissolve between poses and panic when flooded.
 - Captain select has a performing preview and a motto card. Settings dialog restyled. Larger status text. Gate lamps.
 
-## Backlog
+## Next
 
-| # | Task | Blocked by |
-|---|---|---|
-| 1 | Commission one captain rig; add a rig renderer beside the sheet renderer, with the sheet as fallback | Sara's choice |
-| 2 | Physical-phone test: stutter, heat, small text, two-finger play, two-phone LAN | A phone |
-| 3 | 13 painted item icons, then shells and block-break sheets | Artist |
-| 4 | Audio mix pass, then recorded variants | Sara's approval |
-| 5 | Win and lose screens: large acting captain, longer sting | 1 and 4 |
-| 6 | Paint falling objects, crate and title sign | Artist |
-| 7 | Restyle Music, Sound Studio, multiplayer and practice dialogs with the harbour panels | Nothing |
-| 8 | Reuse `Path` and gradient objects in water, HUD and portraits | Nothing; small gain |
-| 9 | Share vector fallbacks and delete those the painted pack replaces | Rig shipped |
+Prioritised tasks, acceptance tests and gameplay proposals: [BACKLOG.md](BACKLOG.md).
 
 ## Known issues
 
-- CPU match: the opponent's planning can take a long frame (79 ms worst on a throttled emulator). Frozen code; see proposal 1.
+- CPU match: the opponent's planning can take a long frame (79 ms worst on a throttled emulator). Frozen code; see the gameplay proposals in BACKLOG.md.
 - At near-vertical aim the barrel covers part of wide captains' faces.
 - `GameSoundPool` drops a sound when all its streams are busy with more important ones. Before, a quieter substitute sometimes played.
 - The vector fallback (no art pack) is not covered by tests.
 - `applicationId` still ends in `v2preview`.
-
-## Gameplay proposals, not implemented
-
-1. Spread the CPU's planning over several simulation steps. Removes the CPU-match hitch. Could change the bot's choices slightly, so it needs the simulated-match comparison and a play-test.
-2. Hold the result panel for about 1.5 s so the loser's sinking and the winner's celebration are seen. Changes timing only after the match is decided.
 
 ## Decisions
 

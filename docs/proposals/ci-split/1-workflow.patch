@@ -1,0 +1,189 @@
+--- a/.github/workflows/android.yml	2026-12-29 00:27:33.435491560 +0330
++++ b/.github/workflows/android.yml	2026-12-29 00:27:59.110380046 +0330
+@@ -26,7 +26,7 @@
+       - '**.gradle.kts'
+       - '.github/workflows/android.yml'
+ permissions:
+-  contents: write
++  contents: read
+ concurrency:
+   group: wriggle-signed-release
+   cancel-in-progress: false
+@@ -58,10 +58,13 @@
+           name: rollback-runtime-preflight-${{ matrix.mode }}-${{ github.run_number }}
+           path: evidence/
+           if-no-files-found: ignore
++  # Tests, builds and signs. Its APK is a candidate, not a validated build.
+   build:
+     needs: rollback-runtime-preflight
+     runs-on: ubuntu-24.04
+-    timeout-minutes: 60
++    timeout-minutes: 30
++    outputs:
++      apk_sha256: ${{ steps.candidate.outputs.sha256 }}
+     steps:
+       - uses: actions/checkout@v4
+       - name: Isolated Gradle cache integrity regressions
+@@ -235,20 +238,109 @@
+       - name: Remove signing material
+         if: always()
+         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
+-      - name: Android runtime smoke and actual screen evidence
++      - name: Record candidate checksum
++        id: candidate
++        run: |
++          set -euo pipefail
++          mkdir -p "$RUNNER_TEMP/candidate"
++          cp wriggle-blast-v2.apk "$RUNNER_TEMP/candidate/UNVALIDATED-wriggle-blast-v2.apk"
++          echo "sha256=$(sha256sum wriggle-blast-v2.apk | awk '{print $1}')" >> "$GITHUB_OUTPUT"
++      - name: Hand the unvalidated candidate to the later jobs
++        uses: actions/upload-artifact@v4
++        with:
++          name: internal-UNVALIDATED-candidate-${{ github.run_number }}
++          path: ${{ runner.temp }}/candidate/
++          retention-days: 1
++          if-no-files-found: error
++  # Mandatory for every APK that leaves CI: real upgrade, settings kept, gameplay smoke, no crash, art loads.
++  runtime-gate:
++    name: Upgrade and runtime gate
++    needs: build
++    runs-on: ubuntu-24.04
++    timeout-minutes: 60
++    steps:
++      - uses: actions/checkout@v4
++      - uses: android-actions/setup-android@v3
++        with:
++          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
++      - uses: actions/download-artifact@v4
++        with:
++          name: internal-UNVALIDATED-candidate-${{ github.run_number }}
++      - name: Require the exact APK that was signed
++        env:
++          EXPECTED_SHA: ${{ needs.build.outputs.apk_sha256 }}
++        run: |
++          set -euo pipefail
++          test -n "$EXPECTED_SHA"
++          mv UNVALIDATED-wriggle-blast-v2.apk wriggle-blast-v2.apk
++          printf '%s  %s\n' "$EXPECTED_SHA" wriggle-blast-v2.apk | sha256sum --check
++      - name: Upgrade and runtime gate
+         timeout-minutes: 50
+         env:
+           GH_TOKEN: ${{ github.token }}
+         run: bash tools/ci/rollback-emulator.sh integrated
+-      - name: Upload actual runtime evidence
++      - uses: actions/upload-artifact@v4
+         if: always()
+-        uses: actions/upload-artifact@v4
+         with:
+-          name: v031-runtime-evidence-${{ github.run_number }}
++          name: v031-integrated-evidence-${{ github.run_number }}
++          path: evidence/
++          if-no-files-found: ignore
++  # Mandatory for a release. For a test APK it reports separately and turns the run red if it fails.
++  visual-evidence:
++    name: Visual evidence
++    needs: build
++    runs-on: ubuntu-24.04
++    timeout-minutes: 50
++    steps:
++      - uses: actions/checkout@v4
++      - uses: android-actions/setup-android@v3
++        with:
++          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
++      - uses: actions/download-artifact@v4
++        with:
++          name: internal-UNVALIDATED-candidate-${{ github.run_number }}
++      - name: Require the exact APK that was signed
++        env:
++          EXPECTED_SHA: ${{ needs.build.outputs.apk_sha256 }}
++        run: |
++          set -euo pipefail
++          test -n "$EXPECTED_SHA"
++          mv UNVALIDATED-wriggle-blast-v2.apk wriggle-blast-v2.apk
++          printf '%s  %s\n' "$EXPECTED_SHA" wriggle-blast-v2.apk | sha256sum --check
++      - name: Visual evidence
++        timeout-minutes: 40
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: bash tools/ci/rollback-emulator.sh visual
++      - uses: actions/upload-artifact@v4
++        if: always()
++        with:
++          name: v031-visual-evidence-${{ github.run_number }}
+           path: evidence/
+           if-no-files-found: ignore
++  # The only job that may name an APK a test APK. Skipped unless every job in `needs` passed.
++  package-test-apk:
++    needs: [rollback-runtime-preflight, build, runtime-gate]
++    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release == false }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    steps:
++      - uses: actions/checkout@v4
++      - uses: android-actions/setup-android@v3
++        with:
++          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
++      - uses: actions/download-artifact@v4
++        with:
++          name: internal-UNVALIDATED-candidate-${{ github.run_number }}
++      - name: Require the exact APK that was signed
++        env:
++          EXPECTED_SHA: ${{ needs.build.outputs.apk_sha256 }}
++        run: |
++          set -euo pipefail
++          test -n "$EXPECTED_SHA"
++          mv UNVALIDATED-wriggle-blast-v2.apk wriggle-blast-v2.apk
++          printf '%s  %s\n' "$EXPECTED_SHA" wriggle-blast-v2.apk | sha256sum --check
+       - name: Prepare signed test APK artifact
+-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.publish_release == false }}
+         env:
+           EXPECTED_SIGNER: 6f41997e62083629881341b34db097dc89dd4fb7c7100f7950ab09acff544555
+         run: |
+@@ -282,19 +374,45 @@
+           runAttempt=$GITHUB_RUN_ATTEMPT
+           runUrl=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+           commit=$GITHUB_SHA
++          gate.publishedApkPreflight=passed
++          gate.regressionTests=passed
++          gate.upgradeAndRuntimeSmoke=passed
++          visualEvidence=separate job; see runUrl before relying on it
+           EOF
+           printf '%s  %s\n' "$sha" "wriggle-blast-v2.apk" > "$artifact/SHA256SUMS"
+           cat "$artifact/artifact-info.txt"
+       - name: Upload signed test APK artifact
+-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.publish_release == false }}
+         uses: actions/upload-artifact@v4
+         with:
+           name: wriggle-blast-test-apk-${{ github.run_number }}
+           path: ${{ runner.temp }}/wriggle-test-apk/
+           retention-days: 7
+           if-no-files-found: error
++  # A release still needs every gate, including visual evidence.
++  publish:
++    needs: [rollback-runtime-preflight, build, runtime-gate, visual-evidence]
++    if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    permissions:
++      contents: write
++    steps:
++      - uses: actions/checkout@v4
++      - uses: android-actions/setup-android@v3
++        with:
++          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
++      - uses: actions/download-artifact@v4
++        with:
++          name: internal-UNVALIDATED-candidate-${{ github.run_number }}
++      - name: Require the exact APK that was signed
++        env:
++          EXPECTED_SHA: ${{ needs.build.outputs.apk_sha256 }}
++        run: |
++          set -euo pipefail
++          test -n "$EXPECTED_SHA"
++          mv UNVALIDATED-wriggle-blast-v2.apk wriggle-blast-v2.apk
++          printf '%s  %s\n' "$EXPECTED_SHA" wriggle-blast-v2.apk | sha256sum --check
+       - name: Publish stable-signature release
+-        if: ${{ github.ref == 'refs/heads/feat/v2-redesign' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)) }}
+         env:
+           GH_TOKEN: ${{ github.token }}
+         run: |

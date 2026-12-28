@@ -12,7 +12,7 @@ A sunny harbour toy box gone slightly wrong. Painted scenery, chunky readable pr
 
 ## Captains
 
-Three directions are waiting for Sara's choice. Open `docs/concepts/index.html` in a browser (the images there are concepts, not screenshots):
+Three directions are waiting for Sara's choice. Open `docs/concepts/index.html` in a browser, or see `docs/concepts/exports/`: one reaction sheet (PNG) and one outline drawing (SVG) per captain, and one mock scene per direction. All are concept sketches, not screenshots or final art. After editing `rig.js`, run `node docs/concepts/export.js <chromium-path>`.
 
 - Harbour junk (recommended): a soft creature living in a lost object. Pip kettle, Boo lantern, Mochi dumpling steamer, Dizzy compass, Puck ice bucket, Luna fishbowl, Inky ink bottle, Puddle boot, Tenta umbrella, Pebble rock
 - Tide-pool softies: boneless sea creatures
