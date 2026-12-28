@@ -236,7 +236,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/wriggle-release.p12" "$RUNNER_TEMP/wriggle-aligned.apk"
       - name: Android runtime smoke and actual screen evidence
-        timeout-minutes: 35
+        timeout-minutes: 50
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/ci/rollback-emulator.sh integrated

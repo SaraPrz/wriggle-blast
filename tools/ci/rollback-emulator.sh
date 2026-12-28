@@ -87,3 +87,6 @@ if [[ "$mode" == smoke ]]; then verify_runtime_apk "$candidate" 43; fi
 if [[ "$mode" == integrated ]]; then verify_runtime_apk "$candidate" 45; fi
 python3 tools/ci/rollback-runtime.py "$mode" "$baseline" "$candidate"
 grep -Fxq "PASS: $mode validation completed" evidence/status.txt
+if [[ "$mode" == integrated ]]; then
+  python3 tools/ci/visual-evidence.py
+fi
