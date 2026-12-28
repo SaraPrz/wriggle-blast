@@ -1,6 +1,6 @@
-# Proposal: separate the test APK from the visual evidence
+# CI split: test APK separate from visual evidence
 
-Status: waiting for Sara's review. Nothing here is active. `1-workflow.patch` needs a GitHub login with the `workflow` scope to push; `2-harness.patch` does not. Apply both together, after approval, with `git apply docs/proposals/ci-split/*.patch`.
+Status: approved by Sara on 29 December 2026. The test-script part is on the branch. The workflow part, `workflow.patch`, is not active: GitHub only accepts changes to `.github/workflows/` from a login with the `workflow` scope. Until it is pushed, the old workflow still runs everything in one step and a failed screenshot still blocks the test APK. No run has used the new structure yet.
 
 ## Problem
 
@@ -28,13 +28,13 @@ Harness, old against new, same computer and emulator:
 
 The first new screenshot run, 327 s, passed before the on-screen check below was added. These are few runs on one computer: expect a modest saving, perhaps 10 to 30%. The larger gain is reliability and running the two parts side by side.
 
-## What the harness patch does
+## What changed in the test scripts
 
 - Follows the app's log once instead of re-reading it for every check.
 - When a `render ...` line is missing for 5 seconds, looks for the same state in the accessibility label the app publishes. The upgrade test already trusts that label. The expected values are unchanged, and each use is printed. It was needed three times in two local runs.
 - Other missing lines (shots, impacts, items) still fail the run.
 
-## Proposed structure
+## New structure
 
 ```text
 published-APK preflight (migration, smoke)      unchanged
@@ -50,7 +50,7 @@ publish            needs preflight + build + runtime-gate + visual-evidence, and
 
 ## Every gate, before and after
 
-| Gate | Test APK today | Test APK proposed | Release proposed |
+| Gate | Test APK before | Test APK after | Release after |
 |---|---|---|---|
 | Preflight on published APKs | Yes | Yes | Yes |
 | Core tests, simulated matches, audio checks | Yes | Yes | Yes |
@@ -61,7 +61,7 @@ publish            needs preflight + build + runtime-gate + visual-evidence, and
 | Same file at every step (SHA-256) | Not needed, one job | New | New |
 | 35 screenshots and recording | Yes | Separate result | Yes |
 
-The one thing a test APK loses: a failed screenshot job no longer blocks it. The run still turns red, and `artifact-info.txt` lists the passed gates and says visual evidence is separate. If Sara prefers it to block, add `visual-evidence` to `package-test-apk`'s `needs`.
+The one thing a test APK loses: a failed screenshot job no longer blocks it. The run still turns red, and `artifact-info.txt` lists the passed gates and says visual evidence is separate.
 
 Also changed: only the publish job may write to the repository. Today every step of the build can.
 
@@ -77,7 +77,7 @@ No limit for existing work goes up; the two halves stop sharing one.
 
 ## Try it
 
-1. Apply both patches on a branch, run `python3 tools/ci/rollback-runtime.py --selftest`, push.
-2. Start one run with `-f publish_release=false`.
+1. `git apply docs/proposals/ci-split/workflow.patch`, run `python3 tools/ci/rollback-runtime.py --selftest`, commit, push.
+2. When Sara asks for a build, start one run with `-f publish_release=false`.
 3. Check that the test APK's SHA-256 equals the checksum recorded by the build job, and that no "UNVALIDATED" file is shared with anyone.
 4. Later, on a throwaway branch, force the visual job to fail and confirm that the run is red and the publish job is skipped.

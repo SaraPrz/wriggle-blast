@@ -39,7 +39,7 @@ One activity, custom Views, no engine or third-party libraries. Sources: `app/sr
 
 `CaptainMotion` supplies pose, recoil, tilt, lean and reaction. Poses: 0 idle, 1 move, 2 aim, 3 fire, 4 hurt, 5 heal, 6 cheer, 7 sinking, 8 lost, 9 shocked. `HarborArt.character` turns pose into a face, `captainFrame` maps that to one of four sheet frames, and `captainLayer` draws it with breathing, squash, a 90 ms dissolve between frames, a wind-up (`brace`) and a flood panic. The right-hand captain is mirrored. The launcher is drawn separately at its exact pivot and never moves with the body.
 
-Four flat frames limit this: eyes, mouth and arms cannot move on their own. The planned replacement is a part-based rig, specified in [ART-GUIDE.md](ART-GUIDE.md) and demonstrated in `docs/concepts/rig.js`. It is not in the app yet.
+Four flat frames limit this: eyes, mouth and arms cannot move on their own. The planned replacement is a part-based rig, specified in [ART-GUIDE.md](ART-GUIDE.md) and demonstrated in `docs/concepts/harbour-junk/captains.js`. It is not in the app yet.
 
 ## Effects
 

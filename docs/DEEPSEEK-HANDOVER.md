@@ -1,6 +1,6 @@
 # Handover prompt
 
-For Sara: paste the block below into DeepSeek, or any other coding agent. Fill in the two lines marked `>>`.
+For Sara: paste the block below into DeepSeek, or any other coding agent. Fill in the line marked `>>`.
 
 ```text
 You are taking over Wriggle Blast, a landscape Android arcade puzzle duel. It is written in Kotlin with Android Canvas and has no game engine. I am Sara, the owner. I make the creative and release decisions; you do the engineering.
@@ -9,9 +9,9 @@ REPOSITORY
 https://github.com/SaraPrz/wriggle-blast
 Newest work: branch feat/arcade-foundation
 Accepted gameplay: Build 121, commit a763ca2
-Last build I play-tested: Build 134, commit cc6865f. Gameplay good, visuals better, captains not liked.
+Latest signed test build: Build 136, commit 96df2d3. Later commits do not change the app.
+Captains: I chose the Harbour Junk direction as an exploration. Four examples (Pip, Boo, Puddle, Tenta) are in docs/concepts/harbour-junk/. Do not design or finalise the rest until I approve them.
 
->> Captain direction I chose: (Harbour junk / Tide-pool softies / Disreputable seabirds / not decided)
 >> Task for this session: (a number from docs/BACKLOG.md, or "suggest one")
 
 START
@@ -46,6 +46,7 @@ HOW TO WORK
 
 HONEST REPORTING
 - Say what you ran, what failed and what you could not test. Label mock-ups as mock-ups.
+- A failed screenshot run may not block a test APK, but it must stay visible, and a release needs every check to pass.
 - Call an APK a test APK only if CI passed on that exact file and you checked its signing certificate.
 
 BEFORE YOU FINISH

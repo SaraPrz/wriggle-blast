@@ -12,13 +12,11 @@ A sunny harbour toy box gone slightly wrong. Painted scenery, chunky readable pr
 
 ## Captains
 
-Three directions are waiting for Sara's choice. Open `docs/concepts/index.html` in a browser, or see `docs/concepts/exports/`: one reaction sheet (PNG) and one outline drawing (SVG) per captain, and one mock scene per direction. All are concept sketches, not screenshots or final art. After editing `rig.js`, run `node docs/concepts/export.js <chromium-path>`.
+Sara chose **Harbour Junk** on 29 December 2026, as an exploration: a soft creature living in a lost object. Four worked examples (Pip, Boo, Puddle, Tenta) await approval in [concepts/harbour-junk](concepts/harbour-junk/README.md). Do not design or finalise the other six before Sara approves them.
 
-- Harbour junk (recommended): a soft creature living in a lost object. Pip kettle, Boo lantern, Mochi dumpling steamer, Dizzy compass, Puck ice bucket, Luna fishbowl, Inky ink bottle, Puddle boot, Tenta umbrella, Pebble rock
-- Tide-pool softies: boneless sea creatures
-- Disreputable seabirds
+Early ideas for the rest, not approved: Mochi dumpling steamer, Dizzy compass, Puck ice bucket, Luna fishbowl, Inky ink bottle, Pebble rock. The first round, with the two directions not chosen, is kept in `docs/concepts/index.html` and `docs/concepts/exports/`.
 
-Rules for any direction:
+Rules:
 
 - Recognisable as a solid black shape at 80 px tall. No two outlines alike.
 - Two or three flat colours, one shadow, one highlight, dark outline about 2.3 DU.
@@ -86,7 +84,7 @@ A new file also needs code to draw it: only paths already used in `HarborArt.kt`
 
 ## Art still needed, by visible impact
 
-1. Captains in the chosen direction (one prototype rig first)
+1. Harbour Junk captains, once the four examples are approved (one prototype rig first)
 2. 13 item icons
 3. Shells, bomb and dynamite in flight
 4. Six block-break sheets

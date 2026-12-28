@@ -10,9 +10,9 @@ Updated 29 December 2026. Update this file in every branch that changes the stat
 | Last play-tested visuals, Build 134 | `cc6865f`, `review/visual-quality-133` | Better, but captains not liked |
 | Current work, Build 136 | `96df2d3`, `feat/arcade-foundation` | Same gameplay. CI passed; awaiting Sara's phone play-test |
 
-Later commits on the branch change documents only. Build 136 is [this run](https://github.com/SaraPrz/wriggle-blast/actions/runs/52382294556), publishing off. Its test APK expires on GitHub after 7 days; SHA-256 `71ea21dbac92730c4f31ea459394bc993ebd5e9b9b758054dde2539c8ae8183e`. Build 135 was the same commit and ran out of time; ignore it.
+Later commits change documents, concepts and test scripts only, not the app. Build 136 is [this run](https://github.com/SaraPrz/wriggle-blast/actions/runs/52382294556), publishing off. Its [test APK](https://github.com/SaraPrz/wriggle-blast/actions/runs/52382294556/artifacts/18090891637) (zip, GitHub login needed) expires on 4 January 2027; SHA-256 `71ea21dbac92730c4f31ea459394bc993ebd5e9b9b758054dde2539c8ae8183e`. Build 135 was the same commit and ran out of time; ignore it.
 
-Do not start more runs before Sara has reviewed the [CI proposal](proposals/ci-split/README.md).
+Do not start more runs unless Sara asks for a build. Sara approved separating the test APK from screenshots; the test scripts support it, and the workflow file change waits for a GitHub login allowed to push it. See [the CI split](proposals/ci-split/README.md).
 
 Frame work on CI emulators (relative only, runs vary):
 
@@ -22,7 +22,7 @@ Frame work on CI emulators (relative only, runs vary):
 | 134 | 256 / 140 ms | 2.5 / 2.7 ms | 2.6 / 2.7% |
 | 136 | 134 / 152 ms | 2.2 / 2.4 ms | 1.9 / 2.2% |
 
-Next decision, Sara's: which captain direction to commission. See [ART-GUIDE.md](ART-GUIDE.md) and `docs/concepts/`.
+Next decision, Sara's: approve or change the four Harbour Junk examples in [concepts/harbour-junk](concepts/harbour-junk/README.md). The other six captains wait for that.
 
 ## How good is the game today
 
@@ -67,4 +67,6 @@ Prioritised tasks, acceptance tests and gameplay proposals: [BACKLOG.md](BACKLOG
 | Right-hand captain mirrored | Approved by Sara; captains face each other |
 | Captain width capped at 38 DU | A 23% enlargement showed hits that missed |
 | Sound on its own thread, not all of `DuelAudio` | Smallest change that removes the stall; the rest shares state with dialogs |
+| Harbour Junk direction, four examples first | Chosen by Sara on 29 December 2026; full roster needs approval |
+| A failed screenshot run does not block a test APK, but blocks a release | Approved by Sara; all other gates stay mandatory |
 | Code-drawn captains stay out of the app | Final art must be professional illustration |

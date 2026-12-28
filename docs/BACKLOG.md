@@ -4,9 +4,9 @@ In priority order. Take the first item that is not blocked. "Done when" is the a
 
 | # | Task | Blocked by |
 |---|---|---|
-| 1 | CI: faster log reading, separate visual evidence | Sara's review of [the proposal](proposals/ci-split/README.md) |
+| 1 | CI: separate visual evidence. Approved; harness done, workflow file not pushed yet | GitHub login with `workflow` scope |
 | 2 | Phone play-test of Build 136 | A phone |
-| 3 | One captain as a moving rig, in the game | Sara's choice of direction; an illustrator |
+| 3 | One Harbour Junk captain as a moving rig, in the game | Sara's approval of the [four examples](concepts/harbour-junk/README.md); an illustrator |
 | 4 | The other nine captains | 3 approved |
 | 5 | 13 painted item icons | Illustrator |
 | 6 | Sound mix pass | Sara's approval |
@@ -21,7 +21,7 @@ In priority order. Take the first item that is not blocked. "Done when" is the a
 
 ## 1. CI
 
-- Do: apply the two patches in `docs/proposals/ci-split/` once approved.
+- Do: `git apply docs/proposals/ci-split/workflow.patch`, commit, push, then one run with `publish_release=false` when Sara asks for a build.
 - Done when: one non-publishing run passes, its test APK comes from the exact signed file, and a failed visual job turns the run red without hiding a validated APK.
 
 ## 2. Phone play-test
@@ -32,7 +32,7 @@ In priority order. Take the first item that is not blocked. "Done when" is the a
 ## 3. First captain rig
 
 - Files: new `CaptainRig.kt`; `HarborArt.character` and `captainLayer` choose rig or sheet; `HarborAssets.kt` for the atlas.
-- Spec: "Part-based rig to commission" in [ART-GUIDE.md](ART-GUIDE.md). Motion reference: `docs/concepts/rig.js`. Look reference: `docs/concepts/exports/`.
+- Spec: "Part-based rig to commission" in [ART-GUIDE.md](ART-GUIDE.md). Motion and look reference: `docs/concepts/harbour-junk/`.
 - Drive it only from `CaptainMotion`, `BoatState` and the existing cosmetic timers. No new simulation state, delays or wire data.
 - Done when: all eleven states show in the game; hands hold the weapon from 12 to 88 degrees; the face stays visible; the body stays within 38 DU; the other nine captains still work from sheets; `WrigglePerf` draw time is no worse; Sara has approved it on a phone.
 
