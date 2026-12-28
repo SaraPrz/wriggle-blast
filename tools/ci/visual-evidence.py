@@ -296,8 +296,8 @@ def capture_menu_and_captains():
         time.sleep(0.25)
         snap("visual-menu-captain-%02d-%s" % (cid, NAMES[cid]))
         prev = cid
-    # Legacy roster [0, 2, 3, 5, 7, 8, 9]
-    legacy = [0, 2, 3, 5, 7, 8, 9]
+    # Legacy roster (all IDs not in recommended [1, 6, 0, 4])
+    legacy = [2, 3, 5, 7, 8, 9]
     before = mark()
     tap(295, 458)
     wait_log(r"render menu roster=1 .*captain0=" + str(prev) + r"\b", before, 15)
