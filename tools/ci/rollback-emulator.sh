@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-mode="${1:?specify migration, smoke or integrated}"
-case "$mode" in migration|smoke|integrated) ;; *) exit 1;; esac
+# migration, smoke: published fixtures. gate: mandatory upgrade + smoke on the candidate.
+# visual: screenshots and recording of the candidate. integrated: gate then visual in one go.
+mode="${1:?specify migration, smoke, gate, visual or integrated}"
+visual=0
+case "$mode" in
+  migration|smoke|visual) ;;
+  gate) mode=integrated ;;
+  integrated) visual=1 ;;
+  *) exit 1 ;;
+esac
 python3 tools/ci/rollback-runtime.py --selftest
 set -euo pipefail
 mkdir -p evidence
@@ -72,6 +80,7 @@ case "$mode" in
     candidate="$RUNNER_TEMP/published117/wriggle-blast-v2.apk"
     printf '%s  %s\n' 49be5dfcb7ecd98c606b0f790cb626d5ad0b9bb579028a48f44895cccfa9ebea "$candidate" | sha256sum --check
     ;;
+  visual) ;;
   *) exit 1 ;;
 esac
 verify_runtime_apk() {
@@ -82,11 +91,17 @@ verify_runtime_apk() {
   "$tools/aapt" dump badging "$apk" > "evidence/badging-$code.txt"
   grep -Fq "package: name='com.wriggleblast.game.v2preview' versionCode='$code'" "evidence/badging-$code.txt"
 }
-if [[ "$mode" != smoke ]]; then verify_runtime_apk "$baseline" 44; fi
+if [[ "$mode" == migration || "$mode" == integrated ]]; then verify_runtime_apk "$baseline" 44; fi
 if [[ "$mode" == smoke ]]; then verify_runtime_apk "$candidate" 43; fi
-if [[ "$mode" == integrated ]]; then verify_runtime_apk "$candidate" 45; fi
+if [[ "$mode" == integrated || "$mode" == visual ]]; then verify_runtime_apk "$candidate" 45; fi
+if [[ "$mode" == visual ]]; then
+  adb install -g "$candidate"
+  adb shell am start -W -n com.wriggleblast.game.v2preview/com.wriggleblast.game.MainActivity
+  python3 tools/ci/visual-evidence.py
+  exit 0
+fi
 python3 tools/ci/rollback-runtime.py "$mode" "$baseline" "$candidate"
 grep -Fxq "PASS: $mode validation completed" evidence/status.txt
-if [[ "$mode" == integrated ]]; then
+if [[ "$visual" == 1 ]]; then
   python3 tools/ci/visual-evidence.py
 fi

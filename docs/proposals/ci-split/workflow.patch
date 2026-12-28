@@ -1,5 +1,5 @@
---- a/.github/workflows/android.yml	2026-12-29 00:27:33.435491560 +0330
-+++ b/.github/workflows/android.yml	2026-12-29 00:27:59.110380046 +0330
+--- a/.github/workflows/android.yml
++++ b/.github/workflows/android.yml
 @@ -26,7 +26,7 @@
        - '**.gradle.kts'
        - '.github/workflows/android.yml'
@@ -69,16 +69,16 @@
          timeout-minutes: 50
          env:
            GH_TOKEN: ${{ github.token }}
-         run: bash tools/ci/rollback-emulator.sh integrated
+-        run: bash tools/ci/rollback-emulator.sh integrated
 -      - name: Upload actual runtime evidence
++        run: bash tools/ci/rollback-emulator.sh gate
 +      - uses: actions/upload-artifact@v4
          if: always()
 -        uses: actions/upload-artifact@v4
          with:
--          name: v031-runtime-evidence-${{ github.run_number }}
-+          name: v031-integrated-evidence-${{ github.run_number }}
-+          path: evidence/
-+          if-no-files-found: ignore
+           name: v031-runtime-evidence-${{ github.run_number }}
+           path: evidence/
+           if-no-files-found: ignore
 +  # Mandatory for a release. For a test APK it reports separately and turns the run red if it fails.
 +  visual-evidence:
 +    name: Visual evidence
@@ -110,8 +110,8 @@
 +        if: always()
 +        with:
 +          name: v031-visual-evidence-${{ github.run_number }}
-           path: evidence/
-           if-no-files-found: ignore
++          path: evidence/
++          if-no-files-found: ignore
 +  # The only job that may name an APK a test APK. Skipped unless every job in `needs` passed.
 +  package-test-apk:
 +    needs: [rollback-runtime-preflight, build, runtime-gate]

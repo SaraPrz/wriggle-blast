@@ -19,6 +19,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "recovery031"))
+sys.path.insert(0, str(ROOT / "tools" / "ci"))
+from livelog import LiveLog  # noqa: E402
 from foreground import foreground_status, PACKAGE, launch_report_valid, displayed_component  # noqa: E402
 
 OUT = ROOT / "evidence" / "visual"
@@ -26,6 +28,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 NAMES = ["pip", "boo", "mochi", "dizzy", "puck", "luna", "inky", "puddle", "tenta", "pebble"]
 REC_REMOTE = "/sdcard/wriggle-visual-gameplay.mp4"
 SCREEN = None
+LIVE = None
 
 
 def adb(*args, binary=False, allow=False, timeout=90):
@@ -77,20 +80,33 @@ def hold_move(x, y, X, Y, ms=900):
 
 
 def event_log():
-    return adb(
-        "logcat", "-d", "-v", "brief", "-s",
-        "WriggleRuntime:I", "WriggleAudio:I", "WrigglePerf:I", "HarborAssets:W", "*:S",
-        allow=True,
-    )
+    return LIVE.read()
 
 
 def mark():
-    return len(event_log().splitlines())
+    return LIVE.mark()
+
+
+def on_screen(pattern):
+    """The app also publishes each 'render ...' state as its accessibility label, which cannot be lost."""
+    adb("shell", "rm", "-f", "/sdcard/wriggle-visual.xml", allow=True)
+    return any(
+        node.get("package") == PACKAGE and re.search(pattern, node.get("content-desc", ""))
+        for node in ui().iter("node")
+    )
 
 
 def wait_log(pattern, after=0, timeout=18):
-    until = time.monotonic() + timeout
+    # Android drops log lines when it is busy. A missing "render" line is then checked on the live screen.
+    began = time.monotonic()
+    until = began + timeout
+    label_check = began + 5
     while time.monotonic() < until:
+        if pattern.startswith("render ") and time.monotonic() > label_check:
+            if on_screen(pattern):
+                print("log line missing, state confirmed on screen: " + pattern, flush=True)
+                return len(event_log().splitlines()), pattern
+            label_check = time.monotonic() + 5
         lines = event_log().splitlines()
         for index in range(after, len(lines)):
             if re.search(pattern, lines[index]):
@@ -492,7 +508,8 @@ def capture_recording_and_gameplay():
 
 
 def collect_performance_and_status():
-    perf = adb("logcat", "-d", "-v", "brief", "-s", "WrigglePerf:I", allow=True)
+    LIVE.sync()
+    perf = "\n".join(line for line in event_log().splitlines() if "WrigglePerf" in line) + "\n"
     (OUT / "wriggle-perf.log").write_text(perf)
     records = []
     for line in perf.splitlines():
@@ -512,7 +529,7 @@ def collect_performance_and_status():
     (OUT / "performance.txt").write_text("\n".join(summary) + "\n\n" + perf)
     mem = adb("shell", "dumpsys", "meminfo", PACKAGE, allow=True)
     (OUT / "meminfo.txt").write_text(mem)
-    asset_log = adb("logcat", "-d", "-v", "brief", "-s", "HarborAssets:W", allow=True)
+    asset_log = "\n".join(line for line in event_log().splitlines() if "HarborAssets" in line)
     (OUT / "harbor-assets.log").write_text(asset_log)
     assert "Art asset" not in asset_log, "An imported art asset failed to decode at runtime: " + asset_log
     crash_check()
@@ -530,7 +547,9 @@ def collect_performance_and_status():
 
 def main():
     assert adb("get-serialno").strip() == "emulator-5554", "CI emulator only"
+    global LIVE
     adb("logcat", "-c", allow=True)
+    LIVE = LiveLog("WriggleRuntime:I", "WriggleAudio:I", "WrigglePerf:I", "HarborAssets:W")
     require_foreground("visual-initial")
     launch_menu()
     capture_menu_and_captains()

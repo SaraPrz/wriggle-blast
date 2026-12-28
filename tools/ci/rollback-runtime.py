@@ -8,6 +8,8 @@ import time
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/ci"))
+from livelog import LiveLog
 ORIGINAL = ROOT / "tools/runtime-031.py"
 PACKAGE = "com.wriggleblast.game.v2preview"
 MENU = re.compile(r"render menu roster=([01]) captain0=(\d+) captain1=(\d+) level=([012])(?: editing=([01]))?")
@@ -72,7 +74,8 @@ def main(mode, baseline, candidate):
     env = {"__file__":str(ORIGINAL), "__name__":"rollback_helpers"}
     exec(compile(helpers,str(ORIGINAL),"exec"),env)
     adb, snap, launch, metadata = (env[k] for k in ("adb","snap","launch","metadata"))
-    tap, mark, wait_log, require_ui, click = (env[k] for k in ("tap","mark","wait_log","require_ui","click"))
+    tap, wait_log, require_ui, click = (env[k] for k in ("tap","wait_log","require_ui","click"))
+    mark = lambda: env["mark"]()
     studio_category, choose_foley = env["studio_category"],env["choose_foley"]
     top = ROOT/"evidence"
     top.mkdir(exist_ok=True)
@@ -209,10 +212,13 @@ def main(mode, baseline, candidate):
     try:
         assert adb("get-serialno").strip()=="emulator-5554", "CI emulator only"
         adb("logcat","-G","16M",allow=True);adb("logcat","-c")
+        live=LiveLog("WriggleRuntime:I","WriggleAudio:I","WrigglePerf:I","HarborAssets:W")
+        env["event_log"]=live.read;env["mark"]=live.mark
         if mode in ("migration","integrated"): migration()
         if mode in ("smoke","integrated"):
-            adb("logcat","-c")
+            adb("logcat","-c");live.reset()
             smoke()
+            live.sync();assert "Art asset" not in live.read(),"An art asset failed to load"
         (top/"status.txt").write_text("PASS: "+mode+" validation completed\n")
     except Exception:
         snap("rollback-failure")
