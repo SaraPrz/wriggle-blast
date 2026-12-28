@@ -141,13 +141,16 @@ def launch_menu(name="visual-menu-launch"):
     adb("shell", "am", "force-stop", PACKAGE)
     time.sleep(0.25)
     before = mark()
+    def activity_log():
+        return adb("logcat", "-d", "-v", "brief", "-s", "ActivityTaskManager:I", "*:S", allow=True)
+    before_activity = len(activity_log().splitlines())
     component = activity_component()
     result = adb("shell", "am", "start", "-W", "--activity-single-top", "-n", component, timeout=90)
     (OUT / (name + ".txt")).write_text(result)
     assert launch_report_valid(result, component), result
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
-        log = "\n".join(event_log().splitlines()[before:])
+        log = "\n".join(activity_log().splitlines()[before_activity:])
         info = foreground_status(
             adb("shell", "dumpsys", "activity", "activities"),
             adb("shell", "dumpsys", "window"),
