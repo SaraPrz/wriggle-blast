@@ -152,7 +152,7 @@ internal class HarborArt(private val context:android.content.Context) {
             while(tileX<x+w){image(c,body,tileX,tileY,tileX+256f,tileY+256f);tileX+=256f}
             tileY+=256f
         }
-        solid(Color.WHITE);p.shader=LinearGradient(0f,y,0f,560f,intArrayOf(0x00081e2d,0x55081e2d,0xaa061521),floatArrayOf(0f,.42f,1f),Shader.TileMode.CLAMP)
+        solid(Color.WHITE);p.shader=LinearGradient(0f,y,0f,560f,intArrayOf(0x00081e2d,0x55081e2d,0xaa061521.toInt()),floatArrayOf(0f,.42f,1f),Shader.TileMode.CLAMP)
         c.drawRect(x,y,x+w,560f,p);p.shader=null
         c.restore()
         c.save();c.clipRect(x,0f,x+w,560f)
@@ -953,7 +953,7 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     private fun buttonSkin(color:Int,down:Boolean):String{
         if(down)return "ui/button_gold_9slice.png"
-        val r=Color.red(color);val g=Color.green(color);val b=Color.blue(color)
+        val r=Color.red(color).toFloat();val g=Color.green(color).toFloat();val b=Color.blue(color).toFloat()
         return when{
             r>g*1.8f&&r>b*1.9f->"ui/button_red_9slice.png"
             g>r*1.3f&&g>b*1.2f->"ui/button_green_9slice.png"
