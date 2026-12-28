@@ -91,7 +91,9 @@ internal class HarborArt(private val context:android.content.Context) {
     private fun image(c:Canvas,b:Bitmap,l:Float,t:Float,r:Float,bot:Float,alpha:Int=255){
         solid(Color.WHITE);p.alpha=alpha;bitmapRect.set(l,t,r,bot);c.drawBitmap(b,null,bitmapRect,p);p.alpha=255
     }
+    private var firstFrameDrawn=false
     fun background(c:Canvas){
+        if(firstFrameDrawn)assets.preload()else firstFrameDrawn=true
         val painted=assets.getSized("arena/arena_background.png",2000,1120)
         if(painted!=null){image(c,painted,0f,0f,1000f,560f);return}
         image(c,panorama,0f,0f,1000f,560f)

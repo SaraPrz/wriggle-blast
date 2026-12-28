@@ -27,13 +27,12 @@ internal class HarborAssets(context: Context) {
     private val sliceDstX = FloatArray(4)
     private val sliceDstY = FloatArray(4)
 
-    init { preload() }
-
     /**
-     * Decodes the pack once per process, away from the UI thread. A frame that needs an asset
-     * first still decodes it itself (or waits for that single decode), so nothing pops in.
+     * Decodes the rest of the pack once per process, away from the UI thread. Call it after a
+     * first frame has been drawn: starting earlier makes launch wait on this low-priority thread.
+     * A frame that needs an asset sooner still decodes it itself, so nothing pops in.
      */
-    private fun preload() {
+    fun preload() {
         if (!preloadStarted.compareAndSet(false, true)) return
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
