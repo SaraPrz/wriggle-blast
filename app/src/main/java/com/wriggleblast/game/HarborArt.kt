@@ -527,7 +527,7 @@ internal class HarborArt(private val context:android.content.Context) {
         c.save();c.translate(0f,heave);c.rotate(tilt,0f,-9f)
         if(useAsset&&boatBack!=null&&boatFront!=null){
             image(c,boatBack,-64f,-48f,64f,32f)
-            captainLayer(c,characterId,stance(side,aim,mirror,time,motion!=null),-25f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction,true,mirror)
+            captainLayer(c,characterId,stance(characterId,side,aim,mirror,time,motion!=null),-25f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction,true,mirror)
             image(c,boatFront,-64f,-48f,64f,32f)
         }else{
             boatLayer(c,characterId,0f,0f)
@@ -626,10 +626,14 @@ internal class HarborArt(private val context:android.content.Context) {
     }
     private val stanceX=FloatArray(2)
     private val stanceAt=FloatArray(2)
-    /** Cosmetic step around the fixed launcher so the barrel does not cover the face. */
-    private fun stance(side:Int,aim:Float,mirror:Boolean,time:Float,live:Boolean):Float{
+    // Half-widths of the drawn busts. Drawn size plus step stays within 2 units of the 36-unit reach of
+    // the Build 121 captains, so the art does not promise hits outside the 28-unit hit box.
+    private val bustHalf=floatArrayOf(28f,28f,31f,33f,30f,29f,28f,31f,34f,31f)
+    /** Cosmetic step around the fixed launcher so the barrel covers less of the face. */
+    private fun stance(id:Int,side:Int,aim:Float,mirror:Boolean,time:Float,live:Boolean):Float{
         val q=((abs(cos(aim*PI.toFloat()/180f))-.22f)/.2f).coerceIn(0f,1f)
-        val target=(9f-20f*q*q*(3f-2f*q))*(if(mirror)-1f else 1f)
+        val reach=(36f-bustHalf[id.coerceIn(0,9)]*1.08f).coerceIn(0f,6f)
+        val target=reach*(1f-2f*q*q*(3f-2f*q))*(if(mirror)-1f else 1f)
         val i=side.coerceIn(0,1);val dt=time-stanceAt[i];stanceAt[i]=time
         stanceX[i]=if(!live||dt<0f||dt>.25f)target else stanceX[i]+(target-stanceX[i])*(1f-exp(-dt*14f))
         return stanceX[i]
@@ -643,11 +647,11 @@ internal class HarborArt(private val context:android.content.Context) {
                 val q=if(pose==6)1f+.045f*sin(time*13f)else if(pose==7)1f+.045f*sin(time*19f)else 1f
                 val bob=if(pose==6)sin(time*12f)*2.5f else sin(time*2.7f)*.7f
                 // A short squash on fire, hit, repair and cheer softens the cut between key poses.
-                val pop=if(pose in 3..6)1f+.07f*reaction.coerceIn(0f,1f)else 1f
-                c.save();c.scale((if(mirror)-1f else 1f)*pop/q,q/pop,0f,16f)
+                val pop=if(pose in 3..6)1f+.04f*reaction.coerceIn(0f,1f)else 1f
+                c.save();c.scale((if(mirror)-1f else 1f)*pop/q,q/pop,0f,12f)
                 solid(Color.WHITE)
                 // Feet of the bust sit behind the front gunwale instead of floating above it.
-                assets.drawFrame(c,sheet,captainFrame(face),192,192,-48f,-75f+bob,48f,21f+bob,p)
+                assets.drawFrame(c,sheet,captainFrame(face),192,192,-42.1f,-67.8f+bob,42.1f,16.4f+bob,p)
                 c.restore();c.restore();return
             }
         }
