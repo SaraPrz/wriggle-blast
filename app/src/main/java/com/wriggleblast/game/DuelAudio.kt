@@ -4,7 +4,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.media.SoundPool
 import android.widget.*
 import kotlin.math.*
 
@@ -21,15 +20,15 @@ internal class DuelAudio(private val context:Context) {
     private var sfx=prefs.getInt("sfxVolume",if(prefs.getBoolean("sound",true))70 else 0)
     private var musicVolume=prefs.getInt("musicVolume",if(prefs.getBoolean("music",true))35 else 0)
     private val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    private val pool=SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attributes).build()
-    private val gatePool=SoundPool.Builder().setMaxStreams(3).setAudioAttributes(attributes).build()
+    private val pool=GameSoundPool(5,attributes)
+    private val gatePool=GameSoundPool(3,attributes)
     private val oldPolishKeys=listOf("laser_fire","laser_cut","shotgun_fire","shotgun_hit","piranha_activate","mine_activate","reverse_activate","freeze_activate","turbo_activate","shield_activate","shield_absorb","shield_break","shield_expire","block_match_small","block_match_medium","block_match_large","sink_creak","sink_splash","sink_bubbles")
     private val polishKeys=StudioRules.polishKeys
     private val newMineKeys=StudioRules.newMineKeys
     private val importantKeys=StudioRules.importantKeys
-    private val itemPool=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build()
-    private val fallPool=SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attributes).build()
-    private val customPool=SoundPool.Builder().setMaxStreams(6).setAudioAttributes(attributes).build()
+    private val itemPool=GameSoundPool(8,attributes)
+    private val fallPool=GameSoundPool(4,attributes)
+    private val customPool=GameSoundPool(6,attributes)
     private val customIds=linkedMapOf<String,Int>()
     private val customReady=java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
     private val customStreams=mutableListOf<Int>()

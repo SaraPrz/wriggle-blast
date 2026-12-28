@@ -55,6 +55,19 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
     private val prefs=context.getSharedPreferences("harbor",Context.MODE_PRIVATE)
     private val buttons=listOf("PLAY" to "cpu","LOCAL DUEL" to "split","HOST LAN" to "host","JOIN LAN" to "guest","PRACTICE" to "practice")
     private var roster=false
+    // The previewed captain performs: a cosmetic loop of the same reactions the match uses.
+    private val stage=CaptainMotion();private var stageAt=0f;private var stageNext=1.2f;private var stageStep=0
+    private fun perform(t:Float):CaptainMotion{
+        val dt=(t-stageAt).coerceIn(0f,.05f);stageAt=t
+        if(t>=stageNext){stage.trigger(STAGE_ACTS[stageStep++%STAGE_ACTS.size]);stageNext=t+2.2f}
+        stage.step(dt,0f,false);return stage
+    }
+    private fun greet(){stage.trigger(6);stageNext=stageAt+2.2f}
+    private companion object {
+        val STAGE_ACTS=intArrayOf(6,3,9,4)
+        // Captain ID order. Display text only: every captain plays the same.
+        val MOTTOS=arrayOf("Steal first. Apologise never.","I was here the whole time.","Naps between explosions.","Sneezes fire. Blames others.","Formal wear. Informal aim.","The potion was SUPPOSED to do that.","Nine lives, eight already spent.","Loud. Wrong. Undefeated.","Eight arms, zero plans.","Built like a sandbag. Proud of it.")
+    }
     private var legacyRoster=false
     private var editing=0
     private var level=prefs.getInt("cpuDifficulty025",0).coerceIn(0,2)
@@ -66,7 +79,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         val options=arrayOf("Sound & advanced comparisons","Audio credits",if(prefs.getBoolean("haptics",false))"Turn haptics off" else "Turn haptics on")
         AlertDialog.Builder(context).setTitle("Settings").setItems(options){_,i->
             when(i){0->audio?.settings(context);1->audio?.credits(context);2->{val enabled=!prefs.getBoolean("haptics",false);prefs.edit().putBoolean("haptics",enabled).apply();if(enabled)performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)}}
-        }.setNegativeButton("Close",null).show()
+        }.setNegativeButton("Close",null).show().harborLook()
     }
     override fun onDraw(c:Canvas){
         val t=((System.nanoTime()-started)/1e9).toFloat();scale=min(width/WIDTH,height/HEIGHT);ox=(width-WIDTH*scale)/2;oy=(height-HEIGHT*scale)/2
@@ -75,7 +88,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.homeBackdrop(c,t)
         art.title(c,282f,83f,1.52f)
         art.wake(c,295f,396f,t,.35f)
-        art.character(c,0,295f,400f+sin(t*3)*2.5f,57f,0,t,2.15f,characterId=captain(0))
+        art.character(c,0,295f,400f+sin(t*3)*2.5f,57f,0,t,2.15f,motion=perform(t),characterId=captain(0))
         art.menuPill(c,144f,435f,302f,47f,Captains.name(captain(0))+"  ·  CHANGE CAPTAIN",0xff3f7180.toInt(),17f)
         art.panel(c,531f,46f,451f,460f,22f)
         art.label(c,"CHOOSE YOUR RIVAL",758f,79f,20f,0xfffff1cb.toInt(),true,true)
@@ -95,12 +108,13 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.panel(c,30f,20f,940f,520f,20f);art.label(c,"CHOOSE YOUR CAPTAINS",500f,52f,30f,Color.WHITE,true,true)
         art.button(c,60f,66f,170f,44f,"PLAYER 1",0xff397e83.toInt(),editing==0);art.button(c,240f,66f,170f,44f,"PLAYER 2",0xff397e83.toInt(),editing==1)
         for((index,id) in rosterIds().withIndex()){val x=62f+(index%4)*144f;val y=130f+(index/4)*158f;art.button(c,x,y,134f,145f,"",0xff416571.toInt(),captain(editing)==id);art.badgePortrait(c,id,x+67f,y+58f,38f);art.label(c,Captains.name(id),x+67f,y+120f,17f,Color.WHITE,true,true)}
-        val id=captain(editing);art.panel(c,650f,130f,285f,303f,14f);art.label(c,Captains.name(id),792f,161f,26f,Color.WHITE,true,true);art.character(c,editing,792f,355f+sin(t*3)*2f,65f,0,t,1.95f,characterId=id,afloat=false);art.label(c,"Equal abilities · unique style",792f,411f,14f,Color.WHITE)
-        art.button(c,62f,458f,285f,48f,if(legacyRoster)"NEW CAPTAINS"else "LEGACY CAPTAINS",0xff517a8a.toInt());art.button(c,650f,458f,135f,48f,"RANDOM",0xff517a8a.toInt());art.button(c,797f,458f,138f,48f,"DONE",0xff5d9c72.toInt())
+        val id=captain(editing);art.panel(c,650f,130f,285f,303f,14f);art.label(c,Captains.name(id),792f,161f,26f,Color.WHITE,true,true);art.character(c,0,792f,355f+sin(t*3)*2f,65f,0,t,1.95f,motion=perform(t),characterId=id,afloat=false);art.label(c,"Same rules for every captain",792f,415f,13f,0xffd5e7db.toInt())
+        if(!legacyRoster){art.panel(c,62f,292f,566f,141f,14f);art.badgePortrait(c,id,132f,362f,46f);art.label(c,Captains.name(id).uppercase(),204f,343f,26f,0xffffd893.toInt(),false,true);art.label(c,"“"+MOTTOS[id]+"”",204f,381f,21f,Color.WHITE,false,true)}
+        art.button(c,62f,458f,285f,48f,if(legacyRoster)"◀  MAIN CREW"else "MORE CAPTAINS  ▶",0xff517a8a.toInt());art.button(c,650f,458f,135f,48f,"RANDOM",0xff517a8a.toInt());art.button(c,797f,458f,138f,48f,"DONE",0xff5d9c72.toInt())
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         if(e.actionMasked==MotionEvent.ACTION_UP){val x=(e.x-ox)/scale;val y=(e.y-oy)/scale
-            if(roster){when{y in 66f..110f&&x in 60f..230f->editing=0;y in 66f..110f&&x in 240f..410f->editing=1;y in 458f..506f&&x in 62f..347f->legacyRoster=!legacyRoster;y in 458f..506f&&x in 650f..785f->prefs.edit().putInt("captain"+editing,rosterIds().random()).apply();y in 458f..506f&&x in 797f..935f->roster=false;else->{for((index,id) in rosterIds().withIndex()){val xx=62f+(index%4)*144f;val yy=130f+(index/4)*158f;if(x in xx..xx+134f&&y in yy..yy+145f)prefs.edit().putInt("captain"+editing,id).apply()}}};invalidate();return true}
+            if(roster){when{y in 66f..110f&&x in 60f..230f->editing=0;y in 66f..110f&&x in 240f..410f->editing=1;y in 458f..506f&&x in 62f..347f->legacyRoster=!legacyRoster;y in 458f..506f&&x in 650f..785f->{prefs.edit().putInt("captain"+editing,rosterIds().random()).apply();greet()};y in 458f..506f&&x in 797f..935f->roster=false;else->{for((index,id) in rosterIds().withIndex()){val xx=62f+(index%4)*144f;val yy=130f+(index/4)*158f;if(x in xx..xx+134f&&y in yy..yy+145f){prefs.edit().putInt("captain"+editing,id).apply();greet()}}}};invalidate();return true}
             if(y in 93f..140f&&x in 552f..954f){val i=((x-552f)/137f).toInt().coerceIn(0,2);level=i;prefs.edit().putInt("cpuDifficulty025",i).apply();audio?.play(DuelAudio.TAP,.5f);invalidate();return true}
             val mode=when{
                 x in 552f..956f&&y in 181f..269f->"cpu"
@@ -206,6 +220,8 @@ internal class GameView(context:Context,private val mode:String,address:String,p
     private val choreographer=Choreographer.getInstance()
     private var frameScheduled=false
     private var simNanos=0L
+    // Which part of the slowest frame in the current WrigglePerf window was slow.
+    private var tickNanos=0L;private var audioNanos=0L;private var worstTick=0L;private var worstAudio=0L;private var worstDraw=0L
     private val frameCallback=Choreographer.FrameCallback{n->advanceFrame(n)}
     private val art=HarborArt(context)
     private val lanMotion=LanMotion()
@@ -412,9 +428,9 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         monitor?.active=screen()=="play"&&state.countdown<=0f&&state.roundWinner==-1
         val start=System.nanoTime()
         android.os.Trace.beginSection("Wriggle.sim")
-        tick(now);updateVisuals();impactSound()
+        tick(now);updateVisuals();val ticked=System.nanoTime();impactSound()
         android.os.Trace.endSection()
-        simNanos=System.nanoTime()-start
+        val done=System.nanoTime();tickNanos=ticked-start;audioNanos=done-ticked;simNanos=done-start
         invalidate()
         if(screen()=="play")scheduleFrame()
         else{frameScheduled=true;choreographer.postFrameCallbackDelayed(frameCallback,80L)}
@@ -478,14 +494,21 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         };syncGuest()}
         val end=System.nanoTime()
         if(screen()=="play"&&!paused){
-            val cost=end-start+simNanos;frameCount++;frameCpu+=cost;frameWorst=max(frameWorst,cost);if(cost>16_666_667L)frameSlow++
+            val cost=end-start+simNanos;frameCount++;frameCpu+=cost;if(cost>frameWorst){frameWorst=cost;worstTick=tickNanos;worstAudio=audioNanos;worstDraw=end-start};if(cost>16_666_667L)frameSlow++
             if(reportAt==0L)reportAt=end
             if(end-reportAt>5_000_000_000L){
-                android.util.Log.i("WrigglePerf","mode=$mode frames=$frameCount cpuMeanMs=${frameCpu/1e6/frameCount} cpuMaxMs=${frameWorst/1e6} cpuOver16ms=$frameSlow")
+                android.util.Log.i("WrigglePerf","mode=$mode frames=$frameCount cpuMeanMs=${frameCpu/1e6/frameCount} cpuMaxMs=${frameWorst/1e6} cpuOver16ms=$frameSlow worstTickMs=${worstTick/1e6} worstAudioMs=${worstAudio/1e6} worstDrawMs=${worstDraw/1e6}")
                 reportAt=end;frameCount=0;frameCpu=0;frameWorst=0;frameSlow=0
             }
         }else{reportAt=0;frameCount=0;frameCpu=0;frameWorst=0;frameSlow=0}
 
+    }
+    private fun resultBanner(s:Int)=visualTime<itemResultUntil[s]&&!itemResult[s].endsWith(" ACTIVE")
+    private val panicLevel=FloatArray(2)
+    /** Cosmetic 0..1: blocks close overhead (the LOW CEILING test) or water still rising. */
+    private fun panic(s:Int):Float{
+        val b=state.boats[s];val scared=!state.practice&&(b.waterSurge<-4f||state.cells.any{it.side==s&&it.y>b.water-95f})
+        panicLevel[s]+=((if(scared)1f else 0f)-panicLevel[s])*(1f-exp(-visualDt*6f));return if(panicLevel[s]<.02f)0f else panicLevel[s]
     }
     private fun drawArena(c:Canvas){
         art.background(c)
@@ -507,7 +530,7 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             if(b.active){
                 val motion=captains[s]
                 art.wake(c,bx,wy,visualTime,b.velocityX/BOAT_SPEED)
-                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,characterId=b.characterId,lightning=zap(s),barrelScale=FlightPhysics.launchGeometry(s,bx,wy,a,state.time,state.boats[0].water,state.boats[1].water).length/FlightPhysics.MUZZLE,weaponKind=displayedWeapon(s))
+                art.character(c,s,bx,wy,a,b.ammo,visualTime,hit=b.invuln>0,charge=if(owns(s))gestures[s].sample?.power?:0f else b.charge,recoil=motion.recoil,lean=b.velocityX/BOAT_SPEED,hitPulse=hitPulse[s],bomb=bomb(s),motion=motion,panic=panic(s),characterId=b.characterId,lightning=zap(s),barrelScale=FlightPhysics.launchGeometry(s,bx,wy,a,state.time,state.boats[0].water,state.boats[1].water).length/FlightPhysics.MUZZLE,weaponKind=displayedWeapon(s))
                 if(b.shieldTime>0f)art.shield(c,bx,wy,b.shieldTime,b.shieldHits)
                 if(state.time-b.fullAt<1.2f)art.label(c,if(b.fullKind<0)"BELT FULL · USE AN ITEM"else art.itemName(b.fullKind)+" FULL",bx,wy-104f,13f,0xffffce8c.toInt(),true,true)
                 art.boatFeedback(c,bx,wy,hitPulse[s],pickupPulse[s],damageAmount[s],pickupKind[s]);art.trickFeedback(c,b,bx,wy,visualTime);if(!gestures[s].active&&useNotice[s]>0f)art.activationPulse(c,usedKind[s],s,bx,wy,useNotice[s])
@@ -522,15 +545,15 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         for(h in state.hazards)art.hazard(c,h,state.boats[h.side].water,visualTime,if(interpolate)lanMotion.hazardY(h,now)else h.y,if(interpolate)lanMotion.hazardAngle(h,now)else h.angle)
         for(h in state.pendingPunishments){val w=state.boats[h.side].water;art.target(c,h.x,w-12f,0xffffa66d.toInt());art.label(c,"MISFIRE QUEUED",h.x,w-35f,12f,0xffffb16e.toInt(),true,true)}
         var effectCount=0;for(b in state.bursts)if((b.kind in 1..14||b.kind in 20..28)&&(b.kind in 2..6||effectCount++<40))art.effect(c,b)
-        for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b)
+        for(b in state.bursts.take(18))if(b.kind==0)art.effect(c,b,state.boats.any{abs(b.x-it.x)<46f&&abs(b.y-(it.water-15f))<34f})
         for(p in sparks)art.spark(c,p.x,p.y,p.vx,p.vy,p.life/p.total,p.color,p.size,p.water)
         c.restore()
         for(s in 0..1){
             val b=state.boats[s];val xx=s*500f+10f
             val level=(455f-b.water).coerceAtLeast(0f);val target=(455f-b.water-b.waterSurge).coerceAtLeast(0f)
             val events=state.waterNotices.filter{it.side==s&&state.time-it.at<=7f}.groupBy{Triple(it.cause,it.responsible,it.groupId)}.map{(_,list)->list.last().copy(rise=list.sumOf{it.rise.toDouble()}.toFloat(),count=list.sumOf{it.count})}.sortedByDescending{it.at}
-            art.panel(c,xx,79f,154f,30f,8f)
-            art.label(c,"WATER "+level.roundToInt()+(if(abs(b.waterSurge)>.5f)" → "+target.roundToInt() else ""),xx+77f,98f,13f,Color.WHITE,true,true)
+            val moving=abs(b.waterSurge)>.5f;val chip=if(moving)154f else 86f;art.panel(c,xx,if(moving)79f else 77f,chip,if(moving)30f else 23f,8f)
+            art.label(c,"WATER "+level.roundToInt()+(if(abs(b.waterSurge)>.5f)" → "+target.roundToInt() else ""),xx+chip*.5f,if(moving)98f else 93f,if(moving)13f else 12f,Color.WHITE,true,true)
             for((i,n) in events.take(4).withIndex()){
                 val cause=when(n.cause){1->"MISS";2->"TIDE";3->if(n.groupId>0)"BLOCK #${n.groupId}"else "BLOCK";4->"HEAVY";5->"PUMP";else->"RESET"}
                 val who=if(n.responsible in 0..1)Captains.name(state.boats[n.responsible].characterId)else "Board"
@@ -551,8 +574,9 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         if(mode=="cpu")art.label(c,if(difficulty==BotDifficulty.NORMAL)"MEDIUM"else difficulty.name,750f,59f,12f,0xffe6f5eb.toInt(),true,true)
         for(side in 0..1){val boat=state.boats[side];if(!state.practice&&boat.active&&state.cells.any{it.side==side&&it.y>boat.water-95f})art.label(c,"LOW CEILING · CLEAR A PATH",side*500f+250f,196f,12f,0xffffbf86.toInt(),true,true)}
         if(Ceiling.warning(state.time,state.practice,state.pacing)){art.label(c,"CEILING DESCENDS IN "+ceil(state.pacing.start-state.time).toInt().coerceAtLeast(1),250f,108f,15f,0xffffdda1.toInt(),true,true)}
-        for(s in 0..1)if(useNotice[s]>0f){val who=Captains.name(state.boats[s].characterId);val target=Captains.name(state.boats[1-s].characterId);val item=Item.values().getOrNull(usedKind[s]);val amount=state.boats[s].tricks.lastAmount;val msg=when(usedKind[s]){13->"METEOR SHOWER";1->"$who → $target: TIDE +%.1f".format(java.util.Locale.US,amount);2->"$who · HEAL +"+amount.toInt()+" HP";3->"$who · PUMP −%.1f".format(java.util.Locale.US,amount);8->"MINE DEPLOYED";10->"$target FROZEN · 3s";else->art.itemName(usedKind[s])+(if(item!=null&&item.duration>0f)" · "+item.duration+"s"else " ACTIVE")};val cx=250f+500f*s;art.panel(c,cx-110f,80f,220f,35f,9f);art.ability(c,cx-88f,97f,usedKind[s],true);art.label(c,msg,cx+10f,102f,14f,Color.WHITE,true,true)}
-        for(s in 0..1)if(visualTime<itemResultUntil[s]){val cx=250f+500f*s;art.panel(c,cx-128f,130f,256f,36f,8f);if(itemResultKind[s]>=0)art.ability(c,cx-107f,148f,itemResultKind[s],true);art.label(c,itemResult[s],cx+12f,153f,12f,0xffffe8ad.toInt(),true,true)}
+        // One banner per side, so the board stays visible. An aimed weapon needs none: the shot is the message.
+        for(s in 0..1)if(useNotice[s]>0f&&!Item.aimed(usedKind[s])&&!resultBanner(s)){val who=Captains.name(state.boats[s].characterId);val target=Captains.name(state.boats[1-s].characterId);val item=Item.values().getOrNull(usedKind[s]);val amount=state.boats[s].tricks.lastAmount;val msg=when(usedKind[s]){13->"METEOR SHOWER";1->"$who → $target: TIDE +%.1f".format(java.util.Locale.US,amount);2->"$who · HEAL +"+amount.toInt()+" HP";3->"$who · PUMP −%.1f".format(java.util.Locale.US,amount);8->"MINE DEPLOYED";10->"$target FROZEN · 3s";else->art.itemName(usedKind[s])+(if(item!=null&&item.duration>0f)" · "+item.duration+"s"else " ACTIVE")};val cx=250f+500f*s;art.panel(c,cx-110f,80f,220f,35f,9f);art.ability(c,cx-88f,97f,usedKind[s],true);art.label(c,msg,cx+10f,102f,14f,Color.WHITE,true,true)}
+        for(s in 0..1)if(resultBanner(s)){val cx=250f+500f*s;art.panel(c,cx-128f,80f,256f,35f,8f);if(itemResultKind[s]>=0)art.ability(c,cx-107f,97f,itemResultKind[s],true);art.label(c,itemResult[s],cx+12f,102f,12f,0xffffe8ad.toInt(),true,true)}
         // Foreground guide is not hidden by gems, effects or arena HUD.
         if(screen()=="play")for(s in 0..1)if(owns(s)&&gestures[s].active)trajectory(c,s)
         if(mode=="split"){drawControls(c,0,0f,500f);drawControls(c,1,500f,500f)}
@@ -659,9 +683,9 @@ internal class GameView(context:Context,private val mode:String,address:String,p
             art.line(c,cx,cy-10f,cx+7f,cy-2f,0xffffdfa1.toInt(),3.4f)
             art.label(c,if(!ready)"RELOADING"else if(selectedLightning[s])"DRAG LASER"else if(selectedShotgun[s])"DRAG SHOTGUN"else if(selectedDynamite[s])"DRAG DYNAMITE"else if(selectedBomb[s])"DRAG TO BOMB"else "DRAG TO SHOOT",cx,542f,if(w<600f)12f else 19f,Color.WHITE,true,true)
             if(w<600f){art.ammoSwatch(c,padX+5f,485f,49f,52f,b.ammo,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,49f,52f,7f);art.ability(c,padX+29f,505f,5,true);art.label(c,"LASER",padX+29f,532f,10f,Color.WHITE)}}
-            if(w>=600f){art.loadedAmmo(c,padX+5f,485f,b.ammo,b.next,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,100f,52f,7f);art.ability(c,padX+55f,505f,5,true);art.label(c,"LASER",padX+55f,532f,11f,Color.WHITE)}}
-            if(selectedDynamite[s]){art.panel(c,padX+5f,485f,49f,52f,7f);art.ability(c,padX+29f,505f,12,true);art.label(c,"FUSE",padX+29f,532f,10f,Color.WHITE)}
-            if(selectedShotgun[s]){art.panel(c,padX+5f,485f,49f,52f,7f);art.ability(c,padX+29f,505f,6,true);art.label(c,"SHOT",padX+29f,532f,10f,Color.WHITE)}
+            if(w>=600f){art.loadedAmmo(c,padX+5f,485f,b.ammo,b.next,selectedBomb[s],ammoPulse[s]);if(selectedLightning[s]){art.panel(c,padX+5f,485f,112f,54f,7f);art.ability(c,padX+61f,505f,5,true);art.label(c,"LASER",padX+61f,533f,13f,Color.WHITE)}}
+            if(selectedDynamite[s]){val tile=if(w<600f)49f else 112f;art.panel(c,padX+5f,485f,tile,54f,7f);art.ability(c,padX+5f+tile*.5f,505f,12,true);art.label(c,"DYNAMITE",padX+5f+tile*.5f,533f,if(w<600f)9f else 13f,Color.WHITE)}
+            if(selectedShotgun[s]){val tile=if(w<600f)49f else 112f;art.panel(c,padX+5f,485f,tile,54f,7f);art.ability(c,padX+5f+tile*.5f,505f,6,true);art.label(c,"SHOTGUN",padX+5f+tile*.5f,533f,if(w<600f)9f else 13f,Color.WHITE)}
             
         }else{
             val q=g.sample
@@ -908,4 +932,13 @@ internal class GameView(context:Context,private val mode:String,address:String,p
         syncGuest();invalidate();return true
     }
     override fun performClick():Boolean{super.performClick();return true}
+}
+
+/** Paints a stock dialog in the harbour palette; its contents and buttons keep working as before. */
+internal fun AlertDialog.harborLook():AlertDialog{
+    val d=context.resources.displayMetrics.density
+    window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(android.graphics.drawable.GradientDrawable().apply{setColor(0xff1b3350.toInt());cornerRadius=14f*d;setStroke((2.5f*d).toInt(),0xffd9a860.toInt())},(16*d).toInt()))
+    for(which in intArrayOf(AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL))getButton(which)?.setTextColor(0xffffd893.toInt())
+    val title=context.resources.getIdentifier("alertTitle","id","android");if(title!=0)findViewById<TextView>(title)?.setTextColor(0xffffd893.toInt())
+    return this
 }

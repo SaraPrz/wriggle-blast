@@ -2,7 +2,6 @@ package com.wriggleblast.game
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.SoundPool
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
@@ -17,7 +16,7 @@ internal class OriginalAudioPack(private val context:Context) {
     private data class Entry(val names:List<String>,val gain:Float,val priority:Int,val duration:Float,val stereo:Boolean,val loop:Boolean)
     private val catalog=linkedMapOf<String,Entry>()
     private val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-    private var pool:SoundPool?=null
+    private var pool:GameSoundPool?=null
     private val loaded=mutableMapOf<String,IntArray>()
     private val ready=mutableSetOf<Int>()
     private val failedSamples=mutableSetOf<Int>()
@@ -79,7 +78,7 @@ internal class OriginalAudioPack(private val context:Context) {
         if(enabled==value)return
         enabled=value
         if(!value){releasePool();return}
-        val p=SoundPool.Builder().setMaxStreams(8).setAudioAttributes(attributes).build();pool=p
+        val p=GameSoundPool(8,attributes);pool=p
         p.setOnLoadCompleteListener{sp,id,status->if(pool===sp&&status==0&&loaded.values.any{it.contains(id)})ready.add(id)else if(status!=0){failedSamples.add(id);android.util.Log.w("WriggleAudio","Original pack sample load failed: "+id)}}
         catalog.keys.filter{it.startsWith("revised_gate_")}.forEach(::load);catalog.keys.filter{it.startsWith("revised_")}.forEach(::load);core.forEach(::load)
         current.filter{it>=0}.distinct().forEach{voiceKeys(it).forEach(::load)}

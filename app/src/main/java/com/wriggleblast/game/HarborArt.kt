@@ -13,7 +13,7 @@ internal class HarborArt(private val context:android.content.Context) {
     private val uiCache=object:android.util.LruCache<UiKey,Bitmap>(4*1024*1024){override fun sizeOf(key:UiKey,value:Bitmap)=value.byteCount}
     companion object {
         private val spriteCache=object:android.util.LruCache<Int,Bitmap>(12*1024*1024){override fun sizeOf(key:Int,value:Bitmap)=value.byteCount}
-        private var sharedShards:Array<Array<Bitmap>>?=null
+        @Volatile private var sharedShards:Array<Array<Bitmap>>?=null
     }
     // Optional painted art pack. Every reader keeps its original fallback path below.
     private val assets=HarborAssets(context)
@@ -70,8 +70,9 @@ internal class HarborArt(private val context:android.content.Context) {
         d.setBounds(0,0,w,h);d.draw(Canvas(bitmap));spriteCache.put(id,bitmap);return bitmap
     }
     private val newCrew=listOf(1,6,0,4)
+    private fun artId(name:String)=context.resources.getIdentifier("harbor031_"+name,"drawable",context.packageName)
     private val artwork031=HashMap<String,Bitmap>()
-    private fun art031(name:String)=artwork031.getOrPut(name){sprite(context.resources.getIdentifier("harbor031_"+name,"drawable",context.packageName),200,200)}
+    private fun art031(name:String)=artwork031.getOrPut(name){sprite(artId(name),200,200)}
     private fun crew031(c:Canvas,id:Int,face:Int,pose:Int,time:Float,reaction:Float){
         val q=if(pose==6)1f+.045f*sin(time*13f)else if(pose==7)1f+.045f*sin(time*19f)else 1f
         c.save();c.scale(1f/q,q,0f,-30f);val bob=if(pose==6)sin(time*12f)*2.5f else sin(time*2.7f)*.7f
@@ -92,8 +93,16 @@ internal class HarborArt(private val context:android.content.Context) {
         solid(Color.WHITE);p.alpha=alpha;bitmapRect.set(l,t,r,bot);c.drawBitmap(b,null,bitmapRect,p);p.alpha=255
     }
     private var firstFrameDrawn=false
+    /** Background thread: rasterises what a match first needs mid-play, so no frame has to. */
+    private fun warmUp(){
+        for(kind in 0 until ITEM_TYPES)if(Item.valid(kind))sprite(artId("item_"+kind),200,200)
+        sprite(artId("guitar"),200,200)
+        for(id in intArrayOf(R.drawable.lagoon_hazard_0,R.drawable.lagoon_hazard_1,R.drawable.lagoon_hazard_2,R.drawable.lagoon_hazard_3))sprite(id,120,120)
+        // Only the painted path is safe here: the fallback path uses this view's shared Paint.
+        if(sharedShards==null&&(0..5).all{blockBitmap(it)!=null})sharedShards=buildShards()
+    }
     fun background(c:Canvas){
-        if(firstFrameDrawn)assets.preload()else firstFrameDrawn=true
+        if(firstFrameDrawn)assets.preload(::warmUp)else firstFrameDrawn=true
         val painted=assets.getSized("arena/arena_background.png",2000,1120)
         if(painted!=null){image(c,painted,0f,0f,1000f,560f);return}
         image(c,panorama,0f,0f,1000f,560f)
@@ -195,8 +204,14 @@ internal class HarborArt(private val context:android.content.Context) {
             dot(c,dx+direction*phase*speed*15,dy,1.3f+(1-phase)*1.2f,alpha(Color.WHITE,(1-phase)*(.25f+speed*.6f)))}
         c.restore()
     }
+    private val splashShape=Path()
     fun waterImpact(c:Canvas,x:Float,y:Float,age:Float){
         val a=(1-age).coerceIn(0f,1f)
+        // A crown of water first, then the droplets and the ring.
+        val rise=sin(age*PI).toFloat();val w=13f+age*20f
+        val q=splashShape;q.rewind();q.moveTo(x-w,y+2f)
+        for(i in 0..4){val tip=x+(i-2)*w*.52f;val high=y-rise*(if(i==2)44f else if(i%2==1)31f else 17f);q.quadTo(tip-w*.16f,y-6f*rise,tip,high);q.quadTo(tip+w*.10f,y-7f*rise,tip+w*.26f,y-4f*rise)}
+        q.lineTo(x+w,y+2f);q.close();path(c,q,alpha(0xff9be9ea.toInt(),a*.85f),alpha(0xfff2fffb.toInt(),a),1.8f)
         for(i in 0..10){val f=(i-5)/5f;val xx=x+f*age*42;val yy=y- sin(age*PI).toFloat()*(14+25*(1-abs(f)));dot(c,xx,yy,1.5f+a*1.4f,alpha(0xffdcfff7.toInt(),a*.9f))}
         solid(alpha(0xffd0fff3.toInt(),a*.65f));p.style=Paint.Style.STROKE;p.strokeWidth=1.6f;c.drawOval(x-4-age*37,y-2-age*7,x+4+age*37,y+2+age*7,p);p.style=Paint.Style.FILL
     }
@@ -276,6 +291,7 @@ internal class HarborArt(private val context:android.content.Context) {
             image(c,capBottom,484f,450f,516f,474f)
             image(c,collarClosed,484f,mid-8f,516f,mid+8f)
             image(c,seal,500f-24f,mid-24f,500f+24f,mid+24f)
+            for(yy in floatArrayOf(mid-31f,mid+31f))gateLamp(c,yy,0xffff5a48.toInt(),.55f+.45f*abs(sin(time*6f)))
         }else{
             column(pillar,MovingGate.TOP,hi,48f)
             column(pillar,lo,MovingGate.BOTTOM,48f)
@@ -285,9 +301,11 @@ internal class HarborArt(private val context:android.content.Context) {
             // Collars sit on the wall, flush with the opening, so the visible gap is the real gap.
             image(c,collar,484f,hi-14f,516f,hi+2f)
             image(c,collar,484f,lo-1.5f,516f,lo+14.5f)
+            for(yy in floatArrayOf(hi-6f,lo+6.5f))gateLamp(c,yy,if(open)0xff7df58c.toInt()else 0xffffb03a.toInt(),1f)
         }
         return true
     }
+    private fun gateLamp(c:Canvas,y:Float,color:Int,a:Float){glowSpot(c,500f,y,13f,alpha(color,.55f*a));dot(c,500f,y,4.4f,ink);dot(c,500f,y,3.2f,shade(color,.45f+.55f*a));dot(c,498.9f,y-1.1f,1f,alpha(Color.WHITE,a))}
     private val hazardSprites by lazy {arrayOf(sprite(R.drawable.lagoon_hazard_0,120,120),sprite(R.drawable.lagoon_hazard_1,120,120),sprite(R.drawable.lagoon_hazard_2,120,120),sprite(R.drawable.lagoon_hazard_3,120,120))}
     fun hazard(c:Canvas,h:Hazard,water:Float,time:Float,y:Float=h.y,angle:Float=h.angle){
         val dangerous=h.kind.damage>0
@@ -409,7 +427,7 @@ internal class HarborArt(private val context:android.content.Context) {
     fun loadedAmmo(c:Canvas,x:Float,y:Float,ammo:Int,next:Int,bomb:Boolean,pulse:Float=0f){
         ammoSwatch(c,x,y,112f,54f,ammo,bomb,pulse)
         panel(c,x+117f,y+8f,62f,42f,7f)
-        label(c,"NEXT",x+148f,y+21f,10f,cream,true,true)
+        label(c,"NEXT",x+148f,y+21f,12f,cream,true,true)
         gem(c,x+148f,y+36f,if(bomb)ammo else next,11f)
     }
     fun reward(c:Canvas,r:Reward,t:Float){
@@ -467,16 +485,55 @@ internal class HarborArt(private val context:android.content.Context) {
             }else canvas.drawBitmap(art031("tile_"+color),null,RectF(0f,0f,96f,96f),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         }}}
     }
-    fun effect(c:Canvas,b:Burst){
+    // The painted explosion re-graded to each block colour: dark smoke, saturated body, pale core.
+    private val blastTint=Array(gems.size){i->
+        val lo=shade(gems[i],.42f);val hi=glow(gems[i],.62f)
+        fun row(a:Int,b:Int):FloatArray{val k=(b-a)/255f;return floatArrayOf(k*.45f,k*.45f,k*.10f,0f,a.toFloat())}
+        val m=row(Color.red(lo),Color.red(hi))+row(Color.green(lo),Color.green(hi))+row(Color.blue(lo),Color.blue(hi))+floatArrayOf(0f,0f,0f,1f,0f)
+        ColorMatrixColorFilter(m)
+    }
+    /** One painted blast. [half] is the drawn half-size in DU; [tint] is a block colour or -1 for fire. */
+    private fun blast(c:Canvas,x:Float,y:Float,u:Float,half:Float,tint:Int=-1):Boolean{
+        val sheet=assets.getSized("fx/explosion_small_sheet.png",1536,256)?:return false
+        if(u !in 0f..1f)return true
+        solid(Color.WHITE);if(tint>=0)p.colorFilter=blastTint[tint]
+        assets.drawFrame(c,sheet,(u*6f).toInt().coerceIn(0,5),256,256,x-half,y-half,x+half,y+half,p)
+        p.colorFilter=null;return true
+    }
+    /** Tumbling fragments on simple arcs; [seed] keeps one event's pattern stable between frames. */
+    private fun chunks(c:Canvas,x:Float,y:Float,u:Float,count:Int,reach:Float,lift:Float,size:Float,seed:Int,colors:IntArray){
+        val a=(1f-u*u).coerceIn(0f,1f)
+        for(i in 0 until count){
+            val n=((seed*31+i*57)%100)/100f;val dir=(i+.5f)/count*2f-1f
+            val xx=x+dir*reach*(.55f+.45f*n)*u;val yy=y-lift*(.6f+.4f*n)*u*(2.1f-2.6f*u)
+            c.save();c.translate(xx,yy);c.rotate((seed+i*77)%360+u*(260f+n*300f)*(if(dir<0f)-1f else 1f))
+            rect(c,-size,-size*.38f,size*2f,size*.76f,alpha(ink,a),1f);rect(c,-size+.8f,-size*.38f+.8f,size*2f-1.6f,size*.76f-1.6f,alpha(colors[i%colors.size],a),.8f);c.restore()
+        }
+    }
+    private val splinters=intArrayOf(0xffd9a066.toInt(),0xffa8683f.toInt(),0xfff1cf97.toInt())
+    private val embers=intArrayOf(0xffffc857.toInt(),0xffff8a4a.toInt(),0xffffefb0.toInt())
+    private val rocks=intArrayOf(0xff8a6470.toInt(),0xff5d4553.toInt(),0xffff9a4a.toInt())
+    private val dynamitePaper=intArrayOf(0xffe0483a.toInt(),0xfff3d9a1.toInt(),0xff8f2f2c.toInt())
+    /** [onBoat] picks the wooden hull hit instead of the block-coloured match burst. */
+    fun effect(c:Canvas,b:Burst,onBoat:Boolean=false){
         when(b.kind){
-            27,28->{val duration=if(b.kind==27).74f else .55f;val u=(1f-b.ttl/duration).coerceIn(0f,1f);val f=1f-u;val radius=if(b.kind==27)96f else 48f;val rr=radius*(.12f+.88f*u);glowSpot(c,b.x,b.y,rr,alpha(0xffffb35e.toInt(),f*.72f));solid(alpha(0xffffe0a0.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=2f+5f*f;c.drawCircle(b.x,b.y,rr,p);p.style=Paint.Style.FILL;for(j in 0..11){val angle=j*PI/6+b.id*.3f;val xx=b.x+cos(angle).toFloat()*rr;val yy=b.y+sin(angle).toFloat()*rr+u*u*16f;dot(c,xx,yy,2f+5f*f,alpha(if(j%3==0)0xfffff2c4.toInt()else 0xffe98a52.toInt(),f));if(j%2==0)line(c,xx,yy,b.x+cos(angle).toFloat()*rr*.76f,b.y+sin(angle).toFloat()*rr*.76f,alpha(0xffffcc83.toInt(),f),2f)}}
+            27,28->{val duration=if(b.kind==27).74f else .55f;val u=(1f-b.ttl/duration).coerceIn(0f,1f)
+                // Dynamite goes off stick by stick; a meteor throws rock upward from the water.
+                val painted=if(b.kind==27){blast(c,b.x-34f,b.y+12f,u/.62f,62f);blast(c,b.x+36f,b.y+4f,(u-.12f)/.66f,66f);blast(c,b.x,b.y-14f,(u-.24f)/.76f,84f)}else blast(c,b.x,b.y-14f,u,60f)
+                if(painted){
+                    if(u<.16f)dot(c,b.x,b.y,(if(b.kind==27)60f else 34f)*(1f-u/.16f*.4f),alpha(0xfffff6d6.toInt(),.8f*(1f-u/.16f)))
+                    solid(alpha(0xffffe0a0.toInt(),(1f-u)*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=1.5f+4f*(1f-u);c.drawCircle(b.x,b.y,(if(b.kind==27)DYNAMITE_RADIUS else 48f)*(.2f+.8f*u),p);p.style=Paint.Style.FILL
+                    if(b.kind==27)chunks(c,b.x,b.y,u,9,104f,70f,5f,b.id,dynamitePaper)else chunks(c,b.x,b.y,u,7,62f,86f,5.5f,b.id,rocks)
+                    return
+                }
+                val f=1f-u;val radius=if(b.kind==27)96f else 48f;val rr=radius*(.12f+.88f*u);glowSpot(c,b.x,b.y,rr,alpha(0xffffb35e.toInt(),f*.72f));solid(alpha(0xffffe0a0.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=2f+5f*f;c.drawCircle(b.x,b.y,rr,p);p.style=Paint.Style.FILL;for(j in 0..11){val angle=j*PI/6+b.id*.3f;val xx=b.x+cos(angle).toFloat()*rr;val yy=b.y+sin(angle).toFloat()*rr+u*u*16f;dot(c,xx,yy,2f+5f*f,alpha(if(j%3==0)0xfffff2c4.toInt()else 0xffe98a52.toInt(),f));if(j%2==0)line(c,xx,yy,b.x+cos(angle).toFloat()*rr*.76f,b.y+sin(angle).toFloat()*rr*.76f,alpha(0xffffcc83.toInt(),f),2f)}}
             26->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
             25->{val f=(b.ttl/.38f).coerceIn(0f,1f);val col=gems[b.color.coerceIn(0,5)];for(i in -2..2){val xx=b.x+i*(6f+18f*(1-f));val yy=b.y-8f-22f*(1-f)+abs(i)*3f;line(c,xx,yy,xx+i*3f,yy-5f,alpha(glow(col,.5f),f),2.6f)};solid(alpha(cream,f*.7f));p.style=Paint.Style.STROKE;p.strokeWidth=2f*f;c.drawOval(b.x-22f,b.y-8f,b.x+22f,b.y+8f,p);p.style=Paint.Style.FILL}
             23,24->{val age=(1-b.ttl/.38f).coerceIn(0f,1f);waterImpact(c,b.x,b.y,age);if(b.kind==24){val f=1-age;glowSpot(c,b.x,b.y-8f,12f+age*38f,alpha(0xffffc078.toInt(),f*.8f));for(i in 0..5){val ang=i*PI/3;val rr=8f+age*36f;val xx=b.x+cos(ang).toFloat()*rr;val yy=b.y-8f+sin(ang).toFloat()*rr;dot(c,xx,yy,3f*f+1f,alpha(cream,f))}}}
             22->{val f=(b.ttl/.38f).coerceIn(0f,1f);for(j in 0..7){val q=j*PI/4;val rr=32f+(1-f)*30f;val xx=b.x+cos(q).toFloat()*rr;val yy=b.y+sin(q).toFloat()*rr;dot(c,xx,yy,4f*f,alpha(0xffa5f2ff.toInt(),f))}}
             21->{val f=(b.ttl/.38f).coerceIn(0f,1f);solid(alpha(0xffa5f2ff.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=2f;c.drawCircle(b.x,b.y,42f+(1-f)*18f,p);p.style=Paint.Style.FILL;label(c,"SHIELD ENDED",b.x,b.y-49f,12f,alpha(Color.WHITE,f),true,true)}
             20->{val f=(b.ttl/.38f).coerceIn(0f,1f);glowSpot(c,b.x,b.y,25f,alpha(0xffa5f2ff.toInt(),f));for(j in 0..4){val angle=j*PI*2/5;val dx=cos(angle).toFloat();val dy=sin(angle).toFloat();val rr=10f+(1-f)*30f;line(c,b.x,b.y,b.x+dx*rr,b.y+dy*rr,alpha(0xffa5f2ff.toInt(),f),2.5f);dot(c,b.x+dx*rr,b.y+dy*rr,2f,alpha(Color.WHITE,f))}}
-            0->explosion(c,b)
+            0->explosion(c,b,onBoat)
             7->{if(b.ttl>.46f){gem(c,b.x,b.y,b.color,19f);return};val t=(1f-b.ttl/.46f).coerceIn(0f,1f);val f=1f-t
                 val col=gems[b.color.coerceIn(0,5)]
                 if(t<.18f){
@@ -497,7 +554,14 @@ internal class HarborArt(private val context:android.content.Context) {
                 }
             }
             1->{val f=(b.ttl/.38f).coerceIn(0f,1f);val col=gems[b.color.coerceIn(0,5)];solid(alpha(col,f*.8f));p.style=Paint.Style.STROKE;p.strokeWidth=4f*f;c.drawCircle(b.x,b.y,10f+12f*(1-f),p);p.style=Paint.Style.FILL;dot(c,b.x,b.y,7f*f,alpha(Color.WHITE,f*.7f))}
-            2->{val f=(b.ttl/.55f).coerceIn(0f,1f);for(j in 0..7){val a=j*PI/4;val rr=10f+(1-f)*55f;val xx=b.x+cos(a).toFloat()*rr;val yy=b.y+sin(a).toFloat()*rr;dot(c,xx,yy,4f*f,alpha(cream,f))};val radius=12f+(1-f)*BOMB_RADIUS;solid(alpha(0xffffcd78.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=5f*f;c.drawCircle(b.x,b.y,radius,p);p.style=Paint.Style.FILL;glowSpot(c,b.x,b.y,32f+35f*(1-f),alpha(0xffffa657.toInt(),f*.7f))}
+            2->{val f=(b.ttl/.55f).coerceIn(0f,1f)
+                if(blast(c,b.x,b.y,1f-f,BOMB_RADIUS)){
+                    // One round thump: white flash, a ring at the real blast radius, black casing.
+                    val u=1f-f;if(u<.18f)dot(c,b.x,b.y,40f*(1f-u*2f),alpha(Color.WHITE,.85f*(1f-u/.18f)))
+                    solid(alpha(0xffffcd78.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=5f*f;c.drawCircle(b.x,b.y,BOMB_RADIUS*(.35f+.65f*min(1f,u*1.7f)),p);p.style=Paint.Style.FILL
+                    chunks(c,b.x,b.y,u,6,BOMB_RADIUS,46f,4f,b.id,embers);return
+                }
+                for(j in 0..7){val a=j*PI/4;val rr=10f+(1-f)*55f;val xx=b.x+cos(a).toFloat()*rr;val yy=b.y+sin(a).toFloat()*rr;dot(c,xx,yy,4f*f,alpha(cream,f))};val radius=12f+(1-f)*BOMB_RADIUS;solid(alpha(0xffffcd78.toInt(),f));p.style=Paint.Style.STROKE;p.strokeWidth=5f*f;c.drawCircle(b.x,b.y,radius,p);p.style=Paint.Style.FILL;glowSpot(c,b.x,b.y,32f+35f*(1-f),alpha(0xffffa657.toInt(),f*.7f))}
             3->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
             8->{val f=(b.ttl/.38f).coerceIn(0f,1f);for(j in -2..2)line(c,b.x+j*3f,b.y,b.x+j*13f*(1-f),b.y-18f*(1-f),alpha(gold,f),2f)}
             10->waterImpact(c,b.x,b.y,(1-b.ttl/.38f).coerceIn(0f,1f))
@@ -511,23 +575,27 @@ internal class HarborArt(private val context:android.content.Context) {
         }
     }
 
-    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f,lean:Float=0f,hitPulse:Float=0f,bomb:Boolean=false,motion:CaptainMotion?=null,characterId:Int=side,lightning:Boolean=false,barrelScale:Float=1f,weaponKind:Int=if(lightning)5 else if(bomb)0 else 14,afloat:Boolean=true){
+    fun character(c:Canvas,side:Int,x:Float,y:Float,aim:Float,ammo:Int,time:Float,zoom:Float=1f,hit:Boolean=false,charge:Float=0f,recoil:Float=0f,lean:Float=0f,hitPulse:Float=0f,bomb:Boolean=false,motion:CaptainMotion?=null,panic:Float=0f,characterId:Int=side,lightning:Boolean=false,barrelScale:Float=1f,weaponKind:Int=if(lightning)5 else if(bomb)0 else 14,afloat:Boolean=true){
         c.save();c.translate(x,y);c.scale(zoom,zoom)
-        if(afloat)oval(c,-38f,8f,76f,11f,0x4423425c)
         val tilt=motion?.tilt?:0f;val heave=motion?.heave?:sin(time*2.1f+side)*.8f
         val pose=motion?.pose?:0;val reaction=motion?.reaction?:0f
         val blink=(time+side*1.31f)%4.7f in 4.5f..4.69f
-        val face=when{pose==8->7;pose==9->6;pose==4->3;pose==6||pose==5->2;pose==2->4;pose==3->5;hit->3;blink->1;else->0}
+        val face=when{pose==8->7;pose==9->6;pose==4->3;pose==6||pose==5->2;pose==2->4;pose==3->5;hit->3;panic>.35f->6;blink->1;else->0}
         val custom=hasCustomCaptain(characterId)
         val boatBack=if(custom)boatArt(characterId,false) else null
         val boatFront=if(custom)boatArt(characterId,true) else null
         val useAsset=boatBack!=null&&boatFront!=null&&characterSheet(characterId)!=null
         // The painted crew only looks right; in a match the right-hand captain faces the rival.
         val mirror=useAsset&&motion!=null&&side==1
+        if(afloat){
+            oval(c,-38f,8f,76f,11f,0x4423425c)
+            // Broken, darkened reflection: the hull again, squashed, in three drifting slices.
+            if(boatFront!=null)for(i in 0..2){c.save();c.clipRect(-70f,9f+i*6f,70f,14.4f+i*6f);c.translate(sin(time*2.3f+i*1.9f)*(1.2f+i),0f);c.scale(1f,-.5f,0f,8f);image(c,boatFront,-64f,-48f,64f,32f,72-i*18);c.restore()}
+        }
         c.save();c.translate(0f,heave);c.rotate(tilt,0f,-9f)
         if(useAsset&&boatBack!=null&&boatFront!=null){
             image(c,boatBack,-64f,-48f,64f,32f)
-            captainLayer(c,characterId,stance(characterId,side,aim,mirror,time,motion!=null),-25f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction,true,mirror)
+            captainLayer(c,characterId,stance(characterId,side,aim,mirror,time,motion!=null)+brace(aim,charge,recoil,pose,panic,time),-25f,(motion?.bodyLean?:-lean*2f),face,pose,time,reaction,true,mirror,if(motion!=null)side else -1,charge,panic)
             image(c,boatFront,-64f,-48f,64f,32f)
         }else{
             boatLayer(c,characterId,0f,0f)
@@ -624,6 +692,13 @@ internal class HarborArt(private val context:android.content.Context) {
         }
         line(c,-35f,12f,30f,12f,shade(hull,.8f),1.6f);c.restore()
     }
+    /** Lean away from the muzzle as power builds, get shoved back by the shot, tremble when flooded. */
+    private fun brace(aim:Float,charge:Float,recoil:Float,pose:Int,panic:Float,time:Float):Float{
+        val away=-cos(aim*PI.toFloat()/180f)
+        return away*(charge.coerceIn(0f,1f)*1.6f+(if(pose==3)recoil*2f else 0f))+(if(panic>0f)sin(time*38f)*panic*.7f else 0f)
+    }
+    // Per side: the key pose on screen, the one it replaced, and when. Used for a short dissolve.
+    private val shownFrame=IntArray(2);private val oldFrame=IntArray(2);private val changedAt=FloatArray(2){-1f}
     private val stanceX=FloatArray(2)
     private val stanceAt=FloatArray(2)
     // Half-widths of the drawn busts. Drawn size plus step stays within 2 units of the 36-unit reach of
@@ -639,19 +714,27 @@ internal class HarborArt(private val context:android.content.Context) {
         return stanceX[i]
     }
     private fun captainFrame(face:Int)=when(face){2->3;3,6,7->2;4,5->1;else->0}
-    private fun captainLayer(c:Canvas,side:Int,x:Float,y:Float,tilt:Float,face:Int,pose:Int,time:Float,reaction:Float,useAsset:Boolean,mirror:Boolean=false){
+    private fun captainLayer(c:Canvas,side:Int,x:Float,y:Float,tilt:Float,face:Int,pose:Int,time:Float,reaction:Float,useAsset:Boolean,mirror:Boolean=false,live:Int=-1,charge:Float=0f,panic:Float=0f){
         c.save();c.translate(x,y);c.rotate(tilt)
         if(useAsset){
             val sheet=characterSheet(side)
             if(sheet!=null){
                 val q=if(pose==6)1f+.045f*sin(time*13f)else if(pose==7)1f+.045f*sin(time*19f)else 1f
-                val bob=if(pose==6)sin(time*12f)*2.5f else sin(time*2.7f)*.7f
+                val bob=if(pose==6)sin(time*12f)*2.5f else sin(time*2.7f)*.7f-panic*abs(sin(time*9f))*1.6f
                 // A short squash on fire, hit, repair and cheer softens the cut between key poses.
                 val pop=if(pose in 3..6)1f+.04f*reaction.coerceIn(0f,1f)else 1f
-                c.save();c.scale((if(mirror)-1f else 1f)*pop/q,q/pop,0f,12f)
+                val breath=1f+.012f*sin(time*2.7f)-.05f*charge.coerceIn(0f,1f) // sinks into the shot while charging
+                c.save();c.scale((if(mirror)-1f else 1f)*pop/q/breath,q/pop*breath,0f,12f)
                 solid(Color.WHITE)
+                val frame=captainFrame(face)
+                if(live in 0..1){
+                    if(frame!=shownFrame[live]){oldFrame[live]=shownFrame[live];shownFrame[live]=frame;changedAt[live]=time}
+                    val f=(time-changedAt[live])/.09f
+                    // The old pose fades over the new one, so the figure never turns see-through.
+                    if(f in 0f..1f&&changedAt[live]>=0f){assets.drawFrame(c,sheet,frame,192,192,-42.1f,-67.8f+bob,42.1f,16.4f+bob,p);assets.drawFrame(c,sheet,oldFrame[live],192,192,-42.1f,-67.8f+bob,42.1f,16.4f+bob,p,(255*(1f-f)).toInt());c.restore();c.restore();return}
+                }
                 // Feet of the bust sit behind the front gunwale instead of floating above it.
-                assets.drawFrame(c,sheet,captainFrame(face),192,192,-42.1f,-67.8f+bob,42.1f,16.4f+bob,p)
+                assets.drawFrame(c,sheet,frame,192,192,-42.1f,-67.8f+bob,42.1f,16.4f+bob,p)
                 c.restore();c.restore();return
             }
         }
@@ -842,29 +925,23 @@ internal class HarborArt(private val context:android.content.Context) {
         path(c,poly(-140f,6f,-165f,-19f,-118f,-13f,-130f,-42f,-85f,-22f,0f,-33f,85f,-22f,130f,-42f,118f,-13f,165f,-19f,140f,6f,158f,33f,103f,28f,0f,45f,-103f,28f,-158f,33f),0xffe6a544.toInt(),0xff55403a.toInt(),3f)
         rect(c,-147f,-28f,294f,91f,0xff1a3b54.toInt(),26f);rect(c,-141f,-22f,282f,79f,0xff397c92.toInt(),22f);label(c,"WRIGGLE",0f,8f,40f,0xffe5fcff.toInt(),true,true);label(c,"BLAST!",0f,52f,58f,0xffffd260.toInt(),true,true);for(sign in -1..1 step 2){dot(c,sign*146f,14f,12f,0xfff9cd76.toInt());dot(c,sign*146f,14f,6f,0xffdf8b53.toInt())};c.restore()
     }
-    private val itemSprites by lazy{Array(ITEM_TYPES){kind->Bitmap.createBitmap(84,84,Bitmap.Config.ARGB_8888).also{bm->val c=Canvas(bm);c.translate(42f,42f);c.scale(2.6f,2.6f);paintItem(c,kind)}}}
+    // Shape as well as colour says who an item affects: diamond = you aim it, disc = helps you, spiked = hits the rival.
+    private val aimedToken=poly(0f,-1.42f,1.42f,0f,0f,1.42f,-1.42f,0f)
+    private val rivalToken=Path().apply{for(i in 0..19){val a=i*PI/10-PI/2;val rr=if(i%2==0)1.32f else 1.02f;val x=cos(a).toFloat()*rr;val y=sin(a).toFloat()*rr;if(i==0)moveTo(x,y)else lineTo(x,y)};close()}
+    private fun token(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean,r:Float){
+        val target=Item.values()[kind].target;val a=if(active)1f else .45f
+        val fill=when(target){"Aimed"->0xffe39a35.toInt();"Self"->0xff43a56b.toInt();else->0xffb2467a.toInt()}
+        c.save();c.translate(x,y);c.scale(r,r)
+        when(target){
+            "Self"->{dot(c,0f,0f,1.16f,alpha(ink,a));dot(c,0f,0f,1.04f,alpha(fill,a));dot(c,0f,0f,.86f,alpha(glow(fill,.72f),a))}
+            else->{val q=if(target=="Aimed")aimedToken else rivalToken;path(c,q,alpha(ink,a));c.scale(.9f,.9f);path(c,q,alpha(fill,a));c.scale(.82f,.82f);path(c,q,alpha(glow(fill,.72f),a))}
+        }
+        c.restore()
+    }
     fun ability(c:Canvas,x:Float,y:Float,kind:Int,active:Boolean,radius:Float=14f){
         if(!Item.valid(kind))return
+        token(c,x,y,kind,active,radius*.88f)
         val sprite=art031("item_"+kind);solid(Color.WHITE);p.alpha=if(active)255 else 112;bitmapRect.set(x-radius,y-radius,x+radius,y+radius);c.drawBitmap(sprite,null,bitmapRect,p);p.alpha=255
-    }
-    private fun paintItem(c:Canvas,kind:Int){
-        val color=itemColor(kind);val dark=0xff253746.toInt();val light=glow(color,.55f)
-        when(kind){
-            0->{ellipse(c,-12f,-9f,24f,23f,0xff556679.toInt(),dark);oval(c,-8f,-5f,7f,4f,0xffbbcbd4.toInt());rect(c,-3f,-13f,7f,6f,0xffb89962.toInt(),2f);bez(c,0xffdaa85c.toInt(),2.5f){moveTo(0f,-13f);quadTo(5f,-17f,9f,-12f)};dot(c,10f,-12f,3.8f,0xffffba5d.toInt());dot(c,10f,-12f,1.8f,Color.WHITE)}
-            1->{path(c,Path().apply{moveTo(-14f,7f);quadTo(-8f,-11f,0f,-2f);quadTo(4f,3f,9f,-9f);quadTo(17f,-3f,12f,9f);quadTo(0f,16f,-14f,7f);close()},color,dark,2f);bez(c,light,2.6f){moveTo(-11f,6f);quadTo(-5f,0f,0f,5f);quadTo(6f,9f,11f,3f)};path(c,poly(0f,-15f,7f,-7f,3f,-7f,3f,1f,-3f,1f,-3f,-7f,-7f,-7f),0xfff7f5de.toInt(),dark,1.2f)}
-            2->{rect(c,-13f,-8f,26f,20f,dark,5f);rect(c,-11f,-6f,22f,16f,0xfff7e9d8.toInt(),4f);rect(c,-5f,-12f,10f,6f,dark,2f);rect(c,-3f,-11f,6f,4f,light,1f);rect(c,-3f,-4f,6f,13f,color,1f);rect(c,-7f,0f,14f,5f,color,1f)}
-            3->{rect(c,-12f,-7f,20f,20f,dark,4f);rect(c,-10f,-5f,16f,16f,color,3f);rect(c,-6f,-13f,7f,8f,dark,2f);rect(c,-11f,-14f,17f,4f,light,2f);bez(c,dark,6f){moveTo(6f,-1f);quadTo(15f,-1f,13f,6f)};bez(c,light,2.5f){moveTo(6f,-1f);quadTo(15f,-1f,13f,6f)};path(c,poly(13f,7f,16f,12f,13f,15f,10f,12f),0xff7cddf5.toInt(),dark,1f)}
-            4->{path(c,Path().apply{moveTo(0f,-14f);quadTo(7f,-9f,13f,-8f);lineTo(11f,3f);quadTo(8f,12f,0f,15f);quadTo(-8f,12f,-11f,3f);lineTo(-13f,-8f);quadTo(-7f,-9f,0f,-14f);close()},color,dark,2.2f);path(c,poly(0f,-9f,8f,-5f,6f,5f,0f,10f),light);line(c,-5f,-4f,-5f,3f,Color.WHITE,2f)}
-            5->{rect(c,-14f,-4f,17f,10f,dark,3f);rect(c,-12f,-2f,13f,6f,0xff7897b3.toInt(),2f);rect(c,-9f,5f,6f,7f,dark,2f);rect(c,1f,-6f,5f,14f,color,2f);line(c,7f,1f,15f,1f,color,6f);line(c,7f,1f,15f,1f,Color.WHITE,2f)}
-            6->{c.save();c.rotate(-24f);rect(c,-10f,-5f,24f,7f,dark,2f);rect(c,-2f,-4f,15f,3f,0xffa9b7c1.toInt(),1f);rect(c,-2f,3f,15f,4f,dark,1f);path(c,poly(-12f,-4f,-3f,-4f,-4f,6f,-11f,11f,-15f,6f),color,dark,1.6f);rect(c,0f,3f,6f,5f,light,1f);c.restore()}
-            7->{path(c,poly(-8f,0f,-15f,-10f,-15f,10f),shade(color,.72f),dark,2f);ellipse(c,-11f,-9f,26f,20f,color,dark);path(c,poly(-5f,-7f,0f,-15f,6f,-8f),shade(color,.8f),dark,1.5f);oval(c,2f,-5f,7f,7f,Color.WHITE);dot(c,7f,-2f,2.2f,dark);path(c,poly(4f,5f,13f,3f,11f,8f),dark);path(c,poly(7f,4f,9f,7f,11f,3f),Color.WHITE)}
-            8->{for(i in 0..7){val q=i*PI/4;val dx=cos(q).toFloat();val dy=sin(q).toFloat();line(c,dx*7f,dy*7f,dx*13f,dy*13f,dark,5f);dot(c,dx*13f,dy*13f,2.5f,color)};ellipse(c,-10f,-10f,20f,20f,0xff6b637f.toInt(),dark);oval(c,-5f,-6f,6f,4f,0xffbab4ce.toInt());rect(c,-4f,-11f,8f,5f,dark,2f);dot(c,0f,-9f,2.8f,0xffff775a.toInt());dot(c,-1f,-10f,1.1f,Color.WHITE)}
-            9->{bez(c,dark,6f){moveTo(-12f,-4f);quadTo(-10f,-12f,7f,-8f)};bez(c,color,3.5f){moveTo(-12f,-4f);quadTo(-10f,-12f,7f,-8f)};path(c,poly(5f,-14f,14f,-6f,4f,-1f),color,dark,1.4f);bez(c,dark,6f){moveTo(12f,4f);quadTo(10f,12f,-7f,8f)};bez(c,light,3.5f){moveTo(12f,4f);quadTo(10f,12f,-7f,8f)};path(c,poly(-5f,14f,-14f,6f,-4f,1f),light,dark,1.4f)}
-            10->{for(i in 0..2){val q=i*PI/3;val dx=cos(q).toFloat();val dy=sin(q).toFloat();line(c,-dx*13f,-dy*13f,dx*13f,dy*13f,dark,5f);line(c,-dx*12f,-dy*12f,dx*12f,dy*12f,color,3f);for(sign in -1..1 step 2){line(c,dx*sign*8f,dy*sign*8f,dx*sign*4f-dy*5f,dy*sign*4f+dx*5f,light,2f);line(c,dx*sign*8f,dy*sign*8f,dx*sign*4f+dy*5f,dy*sign*4f-dx*5f,light,2f)}};dot(c,0f,0f,4f,Color.WHITE)}
-            12->{for(i in -1..1){rect(c,i*7f-4f,-11f,8f,23f,dark,3f);rect(c,i*7f-2.8f,-9f,5.6f,19f,0xffdb5244.toInt(),2f);line(c,i*7f-1.6f,-7f,i*7f-1.6f,8f,0xffffa28b.toInt(),1.2f)};rect(c,-13f,-3f,26f,5f,0xffe8cb85.toInt(),1f);bez(c,dark,2f){moveTo(0f,-11f);quadTo(3f,-19f,9f,-13f)};dot(c,10f,-13f,3f,0xffffbd5e.toInt())}
-            13->{path(c,poly(-4f,-13f,-12f,2f,-10f,11f,4f,15f,13f,6f,11f,-4f,5f,-7f,9f,-17f,0f,-9f),0xffffa74b.toInt(),dark,1.8f);ellipse(c,-8f,-2f,19f,17f,0xff735464.toInt(),dark);oval(c,-3f,1f,5f,4f,0xffc7a7a5.toInt());dot(c,5f,8f,2.4f,0xff493d51.toInt())}
-            11->{path(c,poly(-14f,-6f,-6f,-14f,1f,-8f,-5f,-2f,10f,-2f,10f,-8f,16f,0f,10f,8f,10f,2f,-4f,2f,1f,9f,-6f,14f,-14f,6f),color,dark,1.8f);dot(c,-9f,0f,3f,light)}
-        }
     }
     fun spark(c:Canvas,x:Float,y:Float,vx:Float,vy:Float,life:Float,color:Int,size:Float,water:Boolean){
         val a=life.coerceIn(0f,1f)
@@ -979,15 +1056,10 @@ internal class HarborArt(private val context:android.content.Context) {
         line(c,-10f,-10f,10f,8f,0xffdca16a.toInt(),1.2f);line(c,10f,-10f,-10f,8f,0xffdca16a.toInt(),1.2f);dot(c,0f,0f,8f,navy);dot(c,0f,0f,6.6f,gold);label(c,"!",0f,4f,12f,navy)
         c.restore()
     }
-    fun explosion(c:Canvas,b:Burst){
-        val sheet=assets.getSized("fx/explosion_small_sheet.png",1536,256)
-        if(sheet!=null){
-            val u=(1f-b.ttl/.38f).coerceIn(0f,1f)
-            val frame=(u*6f).toInt().coerceIn(0,5)
-            solid(Color.WHITE)
-            assets.drawFrame(c,sheet,frame,256,256,b.x-64f,b.y-64f,b.x+64f,b.y+64f,p)
-            return
-        }
+    fun explosion(c:Canvas,b:Burst,onBoat:Boolean=false){
+        val u=(1f-b.ttl/.38f).coerceIn(0f,1f)
+        if(onBoat){if(blast(c,b.x,b.y,u,64f)){chunks(c,b.x,b.y,u,7,56f,58f,4.6f,b.id,splinters);return}}
+        else if(blast(c,b.x,b.y,u,46f,b.color.coerceIn(0,5)))return // smaller: the shattering blocks are the main event
         val a=(b.ttl/.38f).coerceIn(0f,1f);val t=1-a;val col=gems[b.color.coerceIn(0,5)]
         if(a>.45f)glowSpot(c,b.x,b.y,10f+t*30f,alpha(col,a*.68f))
         for(i in 0..5){val ang=i*PI/3+b.x*.013;val d=4+t*19;val x=b.x+cos(ang).toFloat()*d;val y=b.y+sin(ang).toFloat()*d
@@ -1065,7 +1137,7 @@ internal class HarborArt(private val context:android.content.Context) {
         }else rect(c,x+301,7f,40f,32f,if(weaponKind==14)0xff385269.toInt()else 0xff9a713b.toInt(),6f)
         if(weaponKind==14)gem(c,x+321,20f,b.ammo,15f+ammoPulse)else ability(c,x+321,19f,weaponKind,true,15f)
         gem(c,x+355,20f,if(weaponKind!=14)b.ammo else b.next,9f)
-        label(c,when(weaponKind){12->"FUSE";6->"SHOT";5->"LASER";0->"BOMB";else->"NOW"},x+321,39f,9f,cream,true,true);label(c,if(weaponKind==14)"NEXT"else "BASE",x+355,39f,8f,cream,true,true)
+        label(c,when(weaponKind){12->"FUSE";6->"SHOT";5->"LASER";0->"BOMB";else->"NOW"},x+321,40f,11f,cream,true,true);label(c,if(weaponKind==14)"NEXT"else "BASE",x+355,40f,10f,cream,true,true)
         val held=b.heldKinds()
         // Public read-only inventory; no hidden mystery crate contents.
         for(k in 0 until DISTINCT_ITEM_CAP){val kind=held.getOrNull(k);val xx=x+369f+k*24.8f
@@ -1086,9 +1158,9 @@ internal class HarborArt(private val context:android.content.Context) {
             }
         }
         val q=b.tricks
-        val effects=listOf("S" to b.shieldTime,"R" to q.reverseTime,"F" to q.freezeTime,"P" to q.fishTime,"M" to (if(q.minePhase==MinePhase.TRIGGERED||q.minePhase==MinePhase.FLOATING)q.mineTime else 0f)).filter{it.second>0f}
+        val effects=listOf("SHIELD " to b.shieldTime,"REVERSED " to q.reverseTime,"FROZEN " to q.freezeTime,"FISH " to q.fishTime,"MINE " to (if(q.minePhase==MinePhase.TRIGGERED||q.minePhase==MinePhase.FLOATING)q.mineTime else 0f)).filter{it.second>0f}
         if(effects.isNotEmpty()){val status=effects.joinToString("  "){(name,seconds)->name+ceil(seconds).toInt()+"s"}
-            label(c,status,x+210f,39f,if(effects.size>4)7.6f else 10f,0xffd5faff.toInt(),true,true)
+            label(c,status,x+206f,40f,if(effects.size>2)8.5f else 11f,0xffd5faff.toInt(),true,true)
         }
     }
     fun meter(c:Canvas,x:Float,y:Float,w:Float,amount:Float){rect(c,x,y,w,8f,ink,4f);val a=amount.coerceIn(0f,1f);if(a>0f){solid(Color.WHITE);p.shader=LinearGradient(x,y,x+w,y,intArrayOf(0xff76db6a.toInt(),0xffffc94a.toInt(),0xffee5149.toInt()),null,Shader.TileMode.CLAMP);c.drawRoundRect(x+1,y+1,x+1+(w-2)*a,y+7,3f,3f,p);p.shader=null}}
