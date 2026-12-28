@@ -75,9 +75,9 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.homeBackdrop(c,t)
         art.title(c,282f,83f,1.52f)
         art.wake(c,295f,396f,t,.35f)
-        art.character(c,0,295f,400f+sin(t*3)*2.5f,57f,0,t,2.3f,characterId=captain(0))
+        art.character(c,0,295f,400f+sin(t*3)*2.5f,57f,0,t,2.15f,characterId=captain(0))
         art.menuPill(c,144f,435f,302f,47f,Captains.name(captain(0))+"  ·  CHANGE CAPTAIN",0xff3f7180.toInt(),17f)
-        art.panel(c,531f,46f,451f,443f,22f)
+        art.panel(c,531f,46f,451f,460f,22f)
         art.label(c,"CHOOSE YOUR RIVAL",758f,79f,20f,0xfffff1cb.toInt(),true,true)
         for(i in 0..2)art.menuPill(c,552f+i*137f,93f,128f,47f,levelNames[i],if(i==level)0xffc59146.toInt()else 0xff375c72.toInt(),17f)
         art.label(c,levelInfo[level],758f,163f,16f,0xffd5e7db.toInt(),true,true)
@@ -85,8 +85,8 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.menuPill(c,552f,287f,195f,63f,"MULTIPLAYER",0xff457e95.toInt(),19f)
         art.menuPill(c,761f,287f,195f,63f,"PRACTICE HARBOR",0xff648d63.toInt(),20f)
         art.menuPill(c,552f,365f,195f,58f,"BOARD GALLERY",0xff3f777b.toInt(),17f)
-        art.menuPill(c,761f,365f,195f,58f,"MUSIC  ♫",0xff665c8c.toInt(),19f);art.label(c,audio?.selectedTrackName()?.take(25)?:"Choose a track",858f,420f,10f,Color.WHITE,true,true)
-        art.menuPill(c,552f,436f,404f,43f,"SETTINGS",0xff36566a.toInt(),17f);art.label(c,audio?.styleName()?:"Audio unavailable",758f,495f,11f,Color.WHITE,true,true)
+        art.menuPill(c,761f,365f,195f,58f,"MUSIC  ♫",0xff665c8c.toInt(),19f);art.label(c,audio?.selectedTrackName()?.let{if(it.length>28)it.take(27).trimEnd()+"…"else it}?:"Choose a track",858f,414f,10f,Color.WHITE,true,true)
+        art.menuPill(c,552f,436f,404f,43f,"SETTINGS",0xff36566a.toInt(),17f);art.label(c,audio?.styleName()?:"Audio unavailable",758f,494f,11f,Color.WHITE,true,true)
         art.menuPill(c,34f,502f,223f,43f,"ITEM GUIDE",0xff36566a.toInt(),16f)
         art.menuPill(c,270f,502f,240f,43f,"SOUND STUDIO",0xff397e83.toInt(),16f)
         c.restore();markRendered("render menu roster=0 captain0=${captain(0)} captain1=${captain(1)} level=$level");postInvalidateDelayed(33)
@@ -95,7 +95,7 @@ private class HarborMenu(context:Context,private val audio:DuelAudio?,private va
         art.panel(c,30f,20f,940f,520f,20f);art.label(c,"CHOOSE YOUR CAPTAINS",500f,52f,30f,Color.WHITE,true,true)
         art.button(c,60f,66f,170f,44f,"PLAYER 1",0xff397e83.toInt(),editing==0);art.button(c,240f,66f,170f,44f,"PLAYER 2",0xff397e83.toInt(),editing==1)
         for((index,id) in rosterIds().withIndex()){val x=62f+(index%4)*144f;val y=130f+(index/4)*158f;art.button(c,x,y,134f,145f,"",0xff416571.toInt(),captain(editing)==id);art.badgePortrait(c,id,x+67f,y+58f,38f);art.label(c,Captains.name(id),x+67f,y+120f,17f,Color.WHITE,true,true)}
-        val id=captain(editing);art.panel(c,650f,130f,285f,303f,14f);art.label(c,Captains.name(id),792f,161f,26f,Color.WHITE,true,true);art.character(c,editing,792f,355f+sin(t*3)*2f,65f,0,t,1.95f,characterId=id);art.label(c,"Equal abilities · unique style",792f,411f,14f,Color.WHITE)
+        val id=captain(editing);art.panel(c,650f,130f,285f,303f,14f);art.label(c,Captains.name(id),792f,161f,26f,Color.WHITE,true,true);art.character(c,editing,792f,355f+sin(t*3)*2f,65f,0,t,1.95f,characterId=id,afloat=false);art.label(c,"Equal abilities · unique style",792f,411f,14f,Color.WHITE)
         art.button(c,62f,458f,285f,48f,if(legacyRoster)"NEW CAPTAINS"else "LEGACY CAPTAINS",0xff517a8a.toInt());art.button(c,650f,458f,135f,48f,"RANDOM",0xff517a8a.toInt());art.button(c,797f,458f,138f,48f,"DONE",0xff5d9c72.toInt())
     }
     override fun onTouchEvent(e:MotionEvent):Boolean{
