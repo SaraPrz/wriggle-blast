@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wriggle Blast captain concepts</title>
+<meta name="claude:search" content="Interactive concept sheet for Wriggle Blast, an arcade puzzle-duel game. Compare three original character directions (harbour junk, tide-pool softies and disreputable seabirds) in a mock game scene, play every reaction, change the aim and see them beside the current captains. Bold cartoon drawings over a painted harbour.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#0e5f6b,#07333b);--bg:light-dark(#fffaf0,#0c2027);--ink:light-dark(#17303a,#f3ecdc);--sun:#ffc64a;--red:#e2573f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(28px,4vw,40px)}h3{font-size:24px}p{margin:.5em 0;max-width:66ch}
+.band{padding:clamp(24px,4vw,56px) max(4vw,16px)}.in{max-width:1200px;margin:auto}.sea{background:var(--sea);color:#fff8e6}
+svg{display:block;width:100%;height:auto}#stage{border-radius:14px;overflow:hidden;background:#7fc4ea}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+button{font:800 16px Nunito,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:2px solid #ffffff66;background:#0003;color:#fff8e6;cursor:pointer}
+button[aria-pressed=true]{background:var(--sun);border-color:var(--sun);color:#2a1c05}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+label{display:flex;align-items:center;gap:12px;font-weight:800;flex:1 1 240px}input{flex:1;accent-color:var(--sun);height:44px}
+#cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr));gap:26px 18px;margin-top:20px}#cast h3{margin-top:6px}#cast p{margin:4px 0;font-size:16px;line-height:1.4}
+#cast svg{background:#8fd0ea;border-radius:14px}
+#size{background:#8fd0ea;border-radius:14px;margin-top:16px}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px;margin-top:18px}.three p{font-size:16px}.pick{color:light-dark(#b23a24,#ff9b84);font-weight:800}
+</style></head><body>
+<header class="band sea"><div class="in"><h1>Pick a new crew for Wriggle Blast</h1>
+<p>Three original directions, drawn over the game’s real arena, boats and weapon. These are my concept sketches, not game screenshots and not final art.</p>
+<div class="row" id="sets"></div><svg id="stage" viewBox="0 0 1000 560" role="img" aria-label="Mock game scene with two concept captains aiming at each other"></svg>
+<div class="row" id="poses"></div><div class="row"><label for="aim">Aim <input id="aim" type="range" min="12" max="88" value="52"></label><button id="next">Next captain</button></div></div></header>
+<section class="band"><div class="in"><h2 id="ct"></h2><p id="cp"></p><div id="cast"></div></div></section>
+<section class="band sea"><div class="in"><h2>Next to today’s captains</h2><p>The first two are in the game now; all are drawn at the same scale. The outline and the eyes should still read at a glance.</p><svg id="size" viewBox="-10 -24 900 154" role="img" aria-label="Current and concept captains at playing size"></svg></div></section>
+<section class="band"><div class="in"><h2>How they compare</h2><div class="three">
+<div><h3>Harbour junk</h3><p class="pick">My recommendation</p><p>Soft creatures living in lost objects. The object gives each captain an outline nobody can confuse, and the lids, corks and hats fly off for free comedy.</p><p>All ten names finally mean something. The hard shells are cheap to animate because they stay in one piece.</p><p>Risk: ten different objects need one firm hand on style.</p></div>
+<div><h3>Tide-pool softies</h3><p>Boneless sea creatures whose whole body is the expression. The stretchiest and most physical of the three.</p><p>Closest to the harbour setting, with real tentacles for holding weapons.</p><p>Risk: sea creatures are common in games, and soft bodies need the most drawn frames.</p></div>
+<div><h3>Disreputable seabirds</h3><p>Birds with terrible manners and enormous beaks. The driest humour, and the easiest to tell a joke with.</p><p>Every beak points at the rival, so aim is always clear.</p><p>Risk: beaks compete with the barrel at low aim, and ten birds look more alike than ten objects.</p></div></div>
+<p>In every direction the ten captain slots, saved choices, cannon position and hit area stay as they are. Bodies stay within 38 units of the boat’s centre, the limit Build 134 already uses.</p></div></section>
+<script src="rig.js"></script><script>{
+const $=i=>document.getElementById(i),NAMES=['Pip','Boo','Mochi','Dizzy','Puck','Luna','Inky','Puddle','Tenta','Pebble'];
+const INFO={junk:['Harbour junk','Ten things that fell off a boat, each with somebody still living inside.'],soft:['Tide-pool softies','Four of the ten, enough to judge the direction.'],bird:['Disreputable seabirds','Four of the ten, enough to judge the direction.']};
+const ACTS=[['idle','Idle'],['aim','Aim'],['windup','Wind up'],['fire','Fire'],['hurt','Hurt'],['panic','Water rising'],['cheer','Victory'],['defeat','Defeat'],['sink','Sinking']];
+let set='junk',a=0,act='idle',aim=52;const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const ids=()=>Object.keys(SETS[set]),im=(f,x,y,w,h,e='')=>`<image href="art/${f}" x="${x}" y="${y}" width="${w}" height="${h}" ${e}/>`;
+const COL=['red','violet','gold','blue','green'],MAP=['0011  2233','001 2 2 33',' 01 2   34','  1     4 '];
+const blocks=[0,500].map(o=>MAP.map((r,y)=>[...r].map((c,x)=>c==' '?'':im(COL[c]+'.png',o+62+x*38+(y%2)*19-29,64+y*33-29,58,58)).join('')).join('')).join('');
+const back=im('arena.jpg',0,0,1000,560)+blocks+[...Array(5)].map((_,i)=>im('pillar.png',489.5,43+i*28,20.5,28.5)).join('')+[...Array(6)].map((_,i)=>im('pillar.png',489.5,306+i*28,20.5,28.5)).join('')+E(500,183,5,5,'#7df58c',2)+E(500,306,5,5,'#7df58c',2)+`<g opacity=".93">`+[0,1,2,3].map(i=>im('body.png',i*256,452,256,256)).join('')+'</g>';
+const crest=im('crest.png',0,438,512,32)+im('crest.png',512,438,512,32);
+$('stage').innerHTML=back+'<g id="p1"></g><g id="p2"></g>'+crest;
+let cur=[{...POSES.idle},{...POSES.idle}];const RIVAL={fire:'hurt',hurt:'cheer',cheer:'defeat',defeat:'cheer',sink:'cheer',aim:'panic'};
+const step=(c,name,f,blink)=>{const t=POSES[name];for(const k of['l','r','t','p','s','y','a','pop'])c[k]+=(t[k]-c[k])*f;c.k=[0,1].map(i=>c.k[i]+(t.k[i]-c.k[i])*f);c.up=(c.up||0)+((t.up||0)-(c.up||0))*f;c.m=t.m;c.kick=name=='fire'?4:0;return blink?{...c,l:1,r:1}:c};
+let started=0;
+function draw(now=0){const f=calm?1:.28,l=ids(),b=!calm&&now%4300>4170;
+ let pose=act;if(!calm&&act=='fire'){const u=(now-started)%2400;pose=u<900?'aim':u<1300?'windup':u<1650?'fire':'idle'}
+ const riv=RIVAL[pose]||'idle',br=calm?0:Math.sin(now/370)*.014,sh=calm?0:(pose=='panic'?Math.sin(now/25)*1.2:0),dip=act=='sink'?34:0;
+ const q1=step(cur[0],pose,f,b),q2=step(cur[1],riv,f,!calm&&(now+1700)%5100>4980),h=calm?0:Math.sin(now/480)*1.6;
+ $('p1').innerHTML=G(`translate(${262+sh} ${452+h+dip}) rotate(${dip?-7:0})`,captain(set,l[a%l.length],{...q1,s:q1.s+br},+aim,{boat:0}));
+ $('p2').innerHTML=G(`translate(738 ${452-h}) scale(-1 1)`,captain(set,l[(a+1)%l.length],{...q2,s:q2.s-br},58,{boat:1,ammo:'#4eacd7'}))}
+const still=(s,id,p,y=100)=>captain(s,id,p,50);
+function page(){$('sets').innerHTML=Object.keys(INFO).map(k=>`<button data-s="${k}" aria-pressed="${k==set}">${INFO[k][0]}</button>`).join('');
+ $('poses').innerHTML=ACTS.map(([k,n])=>`<button data-a="${k}" aria-pressed="${k==act}">${n}</button>`).join('');
+ $('ct').textContent=INFO[set][0];$('cp').textContent=INFO[set][1];
+ $('cast').innerHTML=ids().map(i=>`<div><svg viewBox="-70 -100 140 126">${still(set,i,'idle')}</svg><h3>${NAMES[i]}</h3><p>${SETS[set][i].say}</p></div>`).join('');
+ const old=['pip','boo'].map((n,i)=>G(`translate(${60+i*140} 100)`,im('bb'+i+'.png',-64,-48,128,80)+im(n+'.png',-42.1,-92.8,84.2,84.2)+im('bf'+i+'.png',-64,-48,128,80)+G('translate(0 -24) rotate(-50)',im('gun.png',-24,-20,64,40)))).join('');
+ $('size').innerHTML=old+ids().slice(0,4).map((i,n)=>G(`translate(${350+n*140} 100)`,still(set,i,['idle','aim','cheer','hurt'][n]))).join('')}
+onclick=e=>{const d=e.target.dataset||{};if(d.s){set=d.s;a=0}else if(d.a){act=d.a;started=performance.now()}else if(e.target.id=='next')a++;else return;page();if(calm)draw()};
+$('aim').oninput=e=>{aim=e.target.value;if(calm)draw()};
+if(location.hash){const[s,p,n]=location.hash.slice(1).split('-');if(INFO[s]){set=s;act=p||'idle';a=+n||0}}
+cur=[{...POSES[act]||POSES.idle},{...POSES[RIVAL[act]||'idle']}];page();draw();
+if(!calm){let last=0;const loop=t=>{if(t-last>30){last=t;if($('stage').getBoundingClientRect().bottom>0)draw(t)}requestAnimationFrame(loop)};requestAnimationFrame(loop)}
+}</script></body></html>

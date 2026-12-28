@@ -1,5 +1,7 @@
 # Wriggle Blast project handover
 
+> **History only.** This is the log of earlier builds. For current instructions start at [AGENTS.md](../AGENTS.md) and [STATUS.md](STATUS.md); they win where anything differs.
+
 ## Build 121 published; rejected release retirement
 
 Build 121 [integrated workflow](https://github.com/SaraPrz/wriggle-blast/actions/runs/47709296842) completed successfully, both published-APK preflights and integrated build passed, including actual versionCode 44 -> 45 upgrade, preserved identity and captain/difficulty/music/Foley, original smoke, permanent signing and packaged audio. Published tag v0.31.1-rollback-build-121 targets 6327cd8b9f4f91419a58e744adbe339d7d2ac203; asset SHA-256 c9da6938b143ca5223f5765f99fcb396915c13e62d5e7a46d105755469b3d7f6. Direct APK: https://github.com/SaraPrz/wriggle-blast/releases/download/v0.31.1-rollback-build-121/wriggle-blast-v2.apk.
